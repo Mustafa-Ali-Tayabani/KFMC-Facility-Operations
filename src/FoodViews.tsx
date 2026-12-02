@@ -1,12 +1,12 @@
 import Icon from "./Icon"
-import { allTemplates, defOf, issuesOf, isDisabled, templateOf, type FormsDb } from "./forms-data"
+import { allTemplates, canFill, defOf, issuesOf, isDisabled, templateOf, type FormsDb } from "./forms-data"
 import { t as tr, tf } from "./i18n"
 
 const today = () => new Date().toISOString().slice(0, 10)
 const recDate = (r: { header: Record<string, string>; createdAt: string }) => r.header.date || r.createdAt.slice(0, 10)
 
 /** Compliance summary of a department's form records (used by Food, Housekeeping and Executive dashboards). */
-export function FormsSummary({ forms, dept, onNavigate, title, compact }: { forms: FormsDb; dept: "food" | "housekeeping"; onNavigate?: (m: string) => void; title?: string; compact?: boolean }) {
+export function FormsSummary({ forms, dept, onNavigate, title, compact, role }: { forms: FormsDb; dept: "food" | "housekeeping"; onNavigate?: (m: string) => void; title?: string; compact?: boolean; /** When set, routine forms are the ones this role fills (a role that fills none sees the whole department). */ role?: string }) {
   const list = allTemplates().filter((t) => t.dept === dept && !isDisabled(t.id))
   const recs = forms.records.filter((r) => list.some((t) => t.id === r.templateId))
   const todays = recs.filter((r) => recDate(r) === today())
@@ -18,13 +18,15 @@ export function FormsSummary({ forms, dept, onNavigate, title, compact }: { form
     const who = t.chain[r.step]?.title || "—"
     byStep.set(who, (byStep.get(who) || 0) + 1)
   })
-  const routine = list.filter((t) => (defOf(t.id)?.dueTimes.length || 0) > 0)
+  const allRoutine = list.filter((t) => (defOf(t.id)?.dueTimes.length || 0) > 0)
+  const mine = role ? allRoutine.filter((t) => canFill(t, role)) : []
+  const routine = mine.length ? mine : allRoutine
   const done = routine.filter((t) => todays.some((r) => r.templateId === t.id))
   return (
     <div className="hs-dash">
       <div className="ops-metrics">
         {[
-          ["Today's records", todays.length, `${done.length}/${routine.length} routine forms started`, "clipboard"],
+          ["Today's records", todays.length, `${done.length}/${routine.length} ${mine.length ? "of my" : ""} routine forms started`.replace("  ", " "), "clipboard"],
           ["Awaiting sign-off", review.length, [...byStep.entries()].map(([k, v]) => `${v} ${k}`).slice(0, 2).join(" · ") || "Queue clear", "check"],
           ["Non-conformities", flagged.length, "Records with out-of-limit values", "alert"],
           ["Approved", recs.filter((r) => r.status === "Approved").length, "Full chain signed", "shield"],
@@ -40,7 +42,7 @@ export function FormsSummary({ forms, dept, onNavigate, title, compact }: { form
       <div className="hs-grid-2">
         <article className="ops-panel">
           <span className="eyebrow">{title || "Today"}</span>
-          <h2>{tr("Routine forms due today")}</h2>
+          <h2>{mine.length ? tr("My routine forms due today") : tr("Routine forms due today")}</h2>
           <div className="fn-due">
             {(compact ? [...routine].sort((a, b) => Number(todays.some((r) => r.templateId === b.id)) - Number(todays.some((r) => r.templateId === a.id))).slice(0, 6) : routine).map((t) => {
               const rs = todays.filter((r) => r.templateId === t.id)

@@ -59,6 +59,12 @@ const when = (iso: string) =>
 const today = () => new Date().toISOString().slice(0, 10)
 const statusTone = (s: FormRecord["status"]) => (s === "Approved" ? "ok" : s === "Returned" ? "bad" : s === "Draft" ? "" : "warn")
 
+/** 466 → "7 h 46 min", 45 → "45 min", 120 → "2 h". */
+export const duration = (min: number) => {
+  const h = Math.floor(min / 60), m = Math.round(min % 60)
+  return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`
+}
+
 const UNSAVED_KEY = "kfmc-form-unsaved"
 /** The form that was being filled on this device, if this role may still fill it. */
 function keptDraft(role: string): FormRecord | null {
@@ -359,7 +365,14 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
                 <ul>
                   {clean.map((r) => {
                     const t = templateOf(r)!
-                    return <li key={r.id}><strong>{r.ref}</strong> · {t.title} · {t.chain[r.step]?.label}<small>{Object.values(r.header).filter(Boolean).slice(0, 3).join(" · ")} · by {r.createdBy}</small></li>
+                    const details = t.header.filter((h) => r.header[h.key]).slice(0, 3).map((h) => `${h.label}: ${r.header[h.key]}`)
+                    return (
+                      <li key={r.id}>
+                        <strong>{r.ref} — {t.title}</strong>
+                        <small>You sign as “{t.chain[r.step]?.label}” · step {r.step + 1} of {t.chain.length}</small>
+                        <small>{[...details, `filled by ${r.createdBy}`].join(" · ")}</small>
+                      </li>
+                    )
                   })}
                 </ul>
                 <footer><button onClick={() => setBulk(false)}>{tr("Cancel")}</button><button className="ops-primary" onClick={signAllClean}>Sign {clean.length}</button></footer>
@@ -436,7 +449,7 @@ function TodayView({ slots, onOpen }: { slots: TodaySlot[]; onOpen: (s: TodaySlo
   const times = [...new Set(slots.map((s) => s.time))]
   const done = slots.filter((s) => s.state === "Submitted").length
   const tone = (st: TodaySlot["state"]) => (st === "Submitted" ? "ok" : st === "Late" || st === "Returned" ? "bad" : st === "Overdue" ? "warn" : st === "Draft" ? "draft" : "")
-  const stateText = (s: TodaySlot) => (s.state === "Late" ? `Overdue · ${s.minutesLate} min` : s.state)
+  const stateText = (s: TodaySlot) => (s.state === "Late" ? `Overdue · ${duration(s.minutesLate)}` : s.state)
   const worst = (list: TodaySlot[]) => (list.some((x) => x.state === "Late" || x.state === "Returned") ? "bad" : list.some((x) => x.state === "Overdue") ? "warn" : list.every((x) => x.state === "Submitted") ? "ok" : "")
   if (!slots.length) return <div className="forms-empty"><Icon name="clock" size={22} /><strong>{tr("Nothing scheduled for today")}</strong><p>{tr("Forms with due times for your role appear here.")}</p></div>
   const Row = ({ s, sub }: { s: TodaySlot; sub?: boolean }) => (
@@ -565,6 +578,22 @@ function RecordRow({ record, onOpen, highlight }: { record: FormRecord; onOpen: 
   )
 }
 
+/**
+ * Readings are typed into text boxes with a numeric keypad rather than <input type="number">:
+ * number boxes silently drop Arabic-Indic digits (٧٥) typed on an Arabic keyboard, so nothing
+ * appeared. Arabic / Persian digits and the Arabic decimal mark are converted as they are typed.
+ */
+export function toNumberText(raw: string): string {
+  const latin = raw
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u066B,]/g, ".")
+    .replace(/[\u2212\u2013]/g, "-")
+  const sign = latin.trim().startsWith("-") ? "-" : ""
+  const [whole, ...rest] = latin.replace(/[^\d.]/g, "").split(".")
+  return sign + whole + (rest.length ? "." + rest.join("") : "")
+}
+
 function Cell({ col, value, issue, limit, onChange, disabled }: { col: Column; value: string; issue: string; limit: string; onChange: (v: string) => void; disabled?: boolean }) {
   if (col.type === "yesno" || col.type === "sumna") {
     const options = col.type === "yesno" ? ["Yes", "No", "N/A"] : ["S", "U", "M", "N/A"]
@@ -597,17 +626,17 @@ function Cell({ col, value, issue, limit, onChange, disabled }: { col: Column; v
         {col.options?.map((o) => <option key={o}>{o}</option>)}
       </Select>
     )
+  const numeric = col.type === "temp" || col.type === "number"
   return (
     <span className={`forms-input ${issue ? "bad" : ""}`}>
       <input
-        type={col.type === "temp" || col.type === "number" ? "number" : col.type === "time" ? "time" : col.type === "date" ? "date" : "text"}
-        step="any"
-        inputMode={col.type === "temp" || col.type === "number" ? "decimal" : undefined}
+        type={numeric ? "text" : col.type === "time" ? "time" : col.type === "date" ? "date" : "text"}
+        inputMode={numeric ? "decimal" : undefined}
         value={value}
         disabled={disabled}
         aria-label={col.label}
         placeholder={limit || (col.unit ? col.unit : "")}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => onChange(numeric ? toNumberText(e.target.value) : e.target.value)}
       />
       {col.unit && <i>{col.unit}</i>}
     </span>
@@ -620,7 +649,7 @@ function Recheck({ t, record, s, r, c, onChange }: { t: FormTemplate; record: Fo
   if (!re.needed) return null
   return (
     <span className={`forms-recheck ${re.state}`}>
-      <input type="number" step="any" inputMode="decimal" placeholder={`Re-check +${t.sections[s].recheck} min`} value={re.value} onChange={(e) => onChange(recheckKey(s, r, c.key), e.target.value)} aria-label={`${c.label} re-check`} />
+      <input type="text" inputMode="decimal" placeholder={`Re-check +${t.sections[s].recheck} min`} value={re.value} onChange={(e) => onChange(recheckKey(s, r, c.key), toNumberText(e.target.value))} aria-label={`${c.label} re-check`} />
       <small>{re.state === "pending" ? "Re-check required" : re.state === "resolved" ? "Within limit" : "Still out · inspection"}</small>
     </span>
   )
@@ -696,7 +725,7 @@ export function FormEditor({ record, mobile, error, onChange, onCancel, onSave, 
                 {optionsOf(h, record.header).map((o) => <option key={o}>{o}</option>)}
               </Select>
             ) : (
-              <input type={h.type === "date" ? "date" : h.type === "time" ? "time" : h.type === "number" ? "number" : "text"} value={record.header[h.key] || ""} onChange={(e) => onChange({ ...record, header: { ...record.header, [h.key]: e.target.value } })} />
+              <input type={h.type === "date" ? "date" : h.type === "time" ? "time" : "text"} inputMode={h.type === "number" ? "decimal" : undefined} value={record.header[h.key] || ""} onChange={(e) => onChange({ ...record, header: { ...record.header, [h.key]: h.type === "number" ? toNumberText(e.target.value) : e.target.value } })} />
             )}
           </label>
         ))}
@@ -724,11 +753,11 @@ export function FormEditor({ record, mobile, error, onChange, onCancel, onSave, 
                           const issue = cellIssue(t, record, s, r, c)
                           const limit = limitText(t, record, s, r, c)
                           return (
-                            <label key={c.key} className="fx-field" title={issue || limit}>
+                            <div key={c.key} className="fx-field" title={issue || limit}>
                               {cols.length > 1 && <span className="fx-label">{c.label}</span>}
                               <Cell col={c} value={val(record, s, r, c)} issue={issue} limit={limit} onChange={(v) => set(cellKey(s, r, c.key), v)} />
                               <Recheck t={t} record={record} s={s} r={r} c={c} onChange={set} />
-                            </label>
+                            </div>
                           )
                         })}
                       </div>

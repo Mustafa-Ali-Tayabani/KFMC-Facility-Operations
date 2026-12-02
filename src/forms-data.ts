@@ -973,8 +973,22 @@ export function ensureDefs(db: FormsDb): FormsDb {
   const defs = { ...(db.defs || {}) }
   let changed = !db.defs
   baseTemplates.forEach((t) => {
-    if (!defs[t.id]) {
+    const def = defs[t.id]
+    if (!def) {
       defs[t.id] = newDef(t, "System")
+      changed = true
+      return
+    }
+    // Corrections to the built-in paper forms must reach browsers that saved the registry earlier.
+    // Only the untouched system revision is refreshed; revisions made by a form admin are kept.
+    const sys = def.revisions.find((r) => r.rev === 1 && r.by === "System")
+    if (!def.custom && sys && JSON.stringify(sys.template) !== JSON.stringify(t)) {
+      const untouched = def.history.every((h) => h.action === "Created")
+      defs[t.id] = {
+        ...def,
+        revisions: def.revisions.map((r) => (r === sys ? { ...r, template: t } : r)),
+        ...(untouched ? { access: defaultAccess(t), dueTimes: defaultDue(t) } : {}),
+      }
       changed = true
     }
   })

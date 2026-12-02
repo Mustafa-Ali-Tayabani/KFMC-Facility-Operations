@@ -125,7 +125,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     else if (active === "Daily Report") content = <DailyReportView db={housing} role={role} onSave={commitHousing} />
     else if (active === "Notifications") content = <NoticesView db={housing} role={role} person={person} onSave={commitHousing} />
   } else if (dept === "food") {
-    if (active === "Dashboard") content = <FormsSummary forms={forms} dept="food" onNavigate={setActive} title="Food & Nutrition · today" />
+    if (active === "Dashboard") content = <FormsSummary forms={forms} dept="food" role={role} onNavigate={setActive} title="Food & Nutrition · today" />
     else if (active === "Forms") content = <FormsModule key={role} dept="food" role={role} person={person} mobile={mobile} onToast={setToast} onSwitchRole={onRoleChange} />
     else if (active === "Extract") content = <MonthlyExtract role={role} person={person} onToast={setToast} onSwitchRole={onRoleChange} />
     else if (active === "Form Admin" && isFormAdmin("food", role)) content = <FormAdmin dept="food" role={role} person={person} onToast={setToast} />

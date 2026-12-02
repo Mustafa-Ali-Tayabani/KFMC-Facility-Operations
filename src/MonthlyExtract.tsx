@@ -6,6 +6,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react"
 import Icon from "./Icon"
+import { accountFor } from "./departments"
 
 export const mealCategories = [
   { key: "duty", label: "On-duty staff", ar: "مناوبين", prices: [12, 23, 27] },
@@ -206,7 +207,7 @@ function Panel({ title, ar, children, note }: { title: string; ar?: string; note
   )
 }
 
-export function MonthlyExtract({ role, person, onToast }: { role: string; person: string; onToast?: (m: string) => void }) {
+export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: string; person: string; onToast?: (m: string) => void; onSwitchRole?: (role: string) => void }) {
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
   const [e, setE] = useState<Extract>(() => loadExtract(month))
   const [tab, setTab] = useState<Tab>("certificate")
@@ -313,7 +314,14 @@ export function MonthlyExtract({ role, person, onToast }: { role: string; person
                 <button className="ops-primary" onClick={sign}><Icon name="check" size={15} /> Sign as {extractChain[e.step].label}</button>
               </div>
             ) : e.status !== "Approved" ? (
-              <p className="ops-muted">Waiting for {extractChain[e.step].label}.</p>
+              <div className="hs-waiting">
+                <p className="ops-muted">Waiting for {extractChain[e.step].label}.</p>
+                {onSwitchRole && accountFor(extractChain[e.step].roles[0]) && (
+                  <button className="forms-switch" onClick={() => { window.history.replaceState(null, "", "#Extract"); onSwitchRole(extractChain[e.step].roles[0]) }}>
+                    Switch to {extractChain[e.step].roles[0]} &amp; sign <Icon name="arrow" size={13} />
+                  </button>
+                )}
+              </div>
             ) : null}
           </article>
         </>

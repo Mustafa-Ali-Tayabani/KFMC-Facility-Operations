@@ -959,7 +959,14 @@ export function loadForms(): FormsDb {
   } catch {
     /* fall through to seed */
   }
-  return seedForms()
+  // Persist the sample data so record ids stay stable across remounts and tabs.
+  const seeded = seedForms()
+  try {
+    saveForms(seeded)
+  } catch {
+    /* storage unavailable — keep in memory */
+  }
+  return seeded
 }
 export function saveForms(db: FormsDb) {
   localStorage.setItem(formsKey, JSON.stringify(db))

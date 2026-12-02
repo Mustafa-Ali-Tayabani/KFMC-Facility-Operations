@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import Icon from "./Icon"
+import { accountFor, clearPendingOpen, rememberOpen, takePendingOpen } from "./departments"
 import { compressImage } from "./operations-data"
 import {
   canFill,
@@ -36,6 +37,8 @@ type Props = {
   mobile: boolean
   tab?: FormsTab
   onToast?: (message: string) => void
+  /** Demo: switch to the account that must act next. */
+  onSwitchRole?: (role: string) => void
 }
 
 const when = (iso: string) =>
@@ -63,7 +66,7 @@ export function useForms() {
   return [db, commit] as const
 }
 
-export default function FormsModule({ dept, role, person, mobile, tab: initialTab, onToast }: Props) {
+export default function FormsModule({ dept, role, person, mobile, tab: initialTab, onToast, onSwitchRole }: Props) {
   const [db, save] = useForms()
   const mine = useMemo(() => templates.filter((t) => dept === "all" || t.dept === dept), [dept])
   const fillable = mine.filter((t) => canFill(t, role))
@@ -72,7 +75,8 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
     return t && mine.includes(t) && canSign(t, r, role)
   })
   const [tab, setTab] = useState<FormsTab>(initialTab || (signQueue.length ? "signoffs" : fillable.length ? "library" : "records"))
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(() => takePendingOpen("form"))
+  useEffect(() => clearPendingOpen(), [])
   const [draft, setDraft] = useState<FormRecord | null>(null)
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState("All")
@@ -164,6 +168,11 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
         onBack={() => setOpenId(null)}
         onEdit={() => { setDraft(open); setError([]) }}
         onSign={(approve, comment) => sign(open, approve, comment)}
+        role={role}
+        onSwitch={onSwitchRole && ((next) => {
+          rememberOpen("form", open.id, t.dept === "housekeeping" ? "Official Checklists" : "Forms")
+          onSwitchRole(next)
+        })}
       />
     )
   }
@@ -520,7 +529,16 @@ function FormEditor({ record, mobile, error, onChange, onCancel, onSave }: { rec
   )
 }
 
-function FormViewer({ record, template: t, mobile, canSign, editable, onBack, onEdit, onSign }: { record: FormRecord; template: FormTemplate; mobile: boolean; canSign: boolean; editable: boolean; onBack: () => void; onEdit: () => void; onSign: (approve: boolean, comment?: string) => void }) {
+function FormViewer({ record, template: t, mobile, canSign, editable, onBack, onEdit, onSign, role, onSwitch }: { record: FormRecord; template: FormTemplate; mobile: boolean; canSign: boolean; editable: boolean; onBack: () => void; onEdit: () => void; onSign: (approve: boolean, comment?: string) => void; role: string; onSwitch?: (role: string) => void }) {
+  const switchBtn = (roles: string[], verb: string) => {
+    const target = roles.find((r) => accountFor(r))
+    if (!onSwitch || !target || roles.includes(role)) return null
+    return (
+      <button className="forms-switch" onClick={() => onSwitch(target)}>
+        Switch to {target} &amp; {verb} <Icon name="arrow" size={13} />
+      </button>
+    )
+  }
   const [comment, setComment] = useState("")
   const issues = issuesOf(t, record)
   const signedAt = (i: number) => [...record.signatures].reverse().find((s) => s.step === i && s.action === "Signed" && record.signatures.indexOf(s) > record.signatures.map((x) => x.action).lastIndexOf("Returned"))
@@ -548,6 +566,8 @@ function FormViewer({ record, template: t, mobile, canSign, editable, onBack, on
                 <strong>{step.label}</strong>
                 <small>{step.title} · {step.org}</small>
                 {sig ? <em>{sig.name} · {when(sig.at)}</em> : current ? <em>Waiting for signature</em> : null}
+                {current && switchBtn(step.roles, "sign")}
+                {record.status === "Returned" && i === 0 && switchBtn(step.roles, "correct")}
               </div>
             </li>
           )

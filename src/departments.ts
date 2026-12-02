@@ -80,7 +80,7 @@ export const accounts: Account[] = [
   { username: "hcoord", password: "coord123", role: "Housing Coordinator", dept: "housing", apps: ["web"], person: "Hessa Al-Dossary" },
   { username: "hsup", password: "hsup123", role: "Housing Supervisor", dept: "housing", apps: ["web", "mobile"], person: "Mansour Al-Ghamdi" },
   { username: "hplan", password: "plan123", role: "Planning Unit Head", dept: "housing", apps: ["web"], person: "Bandar Al-Rashid" },
-  { username: "hchair", password: "chair123", role: "Housing Chairperson", dept: "housing", apps: ["web"], person: "Dr. Mona Al-Saud" },
+  { username: "hchair", password: "chair123", role: "Chairperson, Housing Planning and Residents Relations Department", dept: "housing", apps: ["web"], person: "Dr. Mona Al-Saud" },
   { username: "hmaint", password: "maint123", role: "Maintenance Supervisor", dept: "housing", apps: ["mobile", "web"], person: "Yasser Al-Harthi" },
   { username: "hadmin", password: "hadmin123", role: "Housing Administration Chairperson", dept: "housing", apps: ["web"], person: "Abdulrahman Al-Shehri" },
   { username: "resident", password: "res123", role: "Resident", dept: "housing", apps: ["mobile"], person: "Lina Haddad" },
@@ -107,3 +107,20 @@ export const accounts: Account[] = [
 export const deptOf = (id: DeptId) => departments.find((d) => d.id === id) || departments[0]
 export const rolesOf = (dept: DeptId) => accounts.filter((a) => a.dept === dept)
 export const accountFor = (role: string) => accounts.find((a) => a.role === role)
+
+/** Demo helper: remember what to reopen after switching to the account that must act next. */
+export const pendingOpenKey = "kfmc-pending-open"
+export function rememberOpen(kind: "form" | "request", id: string, hash: string) {
+  sessionStorage.setItem(pendingOpenKey, JSON.stringify({ kind, id }))
+  window.history.replaceState(null, "", `#${encodeURIComponent(hash)}`)
+}
+/** Read (without consuming — StrictMode runs state initializers twice) the record to reopen. */
+export function takePendingOpen(kind: "form" | "request"): string | null {
+  try {
+    const p = JSON.parse(sessionStorage.getItem(pendingOpenKey) || "null")
+    return p?.kind === kind ? p.id : null
+  } catch {
+    return null
+  }
+}
+export const clearPendingOpen = () => sessionStorage.removeItem(pendingOpenKey)

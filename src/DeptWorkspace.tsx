@@ -10,12 +10,14 @@ import {
   RequestsView,
   ResidentHome,
   ResidentsView,
+  NoticesView,
+  noticeAudience,
   UnitsView,
   WaitingListView,
   overdueEvacuations,
   useHousing,
 } from "./HousingViews"
-import { stagesFor, type RequestKind } from "./housing-data"
+import { isLive, stagesFor, type RequestKind } from "./housing-data"
 
 type Props = {
   dept: Exclude<DeptId, "housekeeping">
@@ -35,6 +37,7 @@ const NAV: Record<string, NavItem> = {
   Requests: { key: "Requests", label: "Requests & Approvals", icon: "clipboard", intro: "Accommodation, relocation (Form 8.5) and evacuation (Form 8.3) requests moving through each approval stage." },
   "Waiting List": { key: "Waiting List", label: "Waiting List", icon: "clock", intro: "MAXIMO waiting list ranked by score, with planned units, done plans and plans rejected by residents." },
   Movements: { key: "Movements", label: "Movement Log", icon: "arrow", intro: "New arrivals, live-ins, relocations, live-outs and final exits." },
+  Notifications: { key: "Notifications", label: "Notifications", icon: "bell", intro: "Copies of approved accommodation and relocation forms sent to the cc list, and notices to residents." },
   "Daily Report": { key: "Daily Report", label: "Daily Report", icon: "report", intro: "Per-hospital daily report in the same Masterlist + Movement format the housing groups send today." },
   Forms: { key: "Forms", label: "Food Safety Records", icon: "clipboard", intro: "HACCP CCP / OPRP and PRP records with critical limits and the Inspected → Noted → Reviewed → Approved chain." },
   Extract: { key: "Extract", label: "Monthly Extract", icon: "trend", intro: "Monthly catering extract: meal counts × contract prices, penalties and deductions, and the payment sign-off chain." },
@@ -45,11 +48,11 @@ const NAV: Record<string, NavItem> = {
 
 function navFor(dept: Props["dept"], role: string): { label: string; items: string[] }[] {
   if (dept === "housing") {
-    if (role === "Resident") return [{ label: "My housing", items: ["Dashboard", "Requests"] }]
+    if (role === "Resident") return [{ label: "My housing", items: ["Dashboard", "Requests", "Notifications"] }]
     if (role === "Maintenance Supervisor") return [{ label: "Housing", items: ["Dashboard", "Requests", "Units"] }]
     return [
       { label: "Overview", items: ["Dashboard"] },
-      { label: "Housing operations", items: ["Requests", "Waiting List", "Movements"] },
+      { label: "Housing operations", items: ["Requests", "Waiting List", "Movements", "Notifications"] },
       { label: "Master data", items: ["Units", "Residents"] },
       { label: "Reports", items: ["Daily Report"] },
     ]
@@ -101,27 +104,29 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
   const nav = NAV[active] || NAV.Dashboard
   const accounts = rolesOf(dept)
   const housingQueue = housing.requests.filter((q) => q.status === "In progress" && stagesFor(q.kind)[q.stage]?.roles.includes(role)).length
-  const badge = (key: string) => (key === "Requests" ? housingQueue : 0)
+  const unreadNotices = dept === "housing" ? (housing.notices || []).filter(noticeAudience(role, person)).filter((n) => !n.read).length : 0
+  const badge = (key: string) => (key === "Requests" ? housingQueue : key === "Notifications" ? unreadNotices : 0)
 
   let content: ReactNode
   if (dept === "housing") {
     if (active === "Dashboard") content = role === "Resident" ? <ResidentHome db={housing} person={person} onNavigate={setActive} onCreate={(kind) => { setIntent(kind); setActive("Requests") }} /> : <HousingDashboard db={housing} onNavigate={setActive} />
     else if (active === "Units") content = <UnitsView db={housing} role={role} onSave={commitHousing} />
     else if (active === "Residents") content = <ResidentsView db={housing} />
-    else if (active === "Requests") content = <RequestsView key={intent || "list"} db={housing} role={role} person={person} mobile={mobile} onSave={commitHousing} initialCreate={intent} />
+    else if (active === "Requests") content = <RequestsView key={intent || "list"} db={housing} role={role} person={person} mobile={mobile} onSave={commitHousing} initialCreate={intent} onSwitchRole={onRoleChange} />
     else if (active === "Waiting List") content = <WaitingListView db={housing} role={role} onSave={commitHousing} />
-    else if (active === "Movements") content = <MovementsView db={housing} />
-    else if (active === "Daily Report") content = <DailyReportView db={housing} />
+    else if (active === "Movements") content = <MovementsView db={housing} role={role} onSave={commitHousing} />
+    else if (active === "Daily Report") content = <DailyReportView db={housing} role={role} onSave={commitHousing} />
+    else if (active === "Notifications") content = <NoticesView db={housing} role={role} person={person} onSave={commitHousing} />
   } else if (dept === "food") {
     if (active === "Dashboard") content = <FormsSummary forms={forms} dept="food" onNavigate={setActive} title="Food & Nutrition · today" />
-    else if (active === "Forms") content = <FormsModule key={role} dept="food" role={role} person={person} mobile={mobile} onToast={setToast} />
-    else if (active === "Extract") content = <MonthlyExtract role={role} person={person} onToast={setToast} />
+    else if (active === "Forms") content = <FormsModule key={role} dept="food" role={role} person={person} mobile={mobile} onToast={setToast} onSwitchRole={onRoleChange} />
+    else if (active === "Extract") content = <MonthlyExtract role={role} person={person} onToast={setToast} onSwitchRole={onRoleChange} />
   } else {
     if (active === "Dashboard") content = <ExecutiveOverview housing={housing} forms={forms} onNavigate={setActive} />
-    else if (active === "HK Forms") content = <FormsModule key="hk" dept="housekeeping" role={role} person={person} mobile={mobile} tab="records" onToast={setToast} />
-    else if (active === "Food Forms") content = <FormsModule key="fn" dept="food" role={role} person={person} mobile={mobile} tab="records" onToast={setToast} />
+    else if (active === "HK Forms") content = <FormsModule key="hk" dept="housekeeping" role={role} person={person} mobile={mobile} tab="records" onToast={setToast} onSwitchRole={onRoleChange} />
+    else if (active === "Food Forms") content = <FormsModule key="fn" dept="food" role={role} person={person} mobile={mobile} tab="records" onToast={setToast} onSwitchRole={onRoleChange} />
     else if (active === "Housing") content = <HousingDashboard db={housing} onNavigate={(m) => setActive(m === "Units" || m === "Requests" || m === "Waiting List" ? "Housing" : m)} />
-    else if (active === "Extract") content = <MonthlyExtract role={role} person={person} onToast={setToast} />
+    else if (active === "Extract") content = <MonthlyExtract role={role} person={person} onToast={setToast} onSwitchRole={onRoleChange} />
     else if (active === "Daily Report") content = <DailyReportView db={housing} />
   }
 
@@ -223,7 +228,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
 }
 
 function ExecutiveOverview({ housing, forms, onNavigate }: { housing: ReturnType<typeof useHousing>[0]; forms: ReturnType<typeof useForms>[0]; onNavigate: (m: string) => void }) {
-  const live = housing.units.filter((u) => !["Offices", "Guest Unit", "Housekeeping", "Isolation", "Emergency"].includes(u.status))
+  const live = housing.units.filter(isLive)
   const occ = live.filter((u) => u.status === "Occupied").length
   const extract = loadExtract(new Date().toISOString().slice(0, 7))
   const totals = extractTotals(extract)

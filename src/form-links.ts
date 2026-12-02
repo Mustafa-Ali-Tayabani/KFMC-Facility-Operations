@@ -1,0 +1,211 @@
+/**
+ * Connects the digital forms to the shared engine: a submitted form with out-of-limit readings or
+ * "Not done" steps raises NCRs (and a work order when equipment is at fault), a returned form
+ * gives the submitter a correction task, and every form action is written to the audit log.
+ */
+import {
+  colsOf,
+  cellIssue,
+  cellKey,
+  limitText,
+  loadForms,
+  recheckOf,
+  rowsOf,
+  templateOf,
+  val,
+  type FormRecord,
+  type FormTemplate,
+} from "./forms-data"
+import {
+  audit,
+  ensureNcr,
+  ensureRequest,
+  ensureTask,
+  escalateOverdue,
+  loadEngine,
+  notify,
+  setTaskStatus,
+  taskDone,
+  updateEngine,
+  SYSTEM,
+  type Actor,
+  type EngineDb,
+  type Measurement,
+  type Severity,
+} from "./engine"
+
+/** Who corrects and who verifies a finding on each kind of form (verifier is always KFMC). */
+export function ncrRoles(t: FormTemplate): { owner: string; verifiers: string[] } {
+  if (t.dept === "housekeeping") return { owner: "Supervisor", verifiers: ["Housekeeping Section Head"] }
+  if (t.category === "Patient meals") return { owner: "Nutrition Supervisor", verifiers: ["Food Safety Section"] }
+  if (t.category === "Stores") return { owner: "Food Safety Officer", verifiers: ["Food Safety Section"] }
+  return { owner: "Food Safety Specialist", verifiers: ["Food Safety Section"] }
+}
+/** Sample severity scale — Pending KFMC confirmation. */
+export const severityOf = (t: FormTemplate): Severity => (t.category === "CCP records" ? "Critical" : t.category === "OPRP records" ? "Major" : "Minor")
+
+const LOCATION_KEYS = ["hospital", "ward", "area", "room", "unit", "location", "fryer", "site"]
+export const locationOf = (t: FormTemplate, rec: Pick<FormRecord, "header">) =>
+  LOCATION_KEYS.map((k) => rec.header[k]).filter(Boolean).join(" · ") || (t.dept === "food" ? "Main Kitchen" : "—")
+
+/** Forms whose out-of-limit reading points at a piece of equipment → work order to Support. */
+const EQUIPMENT: Record<string, (rec: FormRecord) => string> = {
+  "oprp-02": (r) => r.header.unit || "Cold room",
+  "oprp-06": () => "Dish washing machine",
+  "fryer-temp": (r) => `Fryer ${r.header.fryer || ""}`.trim(),
+  "room-temp": (r) => r.header.room || "Room air conditioning",
+}
+
+const formSource = (rec: FormRecord, t: FormTemplate) => ({ kind: "form" as const, id: rec.id, ref: rec.ref, label: `${t.code} · ${t.title}` })
+
+/** Raises the NCRs (and work orders) for a submitted record. Safe to run twice: keys are per cell. */
+function raiseFindings(db: EngineDb, rec: FormRecord, t: FormTemplate, actor: Actor): [EngineDb, { ncrs: number; wos: number }] {
+  let next = db
+  const made = { ncrs: 0, wos: 0 }
+  const { owner, verifiers } = ncrRoles(t)
+  const severity = severityOf(t)
+  const location = locationOf(t, rec)
+  const equipment = EQUIPMENT[t.id]?.(rec)
+  t.sections.forEach((section, s) =>
+    rowsOf(t, rec, s).forEach((row, r) =>
+      colsOf(t, rec, s).forEach((col) => {
+        const reason = cellIssue(t, rec, s, r, col)
+        if (!reason || col.noAction) return
+        const numeric = col.type === "temp" || col.type === "number"
+        const reading = numeric ? `${val(rec, s, r, col)}${col.unit || ""}` : undefined
+        const re = recheckOf(t, rec, s, r, col)
+        const action = (rec.values[cellKey(s, r, "__action")] || "").trim()
+        const repeats: Measurement[] = re.state === "resolved" || re.state === "inspection"
+          ? [{ at: rec.createdAt, by: rec.createdBy, role: t.chain[0].roles[0], value: `${re.value}${col.unit || ""}`, note: `Re-check recorded on the form after ${section.recheck} min`, withinLimit: re.state === "resolved" }]
+          : []
+        const isEquipmentFault = Boolean(equipment) && numeric && re.state !== "resolved"
+        const containment = [
+          action && `On the form: ${action}`,
+          t.id === "oprp-02" && isEquipmentFault && `Stock in ${equipment} placed on hold (quarantine) until a product assessment is recorded.`,
+        ].filter(Boolean).join("\n")
+        const [ncr, afterNcr, created] = ensureNcr(next, {
+          key: `form:${rec.id}:${s}:${r}:${col.key}`,
+          dept: t.dept,
+          source: { ...formSource(rec, t), row, col: col.label, reading, limit: numeric ? limitText(t, rec, s, r, col) : undefined },
+          location,
+          category: t.dept === "housekeeping" ? "Cleaning" : t.category.replace(/ records$/, ""),
+          severity,
+          description: `${t.code} · ${row.length > 70 ? `${row.slice(0, 67)}…` : row} · ${col.label}: ${reason}`,
+          ownerRole: owner,
+          verifierRoles: verifiers,
+          containment,
+          repeats,
+          correction: repeats.some((m) => m.withinLimit) ? action : "",
+          status: repeats.some((m) => m.withinLimit) ? "Pending Verification" : "Open",
+        }, actor)
+        next = afterNcr
+        if (!created) return
+        made.ncrs++
+        if (isEquipmentFault) {
+          const [, afterWo, woCreated] = ensureRequest(next, {
+            key: `wo:${rec.id}:${equipment}`,
+            kind: "Work order",
+            fromDept: t.dept,
+            toDept: "support",
+            source: formSource(rec, t),
+            ncrId: ncr.id,
+            location: `${equipment} · ${location}`,
+            category: "Equipment repair",
+            priority: severity === "Critical" ? "Urgent" : "High",
+            title: `${equipment}: ${col.label} ${reason}`,
+            description: `Raised automatically from ${rec.ref} (${t.code}) with ${ncr.ref}. Closing this work order does not close ${ncr.ref}: food safety must re-verify.`,
+            requesterRole: owner,
+            requester: rec.createdBy,
+          }, actor)
+          next = afterWo
+          if (woCreated) made.wos++
+        }
+      }),
+    ),
+  )
+  return [next, made]
+}
+
+/** Called when a record is submitted (first time or after correction). */
+export function onFormSubmitted(rec: FormRecord, actor: Actor, resubmitted: boolean) {
+  const t = templateOf(rec)
+  if (!t) return { ncrs: 0, wos: 0 }
+  let made = { ncrs: 0, wos: 0 }
+  updateEngine((db) => {
+    let next = audit(db, actor, "form", rec.id, rec.ref, resubmitted ? "Resubmitted" : "Submitted", { to: rec.status, comment: t.code })
+    ;[next, made] = raiseFindings(next, rec, t, actor)
+    // The correction task for a returned record is complete once it is resubmitted.
+    next.tasks.filter((x) => x.key.startsWith(`correct:${rec.id}:`) && !taskDone(x.status)).forEach((x) => (next = setTaskStatus(next, x.id, "Completed", actor, `${rec.ref} resubmitted`)))
+    if (rec.status === "In review") t.chain[rec.step]?.roles.forEach((r) => (next = notify(next, r, "approval", `${rec.ref} · ${t.title} is waiting for your signature (${t.chain[rec.step].label})`, { type: "form", id: rec.id })))
+    return next
+  })
+  return made
+}
+
+/** Called after a signature or a return. */
+export function onFormSigned(before: FormRecord, after: FormRecord, actor: Actor, comment = "") {
+  const t = templateOf(after)
+  if (!t) return
+  updateEngine((db) => {
+    let next = db
+    if (after.status === "Returned") {
+      next = audit(next, actor, "form", after.id, after.ref, "Returned", { from: before.status, to: "Returned", comment })
+      const round = after.versions?.length || 1
+      const [, withTask] = ensureTask(next, {
+        key: `correct:${after.id}:${round}`,
+        title: `Correct and resubmit ${after.ref} · ${t.title}`,
+        dept: t.dept,
+        location: locationOf(t, after),
+        source: { ...formSource(after, t) },
+        formId: t.id,
+        recordId: after.id,
+        role: t.chain[0].roles[0],
+        assignee: after.createdBy,
+        due: new Date(Date.now() + 4 * 3600000).toISOString(),
+        priority: "High",
+        note: `Returned by ${actor.person} (${actor.role}): ${comment || "no comment"}`,
+      }, actor)
+      next = notify(withTask, t.chain[0].roles[0], "returned", `${after.ref} was returned: ${comment || "no comment"}`, { type: "form", id: after.id }, after.createdBy)
+      return next
+    }
+    const step = t.chain[before.step]
+    next = audit(next, actor, "form", after.id, after.ref, after.status === "Approved" ? "Approved" : `Signed · ${step?.label}`, { from: before.status, to: after.status, comment })
+    if (after.status === "In review") t.chain[after.step]?.roles.forEach((r) => (next = notify(next, r, "approval", `${after.ref} · ${t.title} is waiting for your signature (${t.chain[after.step].label})`, { type: "form", id: after.id })))
+    return next
+  })
+}
+
+export function onFormEvent(rec: FormRecord, actor: Actor, action: string, comment = "") {
+  updateEngine((db) => audit(db, actor, "form", rec.id, rec.ref, action, { comment }))
+}
+
+/**
+ * First start of the engine in this browser: raise the findings for records that were already
+ * submitted before the engine existed (sample data), so the registers are not empty and agree
+ * with the forms. Runs once.
+ */
+export function bootEngine() {
+  const db = loadEngine()
+  if (db.backfilled) {
+    const escalated = escalateOverdue(db)
+    if (escalated !== db) updateEngine(() => escalated)
+    return
+  }
+  const forms = loadForms()
+  updateEngine((start) => {
+    let next = start
+    forms.records
+      .filter((r) => r.status !== "Draft")
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .forEach((rec) => {
+        const t = templateOf(rec)
+        if (!t) return
+        ;[next] = raiseFindings(next, rec, t, SYSTEM)
+        if (rec.status === "Returned") {
+          const ret = [...rec.signatures].reverse().find((s) => s.action === "Returned")
+          ;[, next] = ensureTask(next, { key: `correct:${rec.id}:1`, title: `Correct and resubmit ${rec.ref} · ${t.title}`, dept: t.dept, location: locationOf(t, rec), source: formSource(rec, t), formId: t.id, recordId: rec.id, role: t.chain[0].roles[0], assignee: rec.createdBy, due: new Date(Date.now() + 2 * 3600000).toISOString(), priority: "High", note: ret ? `Returned by ${ret.name}: ${ret.comment || "no comment"}` : "Returned for correction" })
+        }
+      })
+    return { ...next, backfilled: true }
+  })
+}

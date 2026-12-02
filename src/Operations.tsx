@@ -39,6 +39,8 @@ import FormAdmin from "./FormAdmin"
 import Select from "./Select"
 import { LangSwitch, NetSwitch } from "./TopbarTools"
 import { setSimulatedOffline } from "./net"
+import { CorrectiveActionsView, DemoBanner, EngineNotices, MyApprovalsView, MyTasksView, ServiceDeskView, hasApprovals, hasTasks, unreadCount, type Ctx } from "./SharedViews"
+import { OPEN_EVENT, useEngine, type OpenTarget } from "./engine"
 
 type Props = {
   role: string
@@ -64,6 +66,10 @@ const symbols: Record<string, IconName> = {
   Tasks: "tasks",
   "Photo Review": "camera",
   "Official Checklists": "clipboard",
+  "My Tasks": "tasks",
+  "My Approvals": "inbox",
+  "Corrective Actions": "alert",
+  "Service Desk": "wrench",
   "Form Settings": "menu",
   Checklists: "clipboard",
   "Service Requests": "bell",
@@ -94,6 +100,10 @@ const navGroups = [
     items: ["Dashboard", "Announcements"],
   },
   {
+    label: "My work",
+    items: ["My Tasks", "My Approvals"],
+  },
+  {
     label: "Workforce operations",
     items: ["Shift Planning", "Shifts", "Shift Assignment", "Staff Workload", "Handover"],
   },
@@ -108,8 +118,8 @@ const navGroups = [
     ],
   },
   {
-    label: "Service operations",
-    items: ["Service Requests"],
+    label: "Service & quality",
+    items: ["Service Requests", "Service Desk", "Corrective Actions"],
   },
   {
     label: "Supplies & inventory",
@@ -157,6 +167,10 @@ const recordNames: Record<string, string> = {
   "Staff & Roster": "person",
 }
 const moduleIntros: Record<string, string> = {
+  "My Tasks": "Everything you must do, from the checklist schedule, returned checklists, findings and events. Every task links to its source record.",
+  "My Approvals": "Everything waiting for your decision: checklist sign-offs, NCR verifications and work verifications.",
+  "Corrective Actions": "Non-conformities raised automatically when a checklist step is not done or an inspection fails: correction, re-check and KFMC verification.",
+  "Service Desk": "Requests between departments: work orders to Support, requests received from Catering and Housing.",
   "Official Checklists": "Zahran Company / KFMC housekeeping checklists: Team Leader initial → Supervisor check → General Supervisor review → Housekeeping Section Head approval.",
   "Staff & Roster": "Master record for every person: identity, contact, employer, role and default shift.",
   Locations: "Master structure of campus, buildings, floors and cleaning zones with their QR codes.",
@@ -281,6 +295,22 @@ export default function Operations({
     : tasks
   const me = worker ? owner : role === "Storekeeper" ? "Storekeeper" : "Supervisors"
   const myNotices = (db.notifications || []).filter((n) => n.to === me)
+  const engine = useEngine()
+  const engineUnread = unreadCount(engine, role, person)
+  const sharedCtx: Ctx = { role, person, dept: "housekeeping", mobile, onToast: (m) => setToast(m), onNavigate: (m) => setActive(m), onSwitchRole: onRoleChange }
+  // Tasks, approvals and notifications open records on the screen that shows them.
+  useEffect(() => {
+    const go = (e: Event) => {
+      const t = (e as CustomEvent<OpenTarget>).detail
+      const screen = t.type === "ncr" ? "Corrective Actions" : t.type === "request" ? "Service Desk" : t.type === "task" ? "My Tasks" : t.type === "form" || t.type === "start" ? "Official Checklists" : ""
+      if (screen && visibleModules.includes(screen)) {
+        setActive(screen)
+        setBellOpen(false)
+      }
+    }
+    window.addEventListener(OPEN_EVENT, go)
+    return () => window.removeEventListener(OPEN_EVENT, go)
+  })
   const eligibleStaff = (db.records["Staff & Roster"] || []).filter(
     (person) =>
       !["Inactive", "On leave"].includes(person.status) &&
@@ -306,7 +336,7 @@ export default function Operations({
         ]
       : worker
         ? [
-            ...(role === "Team Leader" ? ["Official Checklists"] : []),
+            ...(role === "Team Leader" ? ["Official Checklists", "My Tasks", "Service Desk"] : []),
             "Tasks",
             ...(role === "Guard"
               ? ["Patrols", "Incidents"]
@@ -317,6 +347,10 @@ export default function Operations({
           ]
         : [
             "Official Checklists",
+            ...(hasTasks(role) ? ["My Tasks"] : []),
+            ...(hasApprovals(role) ? ["My Approvals"] : []),
+            "Corrective Actions",
+            "Service Desk",
             ...modules.filter(
               (module) =>
                 !["Issuance & Returns", "Replenishment", "Equipment"].includes(
@@ -1212,7 +1246,7 @@ export default function Operations({
                 }}
               >
                 <Icon name="bell" size={19} />
-                {myNotices.some((n) => !n.read) && <i />}
+                {(myNotices.some((n) => !n.read) || engineUnread > 0) && <i />}
               </button>
             </span>
             <button
@@ -1229,8 +1263,9 @@ export default function Operations({
               <div className="ops-bell-panel" role="menu">
                 <header>
                   <strong>Notifications</strong>
-                  <small>{myNotices.filter((n) => !n.read).length} unread</small>
+                  <small>{myNotices.filter((n) => !n.read).length + engineUnread} unread</small>
                 </header>
+                <EngineNotices role={role} person={person} onDone={() => setBellOpen(false)} />
                 {myNotices.slice(0, 12).map((n) => (
                   <button key={n.id} className={n.read ? "" : "unread"} onClick={() => openNotice(n.id)}>
                     <span>{n.text}</span>
@@ -1239,7 +1274,7 @@ export default function Operations({
                     </small>
                   </button>
                 ))}
-                {!myNotices.length && <p>No notifications yet.</p>}
+                {!myNotices.length && !engineUnread && <p>No notifications yet.</p>}
               </div>
             )}
           </header>
@@ -1271,14 +1306,15 @@ export default function Operations({
                 onClick={() => setBellOpen(!bellOpen)}
               >
                 <Icon name="bell" size={17} />
-                {myNotices.some((n) => !n.read) && <i />}
+                {(myNotices.some((n) => !n.read) || engineUnread > 0) && <i />}
               </button>
               {bellOpen && (
                 <div className="ops-bell-panel" role="menu">
                   <header>
                     <strong>Notifications</strong>
-                    <small>{myNotices.filter((n) => !n.read).length} unread</small>
+                    <small>{myNotices.filter((n) => !n.read).length + engineUnread} unread</small>
                   </header>
+                  <EngineNotices role={role} person={person} onDone={() => setBellOpen(false)} />
                   {myNotices.slice(0, 12).map((n) => (
                     <button key={n.id} className={n.read ? "" : "unread"} onClick={() => openNotice(n.id)}>
                       <span>{n.text}</span>
@@ -1287,7 +1323,7 @@ export default function Operations({
                       </small>
                     </button>
                   ))}
-                  {!myNotices.length && <p>No notifications yet.</p>}
+                  {!myNotices.length && !engineUnread && <p>No notifications yet.</p>}
                 </div>
               )}
             </span>
@@ -1326,6 +1362,7 @@ export default function Operations({
         </header>
         )}
         <main className="ops-content">
+          <DemoBanner />
           {!mobile && (
             <header className="ops-heading">
               <div>
@@ -1380,7 +1417,15 @@ export default function Operations({
                 <Icon name="plus" size={24} />
               </button>
             )}
-          {active === "Dashboard" && mobile && role === "Storekeeper" ? (
+          {active === "My Tasks" && visibleModules.includes(active) ? (
+            <MyTasksView key={role} {...sharedCtx} />
+          ) : active === "My Approvals" && visibleModules.includes(active) ? (
+            <MyApprovalsView key={role} {...sharedCtx} />
+          ) : active === "Corrective Actions" && visibleModules.includes(active) ? (
+            <CorrectiveActionsView key={role} {...sharedCtx} />
+          ) : active === "Service Desk" && visibleModules.includes(active) ? (
+            <ServiceDeskView key={role} {...sharedCtx} />
+          ) : active === "Dashboard" && mobile && role === "Storekeeper" ? (
             <StorekeeperHome
               db={db}
               onNavigate={setActive}

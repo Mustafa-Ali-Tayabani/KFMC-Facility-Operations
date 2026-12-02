@@ -23,6 +23,9 @@ import { isLive, stagesFor, type RequestKind } from "./housing-data"
 import Select from "./Select"
 import { LangSwitch, NetSwitch } from "./TopbarTools"
 import { t as tr, tf } from "./i18n"
+import { AuditLogView, CorrectiveActionsView, DemoBanner, EngineBell, MyApprovalsView, MyTasksView, ServiceDeskView, collectApprovals, hasApprovals, hasTasks, type Ctx } from "./SharedViews"
+import { OPEN_EVENT, ncrOpen, useEngine, type EngineDept, type OpenTarget } from "./engine"
+import { templateById } from "./forms-data"
 
 type Props = {
   dept: Exclude<DeptId, "housekeeping">
@@ -50,15 +53,28 @@ const NAV: Record<string, NavItem> = {
   "HK Forms": { key: "HK Forms", label: "Housekeeping Checklists", icon: "clipboard", intro: "Official Zahran / KFMC housekeeping checklists and their sign-off status." },
   "Food Forms": { key: "Food Forms", label: "Food Safety Records", icon: "clipboard", intro: "Food & Nutrition HACCP records across the kitchen, stores and wards." },
   Housing: { key: "Housing", label: "Housing Overview", icon: "building", intro: "Occupancy, requests and evacuations across all housing groups." },
+  "My Tasks": { key: "My Tasks", label: "My Tasks", icon: "tasks", intro: "Everything you must do, from the form schedule, returned forms, findings and events. Every task links to its source record." },
+  "My Approvals": { key: "My Approvals", label: "My Approvals", icon: "inbox", intro: "Everything waiting for your decision, across departments: form sign-offs, housing stages, certifications, NCR and work verifications." },
+  "Corrective Actions": { key: "Corrective Actions", label: "Corrective Actions", icon: "alert", intro: "Non-conformities raised automatically from failed readings, steps not done and inspection findings: correction, repeat measurement and KFMC verification." },
+  "Service Desk": { key: "Service Desk", label: "Service Desk", icon: "wrench", intro: "Service requests and work orders between departments, with assignment, response targets, completion evidence and verification." },
+  "Audit Log": { key: "Audit Log", label: "Audit Log", icon: "activity", intro: "Every create, submit, sign, return, assign and close, with who, when, old → new and the reason." },
+}
+const SUPPORT_DESK = ["Support Coordinator", "Support Technician"]
+/** "My work" group shown to roles that have tasks or decisions. */
+const myWork = (role: string) => {
+  const items = [...(hasTasks(role) ? ["My Tasks"] : []), ...(hasApprovals(role) ? ["My Approvals"] : [])]
+  return items.length ? [{ label: "My work", items }] : []
 }
 
 function navFor(dept: Props["dept"], role: string): { label: string; items: string[] }[] {
   if (dept === "housing") {
     if (role === "Resident") return [{ label: "My housing", items: ["Dashboard", "Requests", "Notifications"] }]
-    if (role === "Maintenance Supervisor") return [{ label: "Housing", items: ["Dashboard", "Requests", "Units"] }]
+    if (role === "Maintenance Supervisor") return [{ label: "Housing", items: ["Dashboard", "Requests", "Units"] }, ...myWork(role), { label: "Service", items: ["Service Desk"] }]
     return [
       { label: "Overview", items: ["Dashboard"] },
+      ...myWork(role),
       { label: "Housing operations", items: ["Requests", "Waiting List", "Movements", "Notifications"] },
+      { label: "Service", items: ["Service Desk"] },
       { label: "Master data", items: ["Units", "Residents"] },
       { label: "Reports", items: ["Daily Report"] },
     ]
@@ -67,15 +83,21 @@ function navFor(dept: Props["dept"], role: string): { label: string; items: stri
     const contract = ["Contractor Management", "Contractor Accountant", "Food Safety Section", "F&N Services Department"].includes(role)
     return [
       { label: "Overview", items: ["Dashboard"] },
-      { label: "Food safety", items: ["Forms"] },
+      ...myWork(role),
+      { label: "Food safety", items: ["Forms", ...(role === "Contractor Accountant" ? [] : ["Corrective Actions"])] },
+      { label: "Service", items: ["Service Desk"] },
       ...(contract ? [{ label: "Contract", items: ["Extract"] }] : []),
-      ...(isFormAdmin("food", role) ? [{ label: "Settings", items: ["Form Admin"] }] : []),
+      ...(isFormAdmin("food", role) ? [{ label: "Settings", items: ["Form Admin", "Audit Log"] }] : []),
     ]
   }
+  if (SUPPORT_DESK.includes(role)) return [{ label: "Overview", items: ["Dashboard"] }, ...myWork(role), { label: "Support services", items: ["Service Desk", "Corrective Actions"] }]
   return [
     { label: "Overview", items: ["Dashboard"] },
+    ...myWork(role),
     { label: "Departments", items: ["HK Forms", "Food Forms", "Housing"] },
+    { label: "Quality & service", items: ["Corrective Actions", "Service Desk"] },
     { label: "Contracts & reports", items: ["Extract", "Daily Report"] },
+    { label: "Administration", items: ["Audit Log"] },
   ]
 }
 
@@ -92,6 +114,24 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
   const [intent, setIntent] = useState<RequestKind | undefined>()
   const [housing, saveHousing] = useHousing()
   const [forms] = useForms()
+  const engine = useEngine()
+  const engineDept: EngineDept = dept === "executive" ? "support" : dept
+  // Tasks, approvals and notifications open records that live on other screens of this workspace.
+  useEffect(() => {
+    const go = (e: Event) => {
+      const target = (e as CustomEvent<OpenTarget>).detail
+      const formDept = target.type === "form" ? templateById(forms.records.find((r) => r.id === target.id)?.templateId || "")?.dept : undefined
+      const screen =
+        target.type === "ncr" ? "Corrective Actions"
+        : target.type === "request" ? "Service Desk"
+        : target.type === "task" ? "My Tasks"
+        : target.type === "form" || target.type === "start" ? (dept === "food" ? "Forms" : dept === "executive" ? (formDept === "housekeeping" ? "HK Forms" : "Food Forms") : "")
+        : ""
+      if (screen && items.includes(screen)) setActive(screen)
+    }
+    window.addEventListener(OPEN_EVENT, go)
+    return () => window.removeEventListener(OPEN_EVENT, go)
+  }, [items.join(), forms])
   useEffect(() => {
     if (!items.includes(active)) setActive("Dashboard")
   }, [role])
@@ -112,10 +152,22 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
   const accounts = rolesOf(dept)
   const housingQueue = housing.requests.filter((q) => q.status === "In progress" && stagesFor(q.kind)[q.stage]?.roles.includes(role)).length
   const unreadNotices = dept === "housing" ? (housing.notices || []).filter(noticeAudience(role, person)).filter((n) => !n.read).length : 0
-  const badge = (key: string) => (key === "Requests" ? housingQueue : key === "Notifications" ? unreadNotices : 0)
+  const approvals = items.includes("My Approvals") ? collectApprovals(engine, forms.records, role, setActive).length : 0
+  const openNcrs = engine.ncrs.filter((n) => ncrOpen(n) && (n.ownerRole === role || n.assignee === role)).length
+  const badge = (key: string) => (key === "Requests" ? housingQueue : key === "Notifications" ? unreadNotices : key === "My Approvals" ? approvals : key === "Corrective Actions" ? openNcrs : 0)
+  const ctx: Ctx = { role, person, dept: engineDept, mobile, onToast: setToast, onNavigate: setActive, onSwitchRole: onRoleChange }
+  const shared =
+    active === "My Tasks" ? <MyTasksView key={role} {...ctx} />
+    : active === "My Approvals" ? <MyApprovalsView key={role} {...ctx} />
+    : active === "Corrective Actions" ? <CorrectiveActionsView key={role} {...ctx} />
+    : active === "Service Desk" ? <ServiceDeskView key={role} {...ctx} />
+    : active === "Audit Log" ? <AuditLogView />
+    : null
 
-  let content: ReactNode
-  if (dept === "housing") {
+  let content: ReactNode = shared
+  if (shared) {
+    /* shared screen */
+  } else if (dept === "housing") {
     if (active === "Dashboard") content = role === "Resident" ? <ResidentHome db={housing} person={person} onNavigate={setActive} onCreate={(kind) => { setIntent(kind); setActive("Requests") }} /> : <HousingDashboard db={housing} onNavigate={setActive} />
     else if (active === "Units") content = <UnitsView db={housing} role={role} onSave={commitHousing} />
     else if (active === "Residents") content = <ResidentsView db={housing} role={role} onSave={commitHousing} />
@@ -179,6 +231,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
               <strong>{title}</strong>
             </div>
             <NetSwitch compact />
+            <EngineBell role={role} person={person} />
             <LangSwitch compact />
             <button className="m-avatar" aria-label="Sign out" onClick={onSignOut} title="Sign out">
               <Icon name="logout" size={16} />
@@ -195,6 +248,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
             </div>
             <div>
               <NetSwitch />
+              <EngineBell role={role} person={person} />
               <LangSwitch />
               <Select className="role-switcher" aria-label="Demonstration role" value={role} onChange={(e) => onRoleChange(e.target.value)}>
                 {accounts.map((a) => <option key={a.role}>{a.role}</option>)}
@@ -206,6 +260,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
           </header>
         )}
         <main className="ops-content">
+          <DemoBanner />
           {!mobile && (
             <header className="ops-heading">
               <div>
@@ -222,7 +277,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
             {items.slice(0, 4).map((key) => (
               <button key={key} className={`m-tab ${active === key && !menu ? "selected" : ""}`} onClick={() => { setActive(key); setMenu(false) }}>
                 <span><Icon name={NAV[key].icon} size={21} /></span>
-                <b>{key === "Dashboard" ? "Home" : NAV[key].label.split(" ")[0]}</b>
+                <b>{key === "Dashboard" ? "Home" : NAV[key].label.replace(/^My /, "").split(" ")[0]}</b>
               </button>
             ))}
             {accounts.find((a) => a.role === role)?.apps.includes("web") && (

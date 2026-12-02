@@ -26,6 +26,7 @@ import {
   val,
   formsKey,
   issuesOf,
+  snapshot,
   limitText,
   loadForms,
   nextRef,
@@ -41,6 +42,8 @@ import {
 import Select from "./Select"
 import { isAr, t as tr, tf } from "./i18n"
 import { isOnline, useOnline } from "./net"
+import { onFormEvent, onFormSigned, onFormSubmitted } from "./form-links"
+import { OPEN_EVENT, openRecord, takeOpen, useEngine } from "./engine"
 
 export type FormsTab = "today" | "signoffs" | "records" | "library" | "register"
 type Props = {
@@ -168,6 +171,22 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
   const [tab, setTab] = useState<FormsTab>(initialTab || defaultTab)
   const [openId, setOpenId] = useState<string | null>(() => takePendingOpen("form"))
   useEffect(() => clearPendingOpen(), [])
+  // A task, approval or notification elsewhere asked to open a record or start a pre-filled form.
+  useEffect(() => {
+    const consume = () => {
+      const target = takeOpen(["form", "start"])
+      if (!target) return
+      if (target.type === "form") setOpenId(target.id)
+      else {
+        const t = templateById(target.id)
+        if (t && canFill(t, role)) start(t, target.header || {})
+        else toast(tr("Your role can’t fill this form"))
+      }
+    }
+    consume()
+    window.addEventListener(OPEN_EVENT, consume)
+    return () => window.removeEventListener(OPEN_EVENT, consume)
+  }, [])
   const [restored] = useState(() => (openId ? null : keptDraft(role)))
   const [draft, setDraft] = useState<FormRecord | null>(restored)
   const [query, setQuery] = useState("")
@@ -261,7 +280,20 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
     setDraft(null)
     setError([])
     setOpenId(rec.id)
-    toast(submit ? (t.chain.length === 1 ? `${rec.ref} signed and filed` : `${rec.ref} submitted to ${t.chain[1].title}`) : `${rec.ref} saved as draft`)
+    const actor = { role, person }
+    if (!exists) onFormEvent(rec, actor, "Created", t.code)
+    const made = submit ? onFormSubmitted(rec, actor, Boolean(record.versions?.length)) : { ncrs: 0, wos: 0 }
+    const raised = [made.ncrs && `${made.ncrs} NCR${made.ncrs === 1 ? "" : "s"} raised`, made.wos && `${made.wos} work order${made.wos === 1 ? "" : "s"} sent to Support`].filter(Boolean).join(" · ")
+    toast((submit ? (t.chain.length === 1 ? `${rec.ref} signed and filed` : `${rec.ref} submitted to ${t.chain[1].title}`) : `${rec.ref} saved as draft`) + (raised ? ` · ${raised}` : ""))
+  }
+  /** Controlled amendment of an approved record: the approved version is kept and the chain runs again. */
+  function amend(record: FormRecord, reason: string) {
+    const rec: FormRecord = { ...record, status: "Draft", step: 0, signatures: [], amendments: (record.amendments || 0) + 1, versions: [...(record.versions || []), snapshot(record, person, reason, "Amendment")] }
+    save({ ...db, records: db.records.map((r) => (r.id === rec.id ? rec : r)) })
+    onFormEvent(rec, { role, person }, "Amendment started", reason)
+    setOpenId(null)
+    setDraft(rec)
+    toast(`${rec.ref} reopened for amendment · approved version kept`)
   }
   function signed(record: FormRecord, approve: boolean, comment = ""): FormRecord {
     const t = templateOf(record)!
@@ -270,18 +302,21 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
     const done = approve && record.step + 1 >= t.chain.length
     return approve
       ? { ...record, step: record.step + 1, status: done ? "Approved" : "In review", signatures: [...record.signatures, signature] }
-      : { ...record, step: 0, status: "Returned", signatures: [...record.signatures, signature] }
+      : { ...record, step: 0, status: "Returned", signatures: [...record.signatures, signature], versions: [...(record.versions || []), snapshot(record, person, comment, "Returned")] }
   }
   function sign(record: FormRecord, approve: boolean, comment = "") {
     const t = templateOf(record)!
     const rec = signed(record, approve, comment)
     save({ ...db, records: db.records.map((r) => (r.id === rec.id ? rec : r)) })
+    onFormSigned(record, rec, { role, person }, comment)
     toast(approve ? (rec.status === "Approved" ? `${rec.ref} approved` : `${rec.ref} signed · sent to ${t.chain[rec.step].title}`) : `${rec.ref} returned to ${record.createdBy}`)
   }
   const clean = signQueue.filter((r) => !issuesOf(templateOf(r)!, r).length)
   function signAllClean() {
     const ids = new Set(clean.map((r) => r.id))
-    save({ ...db, records: db.records.map((r) => (ids.has(r.id) ? signed(r, true) : r)) })
+    const pairs = new Map<string, FormRecord>()
+    save({ ...db, records: db.records.map((r) => (ids.has(r.id) ? (pairs.set(r.id, signed(r, true)), pairs.get(r.id)!) : r)) })
+    clean.forEach((r) => onFormSigned(r, pairs.get(r.id)!, { role, person }, "Signed with “Sign all without flags”"))
     setBulk(false)
     toast(`${clean.length} record${clean.length === 1 ? "" : "s"} signed`)
   }
@@ -309,6 +344,8 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
         onBack={() => setOpenId(null)}
         onEdit={() => { setDraft(open); setError([]) }}
         onSign={(approve, comment) => sign(open, approve, comment)}
+        canAmend={open.status === "Approved" && canFill(t, role)}
+        onAmend={(reason) => amend(open, reason)}
         role={role}
         onSwitch={onSwitchRole && ((next) => {
           rememberOpen("form", open.id, t.dept === "housekeeping" ? "Official Checklists" : "Forms")
@@ -874,7 +911,12 @@ export function FormEditor({ record, mobile, error, onChange, onCancel, onSave, 
   )
 }
 
-function FormViewer({ record, template: t, mobile, canSign, editable, onBack, onEdit, onSign, role, onSwitch }: { record: FormRecord; template: FormTemplate; mobile: boolean; canSign: boolean; editable: boolean; onBack: () => void; onEdit: () => void; onSign: (approve: boolean, comment?: string) => void; role: string; onSwitch?: (role: string) => void }) {
+function FormViewer({ record, template: t, mobile, canSign, editable, onBack, onEdit, onSign, role, onSwitch, canAmend, onAmend }: { record: FormRecord; template: FormTemplate; mobile: boolean; canSign: boolean; editable: boolean; onBack: () => void; onEdit: () => void; onSign: (approve: boolean, comment?: string) => void; role: string; onSwitch?: (role: string) => void; canAmend?: boolean; onAmend?: (reason: string) => void }) {
+  const engine = useEngine()
+  const findings = engine.ncrs.filter((n) => n.correlation === record.id)
+  const orders = engine.requests.filter((r) => r.correlation === record.id)
+  const [amendReason, setAmendReason] = useState("")
+  const [amending, setAmending] = useState(false)
   const switchBtn = (roles: string[], verb: string) => {
     const target = roles.find((r) => accountFor(r))
     if (!onSwitch || !target || roles.includes(role)) return null
@@ -930,6 +972,32 @@ function FormViewer({ record, template: t, mobile, canSign, editable, onBack, on
         <div key={i} className="forms-returned"><Icon name="alert" size={15} /> Returned by {s.name} · {when(s.at)}: {s.comment || "no comment"}</div>
       ))}
 
+      {(findings.length > 0 || orders.length > 0) && (
+        <div className="fx-linked">
+          <strong><Icon name="link" size={14} /> {tr("Raised from this record")}</strong>
+          {findings.map((n) => (
+            <button key={n.id} onClick={() => openRecord({ type: "ncr", id: n.id })}>
+              <b>{n.ref}</b> <span>{n.description}</span> <em className={`m-pill ${n.status === "Closed" ? "ok" : "warn"}`}>{n.status}</em>
+            </button>
+          ))}
+          {orders.map((r) => (
+            <button key={r.id} onClick={() => openRecord({ type: "request", id: r.id })}>
+              <b>{r.ref}</b> <span>{r.title}</span> <em className={`m-pill ${r.status === "Closed" ? "ok" : "warn"}`}>{r.status}</em>
+            </button>
+          ))}
+        </div>
+      )}
+      {(record.versions?.length || 0) > 0 && (
+        <details className="fx-versions">
+          <summary>{record.versions!.length} earlier version{record.versions!.length === 1 ? "" : "s"} kept · {record.versions!.filter((v) => v.kind === "Returned").length} returned · {record.amendments || 0} amendment{record.amendments === 1 ? "" : "s"}</summary>
+          <ol>
+            {record.versions!.map((v, i) => {
+              const changed = new Set([...Object.keys(v.values), ...Object.keys(record.values)].filter((k) => (v.values[k] || "") !== (record.values[k] || ""))).size
+              return <li key={i}><strong>Version {i + 1} · {v.kind === "Returned" ? "returned" : "approved, then amended"}</strong><small>{when(v.at)} · {v.by} · “{v.reason || "no comment"}” · {changed} cell{changed === 1 ? "" : "s"} differ from the current version · {v.signatures.filter((s) => s.action === "Signed").length} signature{v.signatures.length === 1 ? "" : "s"} on it</small></li>
+            })}
+          </ol>
+        </details>
+      )}
       {issues.length > 0 && (
         <div className="forms-issues">
           <strong><Icon name="alert" size={15} /> {issues.length} non-conformit{issues.length === 1 ? "y" : "ies"}</strong>
@@ -986,6 +1054,19 @@ function FormViewer({ record, template: t, mobile, canSign, editable, onBack, on
           <button className="ops-primary" onClick={() => onSign(true, comment)}>
             <Icon name="check" size={15} /> Sign · {t.chain[record.step].label}
           </button>
+        </footer>
+      )}
+      {canAmend && onAmend && (
+        <footer className="forms-editor-foot forms-sign">
+          {amending ? (
+            <>
+              <input placeholder={tr("Reason for the amendment (required)")} value={amendReason} onChange={(e) => setAmendReason(e.target.value)} />
+              <button onClick={() => setAmending(false)}>{tr("Cancel")}</button>
+              <button className="ops-primary" disabled={!amendReason.trim()} onClick={() => onAmend(amendReason.trim())}>{tr("Reopen for amendment")}</button>
+            </>
+          ) : (
+            <button onClick={() => setAmending(true)}>{tr("Amend approved record")}</button>
+          )}
         </footer>
       )}
       {editable && (

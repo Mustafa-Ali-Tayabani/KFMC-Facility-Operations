@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react"
 import Icon from "./Icon"
 import { item, type Database } from "./operations-data"
+import Select from "./Select"
 
 type Props = {
   db: Database
@@ -272,18 +273,18 @@ export default function ChecklistAssignmentWizard({
           <div className="wizard-fields">
             <label>
               Operating shift
-              <select
+              <Select
                 value={shift}
                 onChange={(event) => setShift(event.target.value)}
               >
                 <option>Morning · 07:00–15:00</option>
                 <option>Afternoon · 15:00–23:00</option>
                 <option>Night · 23:00–07:00</option>
-              </select>
+              </Select>
             </label>
             <label>
               Recurrence
-              <select
+              <Select
                 value={recurrence}
                 onChange={(event) => setRecurrence(event.target.value)}
               >
@@ -291,7 +292,7 @@ export default function ChecklistAssignmentWizard({
                 <option>Every 4 hours</option>
                 <option>Weekdays</option>
                 <option>On demand</option>
-              </select>
+              </Select>
             </label>
             <label>
               Start date

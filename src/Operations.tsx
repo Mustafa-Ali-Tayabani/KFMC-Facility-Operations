@@ -1437,7 +1437,7 @@ export default function Operations({
             />
             </>
           ) : active === "Official Checklists" ? (
-            <FormsModule key={role} dept="housekeeping" role={role} person={person} mobile={mobile} onToast={setToast} />
+            <FormsModule key={role} dept="housekeeping" role={role} person={person} mobile={mobile} onToast={setToast} onSwitchRole={onRoleChange} />
           ) : active === "Staff Workload" ? (
             <WorkloadView
               db={db}

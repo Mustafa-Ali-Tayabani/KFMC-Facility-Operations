@@ -63,12 +63,14 @@ export type Account = {
   apps: AppKind[]
   /** Display name used for signatures and "assigned to me" filters. */
   person: string
+  /** Defaults used to pre-fill form headers (site, hospital, ward…). */
+  profile?: Record<string, string>
 }
 
 export const accounts: Account[] = [
   // Housekeeping — the original operations workspace plus the Zahran / KFMC sign-off chain.
   { username: "supervisor", password: "sup123", role: "Supervisor", dept: "housekeeping", apps: ["web", "mobile"], person: "Faisal Al-Harbi" },
-  { username: "teamlead", password: "lead123", role: "Team Leader", dept: "housekeeping", apps: ["mobile", "web"], person: "Khalid Al-Otaibi" },
+  { username: "teamlead", password: "lead123", role: "Team Leader", dept: "housekeeping", apps: ["mobile", "web"], person: "Khalid Al-Otaibi", profile: { hospital: "Main Hospital", floor: "Floor 4", ward: "Ward 4A" } },
   { username: "gensup", password: "gs123", role: "General Supervisor", dept: "housekeeping", apps: ["web"], person: "Tariq Al-Zahrani" },
   { username: "hkhead", password: "head123", role: "Housekeeping Section Head", dept: "housekeeping", apps: ["web"], person: "Madeah Al-Shehri" },
   { username: "ops", password: "ops123", role: "Operations Manager", dept: "housekeeping", apps: ["web"], person: "Reem Al-Salem" },
@@ -85,12 +87,14 @@ export const accounts: Account[] = [
   { username: "hadmin", password: "hadmin123", role: "Housing Administration Chairperson", dept: "housing", apps: ["web"], person: "Abdulrahman Al-Shehri" },
   { username: "resident", password: "res123", role: "Resident", dept: "housing", apps: ["mobile"], person: "Lina Haddad" },
   // Food & Nutrition
-  { username: "chef", password: "chef123", role: "Chef", dept: "food", apps: ["mobile", "web"], person: "Chef Ramesh Kumar" },
-  { username: "fsteam", password: "fst123", role: "Food Safety Team", dept: "food", apps: ["mobile", "web"], person: "Joy Santos" },
+  { username: "chef", password: "chef123", role: "Chef", dept: "food", apps: ["mobile", "web"], person: "Chef Ramesh Kumar", profile: { site: "Kitchen" } },
+  { username: "fsteam", password: "fst123", role: "Food Safety Team", dept: "food", apps: ["mobile", "web"], person: "Joy Santos", profile: { site: "Kitchen" } },
   { username: "fstore", password: "fstore123", role: "Food Storekeeper", dept: "food", apps: ["mobile", "web"], person: "Imran Sheikh" },
-  { username: "nutsup", password: "nut123", role: "Nutrition Supervisor", dept: "food", apps: ["mobile", "web"], person: "Aisha Al-Qarni" },
+  { username: "nutsup", password: "nut123", role: "Nutrition Supervisor", dept: "food", apps: ["mobile", "web"], person: "Aisha Al-Qarni", profile: { hospital: "Maternity Hospital" } },
   { username: "fss", password: "fss123", role: "Food Safety Specialist", dept: "food", apps: ["web", "mobile"], person: "Hanan Al-Buraidi" },
   { username: "smeh", password: "smeh123", role: "Contractor Management", dept: "food", apps: ["web"], person: "Ahmed Azab" },
+  { username: "fso", password: "fso123", role: "Food Safety Officer", dept: "food", apps: ["web", "mobile"], person: "Sameer Qureshi" },
+  { username: "apm", password: "apm123", role: "Asst. Project Manager", dept: "food", apps: ["web"], person: "Rami Khoury" },
   { username: "fsection", password: "fsec123", role: "Food Safety Section", dept: "food", apps: ["web"], person: "Ahlam Al-Qahtani" },
   { username: "fnhead", password: "fnhead123", role: "F&N Services Department", dept: "food", apps: ["web"], person: "Dr. Nawal Al-Harbi" },
   { username: "fdist", password: "dist123", role: "Head of Food Distribution", dept: "food", apps: ["web"], person: "Fahad Al-Mutlaq" },

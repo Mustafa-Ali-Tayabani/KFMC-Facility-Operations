@@ -3,7 +3,7 @@
  * Every template is data: header fields, grid sections (rows × columns),
  * critical limits and the sign-off chain printed at the foot of the paper form.
  */
-import type { DeptId } from "./departments"
+import { accounts, type DeptId } from "./departments"
 import { ppmAreas } from "./ppm-data"
 
 export type ColType = "yesno" | "sumna" | "temp" | "number" | "text" | "time" | "date" | "select" | "multi" | "rating"
@@ -26,6 +26,10 @@ export type Column = {
   future?: boolean
   /** Pre-filled value (e.g. the planned PPM week). */
   default?: string
+  /** Limit is a standard value not printed on KFMC's form — shown as "to be confirmed by KFMC". */
+  tbc?: boolean
+  /** When true, an out-of-limit value is flagged but does not require a corrective action. */
+  noAction?: boolean
 }
 export type Section = {
   title: string
@@ -84,13 +88,13 @@ const CLEAN_CHAIN: Step[] = [
 ]
 const STORE_CHAIN: Step[] = [
   { label: "Store keeper", title: "Store Keeper", org: "Contractor", roles: ["Food Storekeeper"] },
-  { label: "Food safety officer", title: "Food Safety Officer", org: "Contractor", roles: ["Food Safety Specialist"] },
+  { label: "Food safety officer", title: "Food Safety Officer", org: "Contractor", roles: ["Food Safety Officer"] },
   { label: "Nutrition in-charge", title: "KFMC Nutrition In-charge", org: "King Fahad Medical City", roles: ["Food Safety Section"] },
 ]
 const NUT_CHAIN: Step[] = [
   { label: "Evaluated / inspected by", title: "Nutrition Supervisor", org: "Contractor", roles: ["Nutrition Supervisor"] },
   { label: "Evaluated by", title: "Food Safety Specialist", org: "Contractor", roles: ["Food Safety Specialist"] },
-  { label: "Review & action", title: "Project Manager / Asst. Project Manager", org: "SMEH", roles: ["Contractor Management"] },
+  { label: "Review & action", title: "Project Manager / Asst. Project Manager", org: "SMEH", roles: ["Contractor Management", "Asst. Project Manager"] },
   { label: "Approved by", title: "KFMC Food & Nutrition Specialist", org: "King Fahad Medical City", roles: ["Food Safety Section"] },
 ]
 const FN_DEPT: Step = { label: "Approved by", title: "Food & Nutrition Services Department", org: "King Fahad Medical City", roles: ["F&N Services Department"] }
@@ -529,7 +533,7 @@ const food: FormTemplate[] = [
     }],
     chain: [
       { label: "Treated by", title: "Pest Control Contractor", org: "Pest control company", roles: ["Pest Control Contractor"] },
-      { label: "Checked by", title: "Food Safety Officer", org: "Contractor", roles: ["Food Safety Specialist"] },
+      { label: "Checked by", title: "Food Safety Officer", org: "Contractor", roles: ["Food Safety Officer"] },
       { label: "Reviewed by", title: "Project Manager", org: "SMEH", roles: ["Contractor Management"] },
       { label: "Approved by", title: "KFMC Dietician Specialist", org: "King Fahad Medical City", roles: ["Food Safety Section"] },
     ],
@@ -565,9 +569,9 @@ const food: FormTemplate[] = [
     source: "Thermometer Calibration Record", header: [fh.date],
     sections: [{
       title: "Thermometers", rows: ["Thermometer #01", "Thermometer #02", "Thermometer #03", "Thermometer #04", "Thermometer #05", "Thermometer #06", "Laser #01", "Laser #02", "Laser #03"],
-      columns: [{ key: "location", label: "Location", type: "text" }, { key: "ice", label: "Iced water", type: "temp", unit: "°C", min: -1, max: 1 }, { key: "boil", label: "Boiling water", type: "temp", unit: "°C", min: 99, max: 101 }],
+      columns: [{ key: "location", label: "Location", type: "text" }, { key: "ice", label: "Iced water", type: "temp", unit: "°C", min: -1, max: 1, tbc: true }, { key: "boil", label: "Boiling water", type: "temp", unit: "°C", min: 99, max: 101, tbc: true }],
     }],
-    limits: ["Reference points 0 °C (iced water) and 100 °C (boiling water); ±1 °C tolerance — standard values, not printed on KFMC's form: awaiting KFMC confirmation"],
+    limits: ["Reference points 0 °C (iced water) and 100 °C (boiling water)", "Limits −1 to 1 °C (iced) and 99 to 101 °C (boiling): to be confirmed by KFMC — standard values, not printed on KFMC's form"],
     chain: [{ label: "Calibrated by", title: "Diet Technician", org: "Contractor", roles: ["Diet Technician"] }, ...FOOD_CHAIN.slice(1)],
   },
   {
@@ -655,7 +659,7 @@ const food: FormTemplate[] = [
     limits: ["Patients should be asked about meal temperature and quality"],
     chain: [
       { label: "Inspected by", title: "Inspector (Nutrition Supervisor)", org: "Contractor", roles: ["Nutrition Supervisor"] },
-      { label: "Review & action", title: "Assistant Project Manager", org: "SMEH", roles: ["Contractor Management"] },
+      { label: "Review & action", title: "Asst. Project Manager", org: "SMEH", roles: ["Asst. Project Manager"] },
       { label: "Remarks by", title: "KFMC Food & Nutrition Specialist", org: "King Fahad Medical City", roles: ["Food Safety Section"] },
       { label: "Approved by", title: "Head of Section", org: "King Fahad Medical City", roles: ["F&N Services Department"] },
     ],
@@ -669,7 +673,7 @@ const food: FormTemplate[] = [
       columns: [{ key: "patient", label: "Patient name", type: "text" }, { key: "file", label: "File no.", type: "text" }, { key: "reason", label: "Reason", type: "select", options: ["Sleep", "Not available", "Discharge", "NPO", "Anything (no preference)", "Others"] }, { key: "notes", label: "Notes", type: "text" }],
     }],
     limits: ["Food server informs all patients and companions whose choices were not taken at menu distribution times"],
-    chain: [{ label: "Food server", title: "Food Server", org: "Contractor", roles: ["Nutrition Supervisor"] }, { label: "Nut. supervisor action", title: "Nutrition Supervisor", org: "Contractor", roles: ["Nutrition Supervisor"] }, { label: "Asst. PM review", title: "Asst. Project Manager", org: "SMEH", roles: ["Contractor Management"] }],
+    chain: [{ label: "Food server", title: "Food Server", org: "Contractor", roles: ["Nutrition Supervisor"] }, { label: "Nut. supervisor action", title: "Nutrition Supervisor", org: "Contractor", roles: ["Nutrition Supervisor"] }, { label: "Asst. PM review", title: "Asst. Project Manager", org: "SMEH", roles: ["Asst. Project Manager"] }],
   },
   {
     id: "tray-trolley", code: "F&N-TTT", title: "Tray and Trolley Tracking Report", dept: "food", category: "Patient meals", frequency: "Per meal",
@@ -737,7 +741,7 @@ const food: FormTemplate[] = [
       ],
       columns: [{ key: "answer", label: "Yes / No", type: "yesno" }, { key: "obs", label: "Observation", type: "text" }],
     }],
-    chain: [{ label: "Inspector", title: "Nutrition Supervisor", org: "Contractor", roles: ["Nutrition Supervisor"] }, { label: "Reviewed by", title: "Asst. Project Manager", org: "SMEH", roles: ["Contractor Management"] }, { label: "Verified by", title: "KFMC Food & Nutrition Specialist", org: "King Fahad Medical City", roles: ["Food Safety Section"] }],
+    chain: [{ label: "Inspector", title: "Nutrition Supervisor", org: "Contractor", roles: ["Nutrition Supervisor"] }, { label: "Reviewed by", title: "Asst. Project Manager", org: "SMEH", roles: ["Asst. Project Manager"] }, { label: "Verified by", title: "KFMC Food & Nutrition Specialist", org: "King Fahad Medical City", roles: ["Food Safety Section"] }],
     registerKey: "ward",
   },
   {
@@ -752,8 +756,10 @@ const food: FormTemplate[] = [
   },
 ]
 
-export const templates: FormTemplate[] = [...housekeeping, ...food]
-export const templateById = (id: string) => templates.find((t) => t.id === id)
+/** Built-in forms as shipped (Rev.01). Admin changes and new forms live in the registry (FormsDb.defs). */
+export const baseTemplates: FormTemplate[] = [...housekeeping, ...food]
+/** @deprecated use allTemplates() — kept for callers that only need the built-in list. */
+export const templates = baseTemplates
 
 /* ───────────── Records ───────────── */
 export type Signature = { step: number; label: string; role: string; name: string; at: string; action: "Signed" | "Returned"; comment?: string }
@@ -772,6 +778,8 @@ export type FormRecord = {
   signatures: Signature[]
   createdBy: string
   createdAt: string
+  /** Revision of the form this record was filled on (Rev.01 when absent). */
+  rev?: number
 }
 
 export const cellKey = (s: number, r: number, c: string) => `${s}:${r}:${c}`
@@ -833,15 +841,17 @@ export function cellIssue(t: FormTemplate, rec: RecLike, s: number, r: number, c
   if (col.type === "temp" || col.type === "number") {
     const n = Number(v)
     if (!Number.isFinite(n)) return "Not a number"
-    return numberIssue(n, limitOf(t, rec, s, r, col), col.unit)
+    const issue = numberIssue(n, limitOf(t, rec, s, r, col), col.unit)
+    return issue && col.tbc ? `${issue} (limit to be confirmed by KFMC)` : issue
   }
   return ""
 }
 export function limitText(t: FormTemplate, rec: RecLike, s: number, r: number, col: Column) {
   const limit = limitOf(t, rec, s, r, col)
-  if (limit.min !== undefined && limit.max !== undefined) return `${limit.min}–${limit.max}${col.unit || ""}`
-  if (limit.min !== undefined) return `≥ ${limit.min}${col.unit || ""}`
-  if (limit.max !== undefined) return `≤ ${limit.max}${col.unit || ""}`
+  const tbc = col.tbc ? " · TBC" : ""
+  if (limit.min !== undefined && limit.max !== undefined) return `${limit.min}–${limit.max}${col.unit || ""}${tbc}`
+  if (limit.min !== undefined) return `≥ ${limit.min}${col.unit || ""}${tbc}`
+  if (limit.max !== undefined) return `≤ ${limit.max}${col.unit || ""}${tbc}`
   return ""
 }
 /** Re-check state of an out-of-limit numeric reading on a section that requires re-checks. */
@@ -884,7 +894,7 @@ export function validate(t: FormTemplate, rec: FormRecord): string[] {
     rowsOf(t, rec, s).forEach((_, r) => {
       const answered = cols.some((c) => !c.default && val(rec, s, r, c).trim())
       if (!answered) empty++
-      const needsAction = cols.some((c) => cellIssue(t, rec, s, r, c)) || cols.some((c) => (c.type === "yesno" || c.type === "sumna") && val(rec, s, r, c) === "N/A")
+      const needsAction = cols.some((c) => !c.noAction && cellIssue(t, rec, s, r, c)) || cols.some((c) => (c.type === "yesno" || c.type === "sumna") && val(rec, s, r, c) === "N/A")
       if (needsAction && !(rec.values[cellKey(s, r, "__action")] || "").trim()) missingAction++
       if (cols.some((c) => recheckOf(t, rec, s, r, c).state === "pending")) missingRecheck++
     })
@@ -898,11 +908,121 @@ export function validate(t: FormTemplate, rec: FormRecord): string[] {
 
 export const canSign = (t: FormTemplate, rec: FormRecord, role: string) =>
   rec.status === "In review" && Boolean(t.chain[rec.step]?.roles.includes(role))
-export const canFill = (t: FormTemplate, role: string) => t.chain[0].roles.includes(role)
+export const canFill = (t: FormTemplate, role: string) => accessOf(t.id, role) === "Fill" && isActive(t.id)
 
 /* ───────────── Housing / store wrapper ───────────── */
 export const formsKey = "kfmc-dept-forms-v2"
-export type FormsDb = { records: FormRecord[]; seq: Record<string, number> }
+export type FormsDb = { records: FormRecord[]; seq: Record<string, number>; defs?: Record<string, FormDef>; formAdmins?: Record<string, string[]> }
+
+/* ───────────── Form registry: revisions, access, due times, disable / enable ───────────── */
+export type Access = "Fill" | "View"
+export type Revision = { rev: number; effective: string; at: string; by: string; changes: string[]; template: FormTemplate }
+export type HistoryEntry = { at: string; by: string; action: "Created" | "Revised" | "Disabled" | "Enabled" | "Access changed" | "Records moved"; detail: string }
+/** A time a form is due each day; header pre-fills the slot (meal, shift, unit…). */
+export type DueSlot = { time: string; label?: string; header?: Record<string, string> }
+export type FormDef = {
+  id: string
+  dept: FormTemplate["dept"]
+  custom?: boolean
+  revisions: Revision[]
+  access: Record<string, Access>
+  dueTimes: DueSlot[]
+  disabled?: { since: string; reason: string; by: string; at: string }
+  history: HistoryEntry[]
+}
+export const revLabel = (n?: number) => `Rev.${String(n || 1).padStart(2, "0")}`
+const todayIso = () => new Date().toISOString().slice(0, 10)
+/** Roles that can view every form of their department without being set in the matrix. */
+export const readOnlyRoles: Record<string, string[]> = {
+  food: ["Food Safety Section", "F&N Services Department", "Head of Food Distribution", "Contractor Management"],
+  housekeeping: ["Supervisor", "General Supervisor", "Housekeeping Section Head", "Operations Manager", "QBS Admin"],
+}
+export const defaultFormAdmins: Record<string, string[]> = { food: ["Food Safety Section"], housekeeping: ["Housekeeping Section Head"] }
+/** Roles of a department that the access matrix can address (executive roles always see everything read-only). */
+export const deptRoles = (dept: string) => accounts.filter((a) => a.dept === dept).map((a) => a.role).filter((r, i, all) => all.indexOf(r) === i)
+
+function defaultDue(t: FormTemplate): DueSlot[] {
+  const shift = t.header.find((h) => h.key === "shift")
+  if (t.frequency === "Per meal" && t.header.some((h) => h.key === "meal"))
+    return [{ time: "07:00", label: "Breakfast", header: { meal: "Breakfast" } }, { time: "12:00", label: "Lunch", header: { meal: "Lunch" } }, { time: "18:00", label: "Dinner", header: { meal: "Dinner" } }]
+  if (t.frequency === "Per shift" && shift?.options?.length) {
+    const times = shift.options.length === 3 ? ["07:00", "15:00", "23:00"] : ["08:00", "20:00"]
+    return shift.options.map((o, i) => ({ time: times[i] || "08:00", label: o, header: { shift: o } }))
+  }
+  if (t.frequency === "Daily") return [{ time: "09:00" }]
+  return []
+}
+function defaultAccess(t: FormTemplate): Record<string, Access> {
+  const access: Record<string, Access> = {}
+  t.chain[0].roles.forEach((r) => (access[r] = "Fill"))
+  t.chain.slice(1).forEach((s) => s.roles.forEach((r) => access[r] ||= "View"))
+  ;(readOnlyRoles[t.dept] || []).forEach((r) => (access[r] ||= "View"))
+  return access
+}
+export function newDef(t: FormTemplate, by: string, custom = false): FormDef {
+  const at = new Date().toISOString()
+  return { id: t.id, dept: t.dept, custom, revisions: [{ rev: 1, effective: custom ? todayIso() : "2022-06-22", at, by, changes: [custom ? "Form created" : "Paper form as received from KFMC"], template: t }], access: defaultAccess(t), dueTimes: defaultDue(t), history: [{ at, by, action: "Created", detail: custom ? "New form" : "Imported from KFMC paper form" }] }
+}
+/** Adds a registry entry for every built-in form that does not have one yet. */
+export function ensureDefs(db: FormsDb): FormsDb {
+  const defs = { ...(db.defs || {}) }
+  let changed = !db.defs
+  baseTemplates.forEach((t) => {
+    if (!defs[t.id]) {
+      defs[t.id] = newDef(t, "System")
+      changed = true
+    }
+  })
+  return changed || !db.formAdmins ? { ...db, defs, formAdmins: db.formAdmins || { ...defaultFormAdmins } } : db
+}
+let registry: Record<string, FormDef> = {}
+let admins: Record<string, string[]> = { ...defaultFormAdmins }
+export const setRegistry = (db: FormsDb) => {
+  registry = db.defs || {}
+  admins = db.formAdmins || { ...defaultFormAdmins }
+}
+export const defOf = (id: string) => registry[id]
+export const allDefs = () => Object.values(registry)
+/** Latest revision in force on the given day (future-dated revisions wait until their effective date). */
+export function currentRevision(def: FormDef, asOf = todayIso()): Revision {
+  const live = def.revisions.filter((r) => r.effective <= asOf)
+  return (live.length ? live : def.revisions).reduce((a, b) => (b.rev > a.rev ? b : a))
+}
+export const latestRevision = (def: FormDef) => def.revisions.reduce((a, b) => (b.rev > a.rev ? b : a))
+export function templateById(id: string, rev?: number): FormTemplate | undefined {
+  const def = registry[id]
+  if (!def) return baseTemplates.find((t) => t.id === id)
+  if (rev) return def.revisions.find((r) => r.rev === rev)?.template || currentRevision(def).template
+  return currentRevision(def).template
+}
+/** Template a record was filled on. */
+export const templateOf = (rec: Pick<FormRecord, "templateId" | "rev">) => templateById(rec.templateId, rec.rev || 1)
+/** Every form in its current revision (built-in order first, then new forms). */
+export function allTemplates(): FormTemplate[] {
+  const ids = [...baseTemplates.map((t) => t.id), ...Object.keys(registry).filter((id) => !baseTemplates.some((t) => t.id === id))]
+  return ids.map((id) => templateById(id)!).filter(Boolean)
+}
+export const isDisabled = (id: string, asOf = todayIso()) => Boolean(registry[id]?.disabled && registry[id].disabled!.since <= asOf)
+export const isActive = (id: string) => !isDisabled(id)
+export const isFormAdmin = (dept: string, role: string) => (admins[dept] || []).includes(role)
+/** Role's relation to a form: Fill / View from the access matrix, Sign from the current sign-off chain (steps after the filler). */
+export function accessOf(id: string, role: string): Access | null {
+  const def = registry[id]
+  if (!def) {
+    const t = baseTemplates.find((x) => x.id === id)
+    return t?.chain[0].roles.includes(role) ? "Fill" : null
+  }
+  return def.access[role] || null
+}
+export function signerSteps(t: FormTemplate, role: string): number[] {
+  return t.chain.map((s, i) => (i > 0 && s.roles.includes(role) ? i : -1)).filter((i) => i > 0)
+}
+/** Can this role see the form at all (fill, view, or sign a step)? Executive roles see everything. */
+export function canSee(t: FormTemplate, role: string) {
+  if (accounts.find((a) => a.role === role)?.dept === "executive") return true
+  return accessOf(t.id, role) !== null || signerSteps(t, role).length > 0
+}
+export const fillRoles = (id: string) => Object.entries(registry[id]?.access || {}).filter(([, a]) => a === "Fill").map(([r]) => r)
 
 export function nextRef(db: FormsDb, t: FormTemplate): [string, FormsDb] {
   const prefix = t.dept === "housekeeping" ? "HK" : "FN"
@@ -920,7 +1040,7 @@ function seedForms(): FormsDb {
     const t = templateById(templateId)!
     const ref = t.dept === "housekeeping" ? `HK-${++hk}` : `FN-${++fn}`
     const signatures: Signature[] = []
-    const signers: Record<string, string> = { "Team Leader": "Khalid Al-Otaibi", Supervisor: "Faisal Al-Harbi", "General Supervisor": "Tariq Al-Zahrani", "Housekeeping Section Head": "Madeah Al-Shehri", Chef: "Chef Ramesh Kumar", "Food Safety Team": "Joy Santos", "Food Safety Specialist": "Hanan Al-Buraidi", "Contractor Management": "Ahmed Azab", "Food Safety Section": "Ahlam Al-Qahtani", "Food Storekeeper": "Imran Sheikh", "Nutrition Supervisor": "Aisha Al-Qarni", "F&N Services Department": "Dr. Nawal Al-Harbi", "Maintenance Technician": "Sanjay Pillai", "Diet Technician": "Mariam Al-Juhani", "Pest Control Contractor": "Rashid Pest Control", "Head of Food Distribution": "Fahad Al-Mutlaq" }
+    const signers: Record<string, string> = { "Team Leader": "Khalid Al-Otaibi", Supervisor: "Faisal Al-Harbi", "General Supervisor": "Tariq Al-Zahrani", "Housekeeping Section Head": "Madeah Al-Shehri", Chef: "Chef Ramesh Kumar", "Food Safety Team": "Joy Santos", "Food Safety Specialist": "Hanan Al-Buraidi", "Contractor Management": "Ahmed Azab", "Food Safety Section": "Ahlam Al-Qahtani", "Food Storekeeper": "Imran Sheikh", "Nutrition Supervisor": "Aisha Al-Qarni", "F&N Services Department": "Dr. Nawal Al-Harbi", "Maintenance Technician": "Sanjay Pillai", "Diet Technician": "Mariam Al-Juhani", "Pest Control Contractor": "Rashid Pest Control", "Head of Food Distribution": "Fahad Al-Mutlaq", "Food Safety Officer": "Sameer Qureshi", "Asst. Project Manager": "Rami Khoury" }
     const signedUpTo = status === "Approved" ? t.chain.length : status === "Draft" ? 0 : step
     for (let i = 0; i < signedUpTo; i++) {
       const role = t.chain[i].roles[0]
@@ -960,12 +1080,18 @@ function seedForms(): FormsDb {
 export function loadForms(): FormsDb {
   try {
     const data = JSON.parse(localStorage.getItem(formsKey) || "null")
-    if (data?.records && data?.seq) return data
+    if (data?.records && data?.seq) {
+      const db = ensureDefs(data)
+      setRegistry(db)
+      if (db !== data) saveForms(db)
+      return db
+    }
   } catch {
     /* fall through to seed */
   }
   // Persist the sample data so record ids stay stable across remounts and tabs.
-  const seeded = seedForms()
+  const seeded = ensureDefs(seedForms())
+  setRegistry(seeded)
   try {
     saveForms(seeded)
   } catch {
@@ -974,5 +1100,6 @@ export function loadForms(): FormsDb {
   return seeded
 }
 export function saveForms(db: FormsDb) {
+  setRegistry(db)
   localStorage.setItem(formsKey, JSON.stringify(db))
 }

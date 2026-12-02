@@ -35,6 +35,7 @@ import ActivityLogView from "./ActivityLogView"
 import { ShiftAssignment, ShiftManagement } from "./Shifts"
 import StockUtilization from "./StockUtilization"
 import FormsModule from "./FormsModule"
+import FormAdmin from "./FormAdmin"
 import Select from "./Select"
 
 type Props = {
@@ -61,6 +62,7 @@ const symbols: Record<string, IconName> = {
   Tasks: "tasks",
   "Photo Review": "camera",
   "Official Checklists": "clipboard",
+  "Form Settings": "menu",
   Checklists: "clipboard",
   "Service Requests": "bell",
   Patrols: "shield",
@@ -121,7 +123,7 @@ const navGroups = [
   },
   {
     label: "Management",
-    items: ["Reports", "Settings", "Activity Log"],
+    items: ["Reports", "Settings", "Form Settings", "Activity Log"],
   },
 ]
 const moduleLabels: Record<string, string> = {
@@ -321,6 +323,7 @@ export default function Operations({
             ),
             "Reports",
             "Settings",
+            ...(role === "Housekeeping Section Head" ? ["Form Settings"] : []),
           ]
   useEffect(() => {
     const sync = (e: StorageEvent) => {
@@ -1437,6 +1440,8 @@ export default function Operations({
               onNavigate={setActive}
             />
             </>
+          ) : active === "Form Settings" && role === "Housekeeping Section Head" ? (
+            <FormAdmin dept="housekeeping" role={role} person={person} onToast={setToast} />
           ) : active === "Official Checklists" ? (
             <FormsModule key={role} dept="housekeeping" role={role} person={person} mobile={mobile} onToast={setToast} onSwitchRole={onRoleChange} />
           ) : active === "Staff Workload" ? (

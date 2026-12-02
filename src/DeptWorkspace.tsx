@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from "react"
 import Icon, { type IconName } from "./Icon"
 import { deptOf, rolesOf, type DeptId } from "./departments"
 import FormsModule, { useForms } from "./FormsModule"
+import FormAdmin from "./FormAdmin"
+import { isFormAdmin } from "./forms-data"
 import { FormsSummary, MonthlyExtract, extractChain, extractTotals, loadExtract } from "./FoodViews"
 import {
   DailyReportView,
@@ -41,6 +43,7 @@ const NAV: Record<string, NavItem> = {
   Notifications: { key: "Notifications", label: "Notifications", icon: "bell", intro: "Copies of approved accommodation and relocation forms sent to the cc list, and notices to residents." },
   "Daily Report": { key: "Daily Report", label: "Daily Report", icon: "report", intro: "Per-hospital daily report in the same Masterlist + Movement format the housing groups send today." },
   Forms: { key: "Forms", label: "Food Safety Records", icon: "clipboard", intro: "HACCP CCP / OPRP and PRP records with critical limits and the Inspected → Noted → Reviewed → Approved chain." },
+  "Form Admin": { key: "Form Admin", label: "Forms", icon: "menu", intro: "Form templates, revisions, sign-off chains and who can fill, view or sign each form." },
   Extract: { key: "Extract", label: "Monthly Extract", icon: "trend", intro: "Monthly catering extract: meal counts × contract prices, penalties and deductions, and the payment sign-off chain." },
   "HK Forms": { key: "HK Forms", label: "Housekeeping Checklists", icon: "clipboard", intro: "Official Zahran / KFMC housekeeping checklists and their sign-off status." },
   "Food Forms": { key: "Food Forms", label: "Food Safety Records", icon: "clipboard", intro: "Food & Nutrition HACCP records across the kitchen, stores and wards." },
@@ -64,6 +67,7 @@ function navFor(dept: Props["dept"], role: string): { label: string; items: stri
       { label: "Overview", items: ["Dashboard"] },
       { label: "Food safety", items: ["Forms"] },
       ...(contract ? [{ label: "Contract", items: ["Extract"] }] : []),
+      ...(isFormAdmin("food", role) ? [{ label: "Settings", items: ["Form Admin"] }] : []),
     ]
   }
   return [
@@ -122,6 +126,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     if (active === "Dashboard") content = <FormsSummary forms={forms} dept="food" onNavigate={setActive} title="Food & Nutrition · today" />
     else if (active === "Forms") content = <FormsModule key={role} dept="food" role={role} person={person} mobile={mobile} onToast={setToast} onSwitchRole={onRoleChange} />
     else if (active === "Extract") content = <MonthlyExtract role={role} person={person} onToast={setToast} onSwitchRole={onRoleChange} />
+    else if (active === "Form Admin" && isFormAdmin("food", role)) content = <FormAdmin dept="food" role={role} person={person} onToast={setToast} />
   } else {
     if (active === "Dashboard") content = <ExecutiveOverview housing={housing} forms={forms} onNavigate={setActive} />
     else if (active === "HK Forms") content = <FormsModule key="hk" dept="housekeeping" role={role} person={person} mobile={mobile} tab="records" onToast={setToast} onSwitchRole={onRoleChange} />

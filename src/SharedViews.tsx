@@ -12,6 +12,7 @@ import { duration, todaySlots, useForms } from "./FormsModule"
 import { loadHousing, stagesFor } from "./housing-data"
 import { extractChain, loadExtract } from "./MonthlyExtract"
 import { compressImage } from "./operations-data"
+import { releasedToday, syncPlanTasks } from "./catering-forms"
 import {
   OPEN_EVENT,
   PENDING,
@@ -61,7 +62,7 @@ export type Ctx = {
 }
 
 /* ───────────── Small helpers ───────────── */
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+export const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
 const personOf = (role?: string) => (role ? accountFor(role)?.person || role : "—")
 function dueText(due: string, done: boolean) {
   if (!due) return "—"
@@ -69,7 +70,7 @@ function dueText(due: string, done: boolean) {
   if (done) return when(due)
   return min < 0 ? `${duration(-min)} overdue` : `due in ${duration(min)}`
 }
-const tone = (status: string, overdue = false) =>
+export const tone = (status: string, overdue = false) =>
   ["Closed", "Verified", "Completed"].includes(status) ? "ok" : overdue || status === "Reopened" ? "bad" : status === "Cancelled" ? "" : "warn"
 /** Parses "≤ 5°C", "≥ 75°C", "60–65°C" and tells whether a value is inside. */
 export function withinLimit(limit: string | undefined, raw: string): boolean {
@@ -85,7 +86,7 @@ export function withinLimit(limit: string | undefined, raw: string): boolean {
 }
 const formOf = (id: string): FormRecord | undefined => loadForms().records.find((r) => r.id === id)
 
-function Panel({ title, eyebrow, onClose, children, wide }: { title: string; eyebrow?: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Panel({ title, eyebrow, onClose, children, wide }: { title: string; eyebrow?: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && onClose()
     document.addEventListener("keydown", key)
@@ -106,7 +107,7 @@ function Panel({ title, eyebrow, onClose, children, wide }: { title: string; eye
     </div>
   )
 }
-function Metric({ label, value, note, icon, active, onClick }: { label: string; value: number; note: string; icon: "alert" | "clock" | "check" | "shield" | "tasks" | "wrench" | "inbox"; active?: boolean; onClick: () => void }) {
+export function Metric({ label, value, note, icon, active, onClick }: { label: string; value: number; note: string; icon: "alert" | "clock" | "check" | "shield" | "tasks" | "wrench" | "inbox" | "box" | "people" | "trend" | "report" | "clipboard" | "activity"; active?: boolean; onClick: () => void }) {
   return (
     <button className={`ops-panel ${active ? "eng-metric-on" : ""}`} onClick={onClick} title={tr("Show these records")}>
       <span><Icon name={icon} size={17} /></span>
@@ -116,7 +117,7 @@ function Metric({ label, value, note, icon, active, onClick }: { label: string; 
     </button>
   )
 }
-function Empty({ title, text }: { title: string; text: string }) {
+export function Empty({ title, text }: { title: string; text: string }) {
   return (
     <div className="forms-empty">
       <Icon name="check" size={22} />
@@ -153,7 +154,9 @@ function useOpenTarget(types: RecordType[], onOpen: (id: string) => void) {
 function useScheduledTasks(role: string, dept: EngineDept) {
   const [forms] = useForms()
   useEffect(() => {
-    const fillable = allTemplates().filter((t) => canFill(t, role))
+    // Forms covered by today's released catering plan get their tasks from the plan, not the schedule.
+    const planned = new Set(releasedToday(new Date().toISOString().slice(0, 10))?.plannedForms || [])
+    const fillable = allTemplates().filter((t) => canFill(t, role) && !planned.has(t.id))
     if (!fillable.length) return
     const day = new Date().toISOString().slice(0, 10)
     const slots = todaySlots(forms, fillable)
@@ -175,6 +178,7 @@ function useScheduledTasks(role: string, dept: EngineDept) {
       return next
     })
     void before
+    syncPlanTasks(forms.records)
   }, [forms, role, dept])
 }
 
@@ -544,7 +548,7 @@ export function AuditLogView() {
           <thead><tr><th>{tr("Time")}</th><th>{tr("Record")}</th><th>{tr("Action")}</th><th>{tr("Change")}</th><th>{tr("By")}</th><th>{tr("Reason / comment")}</th></tr></thead>
           <tbody>
             {rows.map((a) => (
-              <tr key={a.id} onClick={() => a.type !== "housing" && a.type !== "extract" && open(a.type, a.recordId)}>
+              <tr key={a.id} onClick={() => ["task", "ncr", "request", "form", "operation", "batch"].includes(a.type) && open(a.type, a.recordId)}>
                 <td>{when(a.at)}</td>
                 <td><strong>{a.ref}</strong><small>{a.type}</small></td>
                 <td>{a.action}</td>
@@ -698,7 +702,7 @@ function LinkedList({ ncrs, requests, tasks }: { db: EngineDb; ncrs: Ncr[]; requ
     </>
   )
 }
-function KV({ rows }: { rows: [string, ReactNode][] }) {
+export function KV({ rows }: { rows: [string, ReactNode][] }) {
   return <dl className="eng-kv">{rows.filter(([, v]) => v !== undefined && v !== null && v !== "").map(([k, v]) => <div key={k}><dt>{tr(k)}</dt><dd>{v}</dd></div>)}</dl>
 }
 function SwitchTo({ ctx, roles, verb }: { ctx: Ctx; roles: string[]; verb: string }) {

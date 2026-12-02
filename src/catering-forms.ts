@@ -1,0 +1,220 @@
+/**
+ * Catering daily operation ↔ official forms and the shared engine: files the KFMC form records the
+ * operation produces (F&N-MT, OPRP-RF-01, CCP-CF-04, F&N-TTT), releases the plan as tasks (once),
+ * and keeps plan tasks in step with the records and batches they depend on.
+ */
+import { cellKey, currentRevision, defOf, fillRoles, formsKey, loadForms, nextRef, saveForms, templateById, type FormRecord } from "./forms-data"
+import { onFormEvent, onFormSubmitted } from "./form-links"
+import { ensureTask, loadEngine, notify, setTaskStatus, taskDone, updateEngine, type Actor, type EngineDb, type Task, type TaskStatus } from "./engine"
+import {
+  FACILITY,
+  ITEM_HOME,
+  KITCHEN_SUP,
+  TRAY_LINE,
+  dietOf,
+  loadCatering,
+  operationFor,
+  planSession,
+  receiveLots,
+  recipeOf,
+  setFinal,
+  updateCatering,
+  type CateringDb,
+  type Meal,
+  type Operation,
+  type ReceiptLine,
+  type Trolley,
+} from "./catering-data"
+
+/** Files a form record produced by the operation, signed by the actor when their role fills the form. */
+export function fileFormRecord(templateId: string, header: Record<string, string>, values: Record<string, string>, extraRows: Record<number, string[]>, actor: Actor, remarks = ""): FormRecord {
+  const db = loadForms()
+  const t = templateById(templateId)!
+  const def = defOf(templateId)
+  const [ref, withSeq] = nextRef(db, t)
+  const at = new Date().toISOString()
+  const fills = t.chain[0].roles.includes(actor.role)
+  const rec: FormRecord = {
+    id: crypto.randomUUID(), ref, templateId, rev: def ? currentRevision(def).rev : 1, header, values, extraRows, remarks, photos: [],
+    status: fills && t.chain.length === 1 ? "Approved" : "In review",
+    step: fills ? 1 : 0,
+    signatures: fills ? [{ step: 0, label: t.chain[0].label, role: actor.role, name: actor.person, at, action: "Signed" }] : [],
+    createdBy: actor.person, createdAt: at,
+  }
+  saveForms({ ...withSeq, records: [rec, ...withSeq.records] })
+  window.dispatchEvent(new StorageEvent("storage", { key: formsKey }))
+  onFormEvent(rec, actor, "Created", `${t.code} · filed from the daily catering operation`)
+  onFormSubmitted(rec, actor, false)
+  return rec
+}
+
+/** Diet Technician finalizes demand → Meal Traceability (F&N-MT) record with the ward × diet counts. */
+export function finalizeDemand(opId: string, meal: Meal, actor: Actor): string {
+  const op = loadCatering().operations.find((o) => o.id === opId)!
+  const s = op.sessions.find((x) => x.meal === meal)!
+  if (!s.demand.length) return "Load the demand first"
+  const t = templateById("traceability")!
+  const values: Record<string, string> = {}
+  s.demand.forEach((d) => {
+    const r = t.sections[0].rows.indexOf(dietOf(d.dietId)!.mtRow)
+    if (r < 0) return
+    const key = cellKey(0, r, `w${d.ward}`)
+    values[key] = String(Number(values[key] || 0) + d.count)
+  })
+  const rec = fileFormRecord("traceability", { date: op.date, hospital: FACILITY, meal }, values, {}, actor, `Diet demand finalized from the diet orders · ${op.ref}`)
+  updateCatering((db) => setFinal(db, opId, meal, rec.id))
+  return ""
+}
+
+/** Storekeeper records a chilled delivery → OPRP-RF-01 record (NCRs for out-of-limit / expired) + stock lots. */
+export function receiveDelivery(lines: ReceiptLine[], date: string, time: string, actor: Actor): FormRecord | null {
+  const chilled = lines.filter((l) => ITEM_HOME[l.item].kind !== "Dry")
+  let rec: FormRecord | null = null
+  if (chilled.length) {
+    const sectionOf = (item: string) => (ITEM_HOME[item].kind === "Frozen" ? 2 : ["Chicken breast", "Fish fillet"].includes(item) ? 1 : 0)
+    const extraRows: Record<number, string[]> = {}
+    const values: Record<string, string> = {}
+    chilled.forEach((l) => {
+      const s = sectionOf(l.item)
+      const r = (extraRows[s] ||= []).push(l.item) - 1
+      Object.entries({ supplier: l.supplier, qty: String(l.qty), temp: l.temp, prod: l.prod, expiry: l.expiry }).forEach(([k, v]) => (values[cellKey(s, r, k)] = v))
+      const t = Number(l.temp)
+      if ((Number.isFinite(t) && t > 5) || l.expiry < date) values[cellKey(s, r, "__action")] = l.expiry < date ? "Expired — rejected at receiving" : "Placed on hold (quarantine) pending product assessment"
+    })
+    rec = fileFormRecord("oprp-01", { date, time }, values, extraRows, actor)
+  }
+  const formId = rec?.id
+  updateCatering((db) => {
+    let out = receiveLots(db, lines, date, formId || "", actor)
+    if (formId) {
+      const ncrs = loadEngine().ncrs.filter((n) => n.correlation === formId)
+      out = { ...out, stock: out.stock.map((l) => (l.formId === formId && l.status !== "Accepted" ? { ...l, ncrId: ncrs.find((n) => n.source.row === l.item)?.id } : l)) }
+    }
+    return out
+  })
+  return rec
+}
+
+/** Trolley arrives on the ward → CCP-CF-04 row (dispatch / arrival time and temperature, 1-hour rule). */
+export function fileDispatchRecord(tr: Trolley, actor: Actor): FormRecord {
+  const values = { [cellKey(0, 0, "product")]: "Patient trays (hot)", [cellKey(0, 0, "mode")]: "Hot", [cellKey(0, 0, "tDispatch")]: hm(tr.dispatchAt), [cellKey(0, 0, "temp")]: tr.dispatchTemp || "", [cellKey(0, 0, "tWard")]: hm(tr.arriveAt), [cellKey(0, 0, "tempWard")]: tr.arriveTemp || "" }
+  return fileFormRecord("ccp-04", { date: tr.date, meal: tr.meal }, values, { 0: [tr.ward] }, actor, `${tr.ref} · filed from Trays & Distribution`)
+}
+/** Trolley collected → F&N-TTT record with loaded / distributed / collected counts and trays not distributed. */
+export function fileTrolleyRecord(db: CateringDb, tr: Trolley, actor: Actor): FormRecord {
+  const trays = db.trays.filter((t) => t.trolleyId === tr.id)
+  const notServed = trays.filter((t) => t.status === "Not served")
+  const iso = trays.filter((t) => db.patients.find((p) => p.id === t.patientId)?.isolation)
+  const values: Record<string, string> = {
+    [cellKey(0, 0, "loaded")]: String(trays.length), [cellKey(0, 0, "depart")]: hm(tr.dispatchAt), [cellKey(0, 0, "porter")]: tr.porter || actor.person, [cellKey(0, 0, "arrive")]: hm(tr.arriveAt),
+    [cellKey(0, 0, "start")]: hm(tr.arriveAt), [cellKey(0, 0, "finish")]: hm(tr.collectedAt), [cellKey(0, 0, "distributed")]: String(trays.length - notServed.length), [cellKey(0, 0, "isolation")]: String(iso.length),
+    [cellKey(0, 0, "collected")]: String(trays.filter((t) => t.status === "Collected").length), [cellKey(0, 0, "collector")]: actor.person,
+  }
+  notServed.forEach((t, r) => {
+    const p = db.patients.find((x) => x.id === t.patientId)
+    Object.entries({ mrn: p?.mrn || "", diet: dietOf(t.dietId)?.name || "", trays: "1", reason: t.reason || "O · Others" }).forEach(([k, v]) => (values[cellKey(1, r, k)] = v))
+  })
+  return fileFormRecord("tray-trolley", { date: tr.date, ward: tr.ward, meal: tr.meal }, values, { 1: notServed.map((t) => t.room) }, actor, `${tr.ref} · filed from Trays & Distribution`)
+}
+const hm = (iso?: string) => (iso ? new Date(iso).toTimeString().slice(0, 5) : "")
+
+/* ───────────── Release plan ───────────── */
+const DAILY_FORMS: [string, string, string][] = [
+  // form, due (local time), step of the day
+  ["hygiene", "06:00", "Readiness"], ["hand-washing", "06:00", "Readiness"], ["water", "06:00", "Readiness"], ["room-temp", "06:30", "Readiness"],
+  ["oprp-01", "07:00", "Receiving"], ["oprp-02", "09:00", "Storage"], ["oprp-05", "09:00", "Storage"], ["selective-menu", "10:00", "Menu distribution"],
+  ["patient-meal", "14:00", "Ward inspection"], ["ward-inspection", "14:30", "Ward inspection"],
+  ["oprp-06", "15:00", "Collection & sanitation"], ["cleaning-schedule", "15:30", "Collection & sanitation"], ["atp", "15:30", "Collection & sanitation"], ["food-waste", "21:00", "Collection & sanitation"],
+  ["daily-inspection", "21:30", "Daily summary"],
+]
+const MEAL_TIME: Record<Meal, string> = { Breakfast: "06:30", Lunch: "11:30", Dinner: "17:30", Iftar: "17:00", Sahoor: "02:30" }
+const at = (date: string, hhmm: string, plus = 0) => {
+  const [h, m] = hhmm.split(":").map(Number)
+  const d = new Date(`${date}T00:00:00`)
+  d.setHours(h, m + plus, 0, 0)
+  return d.toISOString()
+}
+const roleFor = (formId: string) => fillRoles(formId)[0] || templateById(formId)!.chain[0].roles[0]
+
+/** Releases the plan: batches, trays, trolleys and every task of the day, once. Returns [new tasks, error]. */
+export function releasePlan(opId: string, actor: Actor): [number, string] {
+  let cat = loadCatering()
+  const op = cat.operations.find((o) => o.id === opId)!
+  const open = op.sessions.filter((s) => !s.final)
+  if (open.length) return [0, `Finalize the diet demand first: ${open.map((s) => s.meal).join(", ")}`]
+  op.sessions.forEach((s) => (cat = planSession(cat, op, s, actor)))
+  const planned = new Set<string>()
+  let created = 0
+  updateEngine((e) => {
+    let db: EngineDb = e
+    const add = (spec: Parameters<typeof ensureTask>[1]): Task => {
+      const [task, next, isNew] = ensureTask(db, spec, actor, true)
+      db = next
+      if (isNew) created++
+      return task
+    }
+    const src = { kind: "event" as const, id: op.id, ref: op.ref, label: "Daily Catering Operation" }
+    const parent = add({ key: `op:${op.id}:parent`, title: `Daily Catering Operation ${op.date} · ${op.kitchen}`, dept: "food", location: op.kitchen, source: src, role: KITCHEN_SUP, due: at(op.date, "22:00"), priority: "High" })
+    const base = { dept: "food" as const, location: op.kitchen, source: src, parentId: parent.id, correlation: op.id }
+    DAILY_FORMS.forEach(([formId, time, step]) => {
+      const t = templateById(formId)
+      if (!t) return
+      planned.add(formId)
+      add({ ...base, key: `op:${op.id}:${formId}`, title: `${step} · ${t.title}`, formId, formHeader: formId === "selective-menu" ? { hospital: FACILITY } : {}, role: roleFor(formId), due: at(op.date, time), priority: t.category.startsWith("CCP") ? "High" : "Normal" })
+    })
+    op.sessions.forEach((s) => {
+      const checkForms = new Set(s.menu.flatMap((id) => recipeOf(id)!.checks.map((c) => c.formId)).filter((f) => templateById(f)?.header.some((h) => h.key === "meal")))
+      const perMeal = [...checkForms, "food-eval", "ccp-04", "tray-trolley"]
+      perMeal.forEach((formId) => {
+        const t = templateById(formId)!
+        planned.add(formId)
+        const step = formId === "food-eval" ? "Food evaluation" : formId === "ccp-04" || formId === "tray-trolley" ? "Tray line & dispatch" : "Production"
+        add({ ...base, key: `op:${op.id}:${formId}:${s.meal}`, title: `${step} · ${t.title} · ${s.meal}`, formId, formHeader: { meal: s.meal, ...(t.header.some((h) => h.key === "site") ? { site: "Kitchen" } : {}) }, role: roleFor(formId), due: at(op.date, MEAL_TIME[s.meal], step === "Production" ? 30 : 60), priority: t.category.startsWith("CCP") ? "High" : "Normal" })
+      })
+      const batchTasks = cat.batches.filter((b) => b.opId === op.id && b.meal === s.meal).map((b) => add({ ...base, key: `batch:${b.id}`, title: `Prepare ${recipeOf(b.recipeId)!.name} · ${b.qty} portions · ${s.meal}`, source: { kind: "event", id: b.id, ref: b.ref, label: "Production batch" }, correlation: op.id, role: "Chef", due: at(op.date, MEAL_TIME[s.meal], 30), priority: "High" }))
+      add({ ...base, key: `trays:${op.id}:${s.meal}`, title: `Assemble, verify and dispatch ${s.meal} trays`, role: TRAY_LINE, due: at(op.date, MEAL_TIME[s.meal], 60), priority: "High", dependsOn: batchTasks.map((t) => t.id), note: "Starts when the batches for this meal are released." })
+    })
+    if (created) {
+      const roles = new Set(db.tasks.filter((t) => t.correlation === op.id && t.parentId === parent.id).map((t) => t.role))
+      roles.forEach((r) => (db = notify(db, r, "task", `Plan released for ${op.date}: your tasks for the day are in My Tasks`, { type: "operation", id: op.id })))
+    }
+    return db
+  })
+  cat = { ...cat, operations: cat.operations.map((o) => (o.id === op.id ? { ...o, status: "Released", released: o.released || { at: new Date().toISOString(), by: actor.person, tasks: created }, plannedForms: [...new Set([...o.plannedForms, ...planned])] } : o)) }
+  updateCatering(() => cat)
+  return [created, ""]
+}
+
+/** Plan tasks follow their records: forms submitted / verified, batches released, trays dispatched. */
+export function syncPlanTasks(records: FormRecord[], cat: CateringDb = loadCatering()) {
+  const engine = loadEngine()
+  const changes: [string, TaskStatus, string][] = []
+  engine.tasks.filter((t) => t.status !== "Cancelled" && (t.key.startsWith("op:") || t.key.startsWith("batch:") || t.key.startsWith("trays:"))).forEach((task) => {
+    let status: TaskStatus | null = null
+    let note = ""
+    if (task.key.startsWith("batch:")) {
+      const b = cat.batches.find((x) => x.id === task.source.id)
+      status = b?.status === "Released" ? "Completed" : b && b.status !== "To Prepare" ? "In Progress" : "Assigned"
+      note = b ? `${b.ref} ${b.status}` : ""
+    } else if (task.key.startsWith("trays:")) {
+      const [, opId, meal] = task.key.split(":")
+      const trays = cat.trays.filter((t) => t.opId === opId && t.meal === meal && !["Not eligible", "Cancelled"].includes(t.status))
+      const sent = trays.filter((t) => ["Dispatched", "Delivered", "Not served", "Collected"].includes(t.status)).length
+      status = trays.length && sent === trays.length ? "Completed" : trays.some((t) => t.status !== "Planned") ? "In Progress" : "Assigned"
+      note = `${sent}/${trays.length} trays dispatched`
+    } else if (task.formId) {
+      const date = (operationFor(cat, task.due.slice(0, 10)) || cat.operations.find((o) => o.id === task.correlation))?.date || task.due.slice(0, 10)
+      const rec = records
+        .filter((r) => r.templateId === task.formId && (r.header.date || r.createdAt.slice(0, 10)) === date && Object.entries(task.formHeader || {}).every(([k, v]) => r.header[k] === v))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+      status = !rec ? "Assigned" : rec.status === "Approved" ? "Verified" : rec.status === "In review" ? "Completed" : "In Progress"
+      note = rec ? `${rec.ref} ${rec.status}` : ""
+    } else return
+    if (status && status !== task.status && !(taskDone(task.status) && status === "Assigned")) changes.push([task.id, status, note])
+  })
+  if (changes.length) updateEngine((db) => changes.reduce((d, [id, s, n]) => setTaskStatus(d, id, s, { role: "System", person: "System" }, n), db))
+}
+export const releasedToday = (date: string): Operation | undefined => {
+  const op = operationFor(loadCatering(), date)
+  return op?.status === "Released" ? op : undefined
+}

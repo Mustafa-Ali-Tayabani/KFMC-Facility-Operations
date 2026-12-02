@@ -102,6 +102,10 @@ export const accounts: Account[] = [
   { username: "diettech", password: "diet123", role: "Diet Technician", dept: "food", apps: ["mobile", "web"], person: "Mariam Al-Juhani" },
   { username: "pest", password: "pest123", role: "Pest Control Contractor", dept: "food", apps: ["mobile", "web"], person: "Rashid Pest Control" },
   { username: "smehacct", password: "acct123", role: "Contractor Accountant", dept: "food", apps: ["web"], person: "Mahmoud Saeed" },
+  // Daily catering operation (package 2) — roles from the KFMC brief, titles pending KFMC confirmation.
+  { username: "ksup", password: "ksup123", role: "Kitchen Supervisor", dept: "food", apps: ["web", "mobile"], person: "Vikram Nair", profile: { site: "Kitchen" } },
+  { username: "trayline", password: "tray123", role: "Tray Line Staff", dept: "food", apps: ["mobile", "web"], person: "Joseph Mathew" },
+  { username: "dietitian", password: "diet456", role: "Clinical Dietitian", dept: "food", apps: ["web", "mobile"], person: "Reem Al-Otaibi" },
   // Executive
   { username: "director", password: "dir123", role: "Support Services Director", dept: "executive", apps: ["web"], person: "Eng. Ahmed Al-Kathiri" },
   { username: "ssacct", password: "ssacct123", role: "Support Services Accountant", dept: "executive", apps: ["web"], person: "Abdullah Al-Zulfah" },

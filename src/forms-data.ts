@@ -45,7 +45,7 @@ export type Section = {
   /** An out-of-limit reading needs a re-check after N minutes; still out → flagged for inspection. */
   recheck?: number
 }
-export type HeaderField = { key: string; label: string; type?: "text" | "select" | "date" | "time" | "number"; options?: string[]; optionsBy?: { key: string; map: Record<string, string[]> } }
+export type HeaderField = { key: string; label: string; type?: "text" | "select" | "date" | "time" | "number"; options?: string[]; optionsBy?: { key: string; map: Record<string, string[]> }; /** Pre-filled value when a form is started. */ default?: string }
 export type Step = { label: string; title: string; org: string; roles: string[] }
 export type FormTemplate = {
   id: string
@@ -300,12 +300,14 @@ const fh = {
 const kitchenAreas = ["Receiving area", "Vegetable & salad room", "Fish room", "Bakery", "Butcher room", "Formula room", "Hot kitchen", "Tray line area", "Cafeteria serving side", "Pot wash room", "Dishwash room", "Preparation room", "General & daily store"]
 const diets = ["Normal diet", "High fiber", "High calorie & protein", "Postpartum", "Restricted salt", "Restricted fat", "Low fat & cholesterol", "Low sodium", "Diabetic + low salt", "Insulin dependent", "Soft", "Soft DM", "Soft CD", "Soft renal", "Pediatric 1–3 years", "Pediatric 7–12 years", "Renal dialysis", "Renal pre-ESRD 9-B", "Puree diet"]
 const rating: Column = { key: "", label: "", type: "rating", options: ["1 Excellent", "2 Acceptable", "3 Not acceptable"], flagOn: ["3 Not acceptable"] }
-const stores = ["Cold Room 1 – Water", "Cold Room 2 – Dairy", "Cold Room 3 – Vegetables", "Chiller – Tray line", "Freezer 1 – Meat & poultry", "Freezer 2 – Fish"]
+/** Cold rooms as named in KFMC's 2026 PPM Facility Equipment Schedule. Other freezers / chillers to be confirmed by KFMC. */
+const stores = ["Cold Room 1 – Water", "Freezer Room 2 – Frozen Items", "Cold Room 3 – Fish", "Cold Room 4 – Vegetable", "Cold Room 5 – Salad", "Cold Room 6 – Fruits", "Cold Room 7 – Dairy Items", "Cold Room 8 – Meat", "Cold Room 9 – Bakery"]
+const storeKind = Object.fromEntries(stores.map((x) => [x, x.startsWith("Freezer") ? ["Freezer"] : ["Chiller"]]))
 
 const food: FormTemplate[] = [
   {
     id: "ccp-01", code: "CCP-RF-01", title: "Sanitation of Fruits & Vegetables", dept: "food", category: "CCP records", frequency: "Per meal",
-    source: "CCP RF 01 (Sanitations Fruits & Veg)", header: [fh.date, fh.meal, { key: "sanitizer", label: "Sanitizer", type: "text" }],
+    source: "CCP RF 01 (Sanitations Fruits & Veg)", header: [fh.date, fh.meal, { key: "sanitizer", label: "Sanitizer", type: "text", default: "Chlorine tablet" }],
     sections: [{
       title: "Sanitizing", addRows: "Product", rows: ["Orange", "Apple", "Pears", "Tomato", "Carrots", "Cucumber"],
       columns: [
@@ -375,6 +377,7 @@ const food: FormTemplate[] = [
         { key: "supplier", label: "Supplier", type: "text" },
         { key: "qty", label: "Qty kg", type: "number" },
         { key: "temp", label: "Received temp", type: "temp", unit: "°C", ...(title === "Frozen items" ? { max: -18 } : { max: 5 }) },
+        { key: "prod", label: "Production date", type: "date" },
         { key: "expiry", label: "Expiry", type: "date", future: true },
       ] as Column[],
     })),
@@ -383,7 +386,7 @@ const food: FormTemplate[] = [
   },
   {
     id: "oprp-02", code: "OPRP-RF-02", title: "Chilled Products Storage", dept: "food", category: "OPRP records", frequency: "Daily",
-    source: "OPRP 02 Chilled Products Storage", header: [{ key: "unit", label: "Refrigerator / freezer no.", type: "select", options: stores }, { key: "kind", label: "Unit type", type: "select", options: ["Chiller", "Freezer"] }, fh.date],
+    source: "OPRP 02 Chilled Products Storage", header: [{ key: "unit", label: "Refrigerator / freezer no.", type: "select", options: stores }, { key: "kind", label: "Unit type", type: "select", options: ["Chiller", "Freezer"], optionsBy: { key: "unit", map: storeKind } }, fh.date],
     sections: [{
       title: "Readings", rows: ["5:00 AM", "9:00 AM", "1:00 PM", "5:00 PM", "9:00 PM"],
       columns: [{ key: "temp", label: "Temperature", type: "temp", unit: "°C", limitsBy: { key: "kind", map: { Chiller: { max: 5 }, Freezer: { max: -18 } } } }],
@@ -503,7 +506,8 @@ const food: FormTemplate[] = [
     source: "PERSONAL HYGIENE CHECKLIST", header: [fh.date, { key: "area", label: "Area", type: "text" }],
     sections: [{
       title: "Staff", addRows: "Name / ID · job title", rows: [],
-      columns: ["Health status", "Proper uniform / shoes", "PPE", "Trimmed hair / shaved", "Nails & jewellery", "No gum, drinking & eating", "No cuts, boils or abscess"].map((label, i) => ({ key: `h${i}`, label, type: "yesno" as const })),
+      note: "Health status checks, as on the paper form.",
+      columns: ["Proper uniform / shoes", "PPE", "Trimmed hair / shaved", "Nails & jewellery", "No gum, drinking & eating", "No cuts, boils or abscess"].map((label, i) => ({ key: `h${i + 1}`, label, type: "yesno" as const })),
     }],
     chain: WASTE_CHAIN,
   },
@@ -534,6 +538,7 @@ const food: FormTemplate[] = [
     id: "cleaning-schedule", code: "KFMC-FSMS-PRP:ATT:03", title: "Cleaning Checklist and Schedule", dept: "food", category: "Cleaning", frequency: "Daily",
     source: "Cleaning Checklist and Schedule", header: [{ key: "area", label: "Area", type: "select", options: kitchenAreas }, fh.date],
     sections: [{ title: "Items", rows: ["Wash basin #01", "Sink #02", "Table #03", "Table #04", "Air shower machine #05", "Floor", "Wall", "Ceiling & vents"], columns: [{ key: "done", label: "Cleaned", type: "yesno" }] }],
+    limits: ["Item list taken from the Receiving Area sheet — the only sheet in the scan. The other areas' sheets have been requested from KFMC."],
     chain: CLEAN_CHAIN, registerKey: "area",
   },
   {
@@ -562,7 +567,7 @@ const food: FormTemplate[] = [
       title: "Thermometers", rows: ["Thermometer #01", "Thermometer #02", "Thermometer #03", "Thermometer #04", "Thermometer #05", "Thermometer #06", "Laser #01", "Laser #02", "Laser #03"],
       columns: [{ key: "location", label: "Location", type: "text" }, { key: "ice", label: "Iced water", type: "temp", unit: "°C", min: -1, max: 1 }, { key: "boil", label: "Boiling water", type: "temp", unit: "°C", min: 99, max: 101 }],
     }],
-    limits: ["Reference points 0 °C (iced water) and 100 °C (boiling water); ±1 °C tolerance"],
+    limits: ["Reference points 0 °C (iced water) and 100 °C (boiling water); ±1 °C tolerance — standard values, not printed on KFMC's form: awaiting KFMC confirmation"],
     chain: [{ label: "Calibrated by", title: "Diet Technician", org: "Contractor", roles: ["Diet Technician"] }, ...FOOD_CHAIN.slice(1)],
   },
   {
@@ -574,7 +579,7 @@ const food: FormTemplate[] = [
   },
   {
     id: "ppm", code: "KFMC-FSMS-PRP:ATT:02", title: "PPM Facility Equipment Schedule 2026", dept: "food", category: "Equipment", frequency: "Monthly",
-    source: "PPM Facility Equipment Schedule (rev. 26 Aug 2026)", header: [{ key: "month", label: "Month", type: "text" }, { key: "area", label: "Area", type: "select", options: ppmAreas.map((a) => `${a.code} · ${a.name}`) }],
+    source: "PPM Facility Equipment Schedule (rev. 26 Aug 2026)", header: [{ key: "month", label: "Month", type: "text" }, { key: "area", label: "Area", type: "select", options: ppmAreas.map((a) => `${a.code} · ${a.name}`), default: `${ppmAreas[0].code} · ${ppmAreas[0].name}` }],
     sections: [{
       title: "Equipment", addRows: "Equipment",
       rows: [], rowsBy: { key: "area", map: Object.fromEntries(ppmAreas.map((a) => [`${a.code} · ${a.name}`, a.equipment])) },
@@ -589,7 +594,7 @@ const food: FormTemplate[] = [
     source: "DRY ITEMS QUANTITY CONTROL", header: [{ key: "date", label: "Pre-receiving date", type: "date" }, { key: "after", label: "Following receiving date", type: "date" }],
     sections: [{
       title: "Products",
-      rows: ["Alshalan rice", "Jasmine rice", "Misry rice", "Adas", "Jam strawberry", "Jam apricot", "Honey", "Oil", "Macarona big", "Macarona small", "Sugar portion", "Sugar", "Foul medames", "Garlic powder", "Biryani masala", "Black pepper", "White pepper", "Turmeric powder", "Custard powder", "Cumin powder", "Arabic spices", "Curry powder", "Tahina 3 kg", "Milk powder", "Patent flour", "Corn flour", "Tomato paste", "Dates", "White oats", "Ketchup", "Ketchup portion", "Tuna", "Salt", "Nescafe", "Tea", "Jelly", "Vermicelli", "Spaghetti", "Chick peas", "Olive oil portion", "Mayonnaise portion", "Green olives", "Black olives", "Pancake syrup", "Corn flakes", "Mayonnaise"],
+      rows: ["Alshalan rice", "Jasmine rice", "Misry rice", "Adas", "Jam strawberry", "Jam apricot", "Honey", "Oil", "Oiltin Alarabi", "Macarona big", "Macarona small", "Sugar portion", "Sugar", "Foul magrosh", "Foul medames", "Garlic powder", "Biryani masala", "Black pepper", "White pepper", "Turmeric powder", "Custard powder", "Cumin powder", "Arabic spices", "Curry powder", "Coriander powder", "Tahina 3 kg", "Milk powder", "Patent flour", "Corn flour", "Tomato paste Saudi", "Dates", "White oats", "Ketchup", "Ketchup portion", "Tuna", "Salt", "Nescafe", "Tea Rabia", "Jelly", "Vermicelli", "Spaghetti", "Chick peas", "Cream caramel", "Olive oil portion", "Mayonnaise portion", "Green olives", "Black olives", "Pancake syrup", "Macaroni Farasat", "Corn flakes", "Mayonnaise"],
       columns: [{ key: "pre", label: "Quantity", type: "number" }, { key: "received", label: "Following receiving", type: "number" }, { key: "stock", label: "Stock (qty)", type: "number" }],
     }],
     chain: STORE_CHAIN,
@@ -661,7 +666,7 @@ const food: FormTemplate[] = [
     source: "Reasons of not distributing the selective menu", header: [{ key: "hospital", label: "Hospital", type: "select", options: hospitals }, { key: "ward", label: "Ward", type: "text" }, fh.date],
     sections: [{
       title: "Patients", addRows: "Room & bed no.", rows: [],
-      columns: [{ key: "file", label: "File no.", type: "text" }, { key: "reason", label: "Reason", type: "select", options: ["Sleep", "Not available", "Discharge", "NPO", "Anything (no preference)", "Others"] }, { key: "notes", label: "Notes", type: "text" }],
+      columns: [{ key: "patient", label: "Patient name", type: "text" }, { key: "file", label: "File no.", type: "text" }, { key: "reason", label: "Reason", type: "select", options: ["Sleep", "Not available", "Discharge", "NPO", "Anything (no preference)", "Others"] }, { key: "notes", label: "Notes", type: "text" }],
     }],
     limits: ["Food server informs all patients and companions whose choices were not taken at menu distribution times"],
     chain: [{ label: "Food server", title: "Food Server", org: "Contractor", roles: ["Nutrition Supervisor"] }, { label: "Nut. supervisor action", title: "Nutrition Supervisor", org: "Contractor", roles: ["Nutrition Supervisor"] }, { label: "Asst. PM review", title: "Asst. Project Manager", org: "SMEH", roles: ["Contractor Management"] }],
@@ -942,7 +947,7 @@ function seedForms(): FormsDb {
   make("ccp-02", { date: day(0), meal: "Lunch", site: "Kitchen" }, () => ({ [cellKey(0, 0, "temp")]: "78", [cellKey(0, 1, "temp")]: "80", [cellKey(0, 2, "temp")]: "85", [cellKey(0, 3, "temp")]: "72", [cellKey(0, 4, "temp")]: "76", [cellKey(0, 5, "temp")]: "71", [cellKey(0, 5, "__action")]: "Returned to oven 6 min — re-probed 77 °C", [cellKey(0, 6, "temp")]: "68", [cellKey(0, 7, "temp")]: "70", [cellKey(0, 8, "temp")]: "79", [cellKey(0, 9, "temp")]: "66", ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].map((r, i) => [cellKey(1, r, "temp"), String([75, 77, 69, 78, 70, 72, 74, 82][i])])) }), "In review", 1, "Chef Ramesh Kumar", 2)
   make("ccp-03", { date: day(0), meal: "Breakfast", site: "Kitchen" }, () => Object.fromEntries([0, 1, 2, 3, 4, 5, 6].flatMap((r, i) => [[cellKey(0, r, "mode"), "Hot"], [cellKey(0, r, "temp"), String([63, 65, 66, 64, 70, 68, 62][i])]])), "In review", 2, "Chef Ramesh Kumar", 6)
   make("oprp-02", { unit: "Cold Room 1 – Water", kind: "Chiller", date: day(0) }, () => ({ [cellKey(0, 0, "temp")]: "3", [cellKey(0, 1, "temp")]: "4", [cellKey(0, 2, "temp")]: "7", [cellKey(0, 2, "__action")]: "Door left open during receiving — closed, re-checked 4 °C at 13:30" }), "Draft", 0, "Joy Santos", 1)
-  make("oprp-02", { unit: "Freezer 1 – Meat & poultry", kind: "Freezer", date: day(1) }, () => Object.fromEntries([0, 1, 2, 3, 4].map((r) => [cellKey(0, r, "temp"), "-20"])), "Approved", 4, "Joy Santos", 26)
+  make("oprp-02", { unit: "Freezer Room 2 – Frozen Items", kind: "Freezer", date: day(1) }, () => Object.fromEntries([0, 1, 2, 3, 4].map((r) => [cellKey(0, r, "temp"), "-20"])), "Approved", 4, "Joy Santos", 26)
   make("hand-washing", { date: day(0), shift: "1st Shift" }, (t) => allYes(t, { [cellKey(0, 6, "dryer")]: "No", [cellKey(0, 6, "__action")]: "Hand dryer fault reported to maintenance WO 18833102; paper towels placed" }), "In review", 1, "Joy Santos", 3)
   make("ward-inspection", { ward: "Ward 3-1 (Maternity)", date: day(0), time: "11:30" }, (t) => ({ ...Object.fromEntries(t.sections[0].rows.map((row, r) => [cellKey(0, r, "answer"), t.sections[0].inverted?.includes(row) ? "No" : "Yes"])), [cellKey(0, 11, "answer")]: "Yes", [cellKey(0, 11, "__action")]: "6 lunch trays uncollected at 15:10 — porter called, collected 15:25" }), "In review", 1, "Aisha Al-Qarni", 2)
   make("oprp-01", { date: day(0), time: "06:40" }, () => ({ [cellKey(0, 0, "supplier")]: "Al-Watania Farms", [cellKey(0, 0, "qty")]: "40", [cellKey(0, 0, "temp")]: "4", [cellKey(0, 0, "expiry")]: day(-5), [cellKey(1, 0, "supplier")]: "Al-Watania Poultry", [cellKey(1, 0, "qty")]: "60", [cellKey(1, 0, "temp")]: "3", [cellKey(1, 0, "expiry")]: day(-4) }), "In review", 1, "Imran Sheikh", 5, { 0: ["Lettuce"], 1: ["Chicken breast"] })

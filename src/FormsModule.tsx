@@ -99,7 +99,8 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
   function start(t: FormTemplate) {
     const header: Record<string, string> = {}
     t.header.forEach((h) => {
-      if (h.type === "date") header[h.key] = today()
+      if (h.default) header[h.key] = h.default
+      else if (h.type === "date") header[h.key] = today()
       else if (h.type === "time") header[h.key] = new Date().toTimeString().slice(0, 5)
     })
     if (t.header.some((h) => h.key === "month")) header.month = new Date().toLocaleDateString("en", { month: "long", year: "numeric" })
@@ -388,7 +389,16 @@ function FormEditor({ record, mobile, error, onChange, onCancel, onSave }: { rec
           <label key={h.key}>
             {h.label}
             {h.type === "select" ? (
-              <Select value={record.header[h.key] || ""} onChange={(e) => onChange({ ...record, header: { ...record.header, [h.key]: e.target.value } })}>
+              <Select value={record.header[h.key] || ""} onChange={(e) => {
+                const header = { ...record.header, [h.key]: e.target.value }
+                t.header.forEach((dep) => {
+                  if (dep.optionsBy?.key !== h.key) return
+                  const allowed = optionsOf(dep, header)
+                  if (allowed.length === 1) header[dep.key] = allowed[0]
+                  else if (header[dep.key] && !allowed.includes(header[dep.key])) header[dep.key] = ""
+                })
+                onChange({ ...record, header })
+              }}>
                 <option value="">Select…</option>
                 {optionsOf(h, record.header).map((o) => <option key={o}>{o}</option>)}
               </Select>

@@ -62,6 +62,11 @@ export type HousingRequest = {
   workingHours?: "Shifts" | "Day shifts only" | "On-call"
   currentUnit?: string
   requiredUnit?: string
+  /** Fix #11: structured choice — required housing group and, optionally, a specific vacant unit. */
+  requiredGroup?: string
+  requiredUnitId?: string
+  /** Fix #10: the unit the resident is moving out of, captured at submission. */
+  currentUnitId?: string
   acceptOther?: boolean
   reasons?: string[]
   otherReason?: string

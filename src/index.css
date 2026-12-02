@@ -2564,3 +2564,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(11,77,187,.2
 .hs-rp-right { align-items: flex-end; text-align: right; flex: none; }
 .ops-content .hs-person-link, .ops-modal .hs-person-link { border: 0; background: none; padding: 0; height: auto; min-height: 0; box-shadow: none; border-radius: 0; font-size: 12px; font-weight: 650; color: var(--dept, var(--primary)); }
 .hs-rp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.hs-field input.hs-invalid { border-color: var(--danger); background: #fff6f5; }
+.hs-field-error { color: var(--danger) !important; font-weight: 600; }
+.hs-form-grid > * { min-width: 0; }
+.hs-form-grid .hs-field input, .hs-form-grid .hs-field select { width: 100%; min-width: 0; }

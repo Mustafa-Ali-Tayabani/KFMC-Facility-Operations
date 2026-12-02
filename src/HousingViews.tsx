@@ -17,6 +17,7 @@ import {
   chairApproval,
   otherReasons,
   nextRegisterRef,
+  residentState,
   mapMovementType,
   type UnitUse,
   type RegisterStatus,
@@ -30,6 +31,7 @@ import {
   type UnitStatus,
   type WaitingEntry,
 } from "./housing-data"
+import Select from "./Select"
 
 export function useHousing() {
   const [db, setDb] = useState<HousingDb>(loadHousing)
@@ -210,18 +212,18 @@ export function UnitsView({ db, role, onSave }: { db: HousingDb; role: string; o
       </div>
       <div className="forms-toolbar">
         <span className="forms-search"><Icon name="search" size={15} /><input placeholder="Search unit or resident" value={query} onChange={(e) => setQuery(e.target.value)} /></span>
-        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Unit status">
+        <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Unit status">
           <option value="All">All statuses</option>
           {unitStatuses.map((x) => <option key={x}>{x}</option>)}
-        </select>
-        <select value={use} onChange={(e) => setUse(e.target.value)} aria-label="Unit use">
+        </Select>
+        <Select value={use} onChange={(e) => setUse(e.target.value)} aria-label="Unit use">
           <option value="All">All uses</option>
           {unitUses.map((x) => <option key={x}>{x}</option>)}
-        </select>
-        <select value={floor} onChange={(e) => setFloor(e.target.value)} aria-label="Floor">
+        </Select>
+        <Select value={floor} onChange={(e) => setFloor(e.target.value)} aria-label="Floor">
           <option value="All">All floors</option>
           {floors.map((x) => <option key={x}>{x}</option>)}
-        </select>
+        </Select>
         <span className="ops-muted">{g.hospitalAr} · {units.length} units shown</span>
       </div>
       {buildings.map((b) => {
@@ -289,18 +291,18 @@ function UnitPanel({ db, unit, editable, onClose, onChange, onOpenResident }: { 
           {!r && (
             <label className="hs-field">
               Status
-              <select value={unit.status} onChange={(e) => onChange({ status: e.target.value as UnitStatus }, `${name} set to ${e.target.value}`)}>
+              <Select value={unit.status} onChange={(e) => onChange({ status: e.target.value as UnitStatus }, `${name} set to ${e.target.value}`)}>
                 {unitStatuses.filter((x) => x !== "Occupied" || unit.use === "Offices").map((x) => <option key={x}>{x}</option>)}
-              </select>
+              </Select>
               <small>Occupancy by residents changes only through accommodation, relocation or evacuation requests.</small>
             </label>
           )}
           {!r && (
             <label className="hs-field">
               Use
-              <select value={unit.use} onChange={(e) => onChange({ use: e.target.value as UnitUse, status: e.target.value === "Offices" ? "Occupied" : unit.status === "Occupied" ? "Vacant" : unit.status }, `${name} use set to ${e.target.value}`)}>
+              <Select value={unit.use} onChange={(e) => onChange({ use: e.target.value as UnitUse, status: e.target.value === "Offices" ? "Occupied" : unit.status === "Occupied" ? "Vacant" : unit.status }, `${name} use set to ${e.target.value}`)}>
                 {unitUses.map((x) => <option key={x}>{x}</option>)}
-              </select>
+              </Select>
             </label>
           )}
           <label className="hs-field">
@@ -341,11 +343,11 @@ export const idOwner = (db: HousingDb, kfmcId: string, exceptId?: string) => {
   const id = kfmcId.trim()
   return id ? db.residents.find((x) => x.kfmcId.trim() === id && x.id !== exceptId) : undefined
 }
-export function residentProblems(db: HousingDb, d: ResidentDraft): string[] {
+export function residentProblems(db: HousingDb, d: ResidentDraft, exceptId?: string): string[] {
   const out: string[] = []
   if (!d.name.trim()) out.push("Name is required")
   if (!d.kfmcId.trim()) out.push("KFMC ID is required")
-  const owner = idOwner(db, d.kfmcId)
+  const owner = idOwner(db, d.kfmcId, exceptId)
   if (owner) out.push(`KFMC ID ${d.kfmcId.trim()} already belongs to ${owner.name}`)
   if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())) out.push("Email address is not valid")
   if (d.marital === "Married" && d.family && !(Number(d.family) >= 2)) out.push("A married resident's family must have at least 2 members")
@@ -366,8 +368,8 @@ export const draftToResident = (d: ResidentDraft): Resident => ({
   arrival: d.arrival,
   family: d.marital === "Married" ? Number(d.family) || 2 : undefined,
 })
-function ResidentFields({ db, d, onChange }: { db: HousingDb; d: ResidentDraft; onChange: (d: ResidentDraft) => void }) {
-  const owner = idOwner(db, d.kfmcId)
+function ResidentFields({ db, d, onChange, exceptId }: { db: HousingDb; d: ResidentDraft; onChange: (d: ResidentDraft) => void; exceptId?: string }) {
+  const owner = idOwner(db, d.kfmcId, exceptId)
   const set = (k: keyof ResidentDraft) => (e: { target: { value: string } }) => onChange({ ...d, [k]: e.target.value })
   return (
     <div className="hs-form-grid">
@@ -377,15 +379,15 @@ function ResidentFields({ db, d, onChange }: { db: HousingDb; d: ResidentDraft; 
         <input className={owner ? "hs-invalid" : ""} value={d.kfmcId} onChange={set("kfmcId")} aria-invalid={!!owner} />
         {owner && <small className="hs-field-error">Already belongs to {owner.name}{owner.unitId ? ` (${unitName(db, owner.unitId)})` : ""}</small>}
       </label>
-      <label className="hs-field">Gender<select value={d.gender} onChange={set("gender")}><option>Female</option><option>Male</option></select></label>
-      <label className="hs-field">Marital status<select value={d.marital} onChange={set("marital")}><option>Single</option><option>Married</option></select></label>
+      <label className="hs-field">Gender<Select value={d.gender} onChange={set("gender")}><option>Female</option><option>Male</option></Select></label>
+      <label className="hs-field">Marital status<Select value={d.marital} onChange={set("marital")}><option>Single</option><option>Married</option></Select></label>
       {d.marital === "Married" && <label className="hs-field">Number of family members<input type="number" min={2} value={d.family} onChange={set("family")} /></label>}
       <label className="hs-field">Nationality<input value={d.nationality} onChange={set("nationality")} /></label>
       <label className="hs-field">Position<input value={d.position} onChange={set("position")} /></label>
       <label className="hs-field">Administration / department<input value={d.department} onChange={set("department")} /></label>
       <label className="hs-field">Mobile no.<input value={d.mobile} onChange={set("mobile")} inputMode="tel" /></label>
       <label className="hs-field">Email<input type="email" value={d.email} onChange={set("email")} placeholder="name@kfmc.med.sa" /></label>
-      <label className="hs-field">Type of contract<select value={d.contract} onChange={set("contract")}><option>MOH direct</option><option>Operation contract</option><option>Locum</option></select></label>
+      <label className="hs-field">Type of contract<Select value={d.contract} onChange={set("contract")}><option>MOH direct</option><option>Operation contract</option><option>Locum</option></Select></label>
       <label className="hs-field">Date of arrival<input type="date" value={d.arrival} onChange={set("arrival")} /></label>
     </div>
   )
@@ -414,6 +416,29 @@ function NewResidentPanel({ db, onClose, onSave, onStartRequest }: { db: Housing
   )
 }
 
+const residentToDraft = (r: Resident): ResidentDraft => ({ name: r.name, kfmcId: r.kfmcId, gender: r.gender, marital: r.marital, nationality: r.nationality === "—" ? "" : r.nationality, position: r.position === "—" ? "" : r.position, department: r.department === "—" ? "" : r.department, mobile: r.mobile, email: r.email, contract: r.contract, arrival: r.arrival, family: r.family ? String(r.family) : "" })
+function EditResidentPanel({ db, resident, onClose, onSave }: { db: HousingDb; resident: Resident; onClose: () => void; onSave: (db: HousingDb, msg: string) => void }) {
+  const [d, setD] = useState<ResidentDraft>(() => residentToDraft(resident))
+  const [error, setError] = useState<string[]>([])
+  const save = () => {
+    const problems = residentProblems(db, d, resident.id)
+    if (problems.length) return setError(problems)
+    const updated = { ...draftToResident(d), id: resident.id, unitId: resident.unitId }
+    onSave({ ...db, residents: db.residents.map((x) => (x.id === resident.id ? updated : x)) }, `${updated.name} updated`)
+    onClose()
+  }
+  return (
+    <Panel title={`Edit · ${resident.name}`} eyebrow="Resident master data" onClose={onClose}>
+      <ResidentFields db={db} d={d} exceptId={resident.id} onChange={(x) => { setD(x); setError([]) }} />
+      {error.length > 0 && <div className="form-error"><Icon name="alert" size={16} /> <div>{error.map((x) => <div key={x}>{x}</div>)}</div></div>}
+      <footer className="hs-foot">
+        <button onClick={onClose}>Cancel</button>
+        <button className="ops-primary" disabled={!!idOwner(db, d.kfmcId, resident.id)} onClick={save}>Save changes</button>
+      </footer>
+    </Panel>
+  )
+}
+
 /* ───────────── Resident details & history ───────────── */
 /** Clickable resident name that opens the resident's full history. */
 function ResidentLink({ r, onOpen, sub }: { r?: Resident; onOpen?: (id: string) => void; sub?: ReactNode }) {
@@ -425,9 +450,10 @@ function ResidentLink({ r, onOpen, sub }: { r?: Resident; onOpen?: (id: string) 
     </span>
   )
 }
-export function ResidentPanel({ db, residentId, onClose }: { db: HousingDb; residentId: string; onClose: () => void }) {
+export function ResidentPanel({ db, residentId, onClose, onEdit }: { db: HousingDb; residentId: string; onClose: () => void; onEdit?: (id: string) => void }) {
   const r = residentOf(db, residentId)
   if (!r) return null
+  const state = residentState(db, r)
   const unit = db.units.find((u) => u.id === r.unitId)
   const requests = db.requests.filter((q) => q.residentId === r.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   const moves = db.movements.filter((m) => m.residentId === r.id)
@@ -436,6 +462,10 @@ export function ResidentPanel({ db, residentId, onClose }: { db: HousingDb; resi
   const open = requests.filter((q) => q.status === "In progress").length
   return (
     <Panel title={r.name} eyebrow={`Resident · KFMC ID ${r.kfmcId}`} onClose={onClose}>
+      <div className="hs-rp-top">
+        <b className={`m-pill ${state === "Housed" ? "ok" : state === "Left KFMC" ? "bad" : "warn"}`}>{state}</b>
+        {onEdit && state !== "Left KFMC" && <button className="hs-person-more" onClick={() => onEdit(r.id)}>Edit resident</button>}
+      </div>
       <ResidentCard r={r} />
       <div className="hs-rp-stats">
         <div><b>{requests.length}</b><small>Requests</small></div>
@@ -454,7 +484,7 @@ export function ResidentPanel({ db, residentId, onClose }: { db: HousingDb; resi
             <dt>Furnishing</dt><dd>{unit.furnished ? "Furnished" : "Unfurnished"}</dd>
           </dl>
         ) : (
-          <p className="ops-muted">Not housed in KFMC housing.</p>
+          <p className="ops-muted">{state === "Left KFMC" ? "Left KFMC — final exit recorded in the movement log." : "Not housed — awaiting a unit."}</p>
         )}
       </section>
 
@@ -475,7 +505,7 @@ export function ResidentPanel({ db, residentId, onClose }: { db: HousingDb; resi
               </small>
               <ol>
                 {q.log.map((l, i) => (
-                  <li key={i}><span>{l.label}</span><em>{l.decision}{l.note ? ` — ${l.note}` : ""}</em><small>{l.by} · {stamp(l.at)}</small></li>
+                  <li key={i}><span>{stages[l.stage]?.label ?? l.label}</span><em>{l.decision}{l.note ? ` — ${l.note}` : ""}</em><small>{l.by} · {stamp(l.at)}</small></li>
                 ))}
               </ol>
               {!last && <small className="ops-muted">No steps recorded.</small>}
@@ -531,28 +561,31 @@ export function ResidentsView({ db, role, onSave }: { db: HousingDb; role?: stri
   const [query, setQuery] = useState("")
   const [openId, setOpenId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const [scope, setScope] = useState<"all" | "housed" | "not-housed">("all")
+  const [scope, setScope] = useState<"all" | "Housed" | "Awaiting unit" | "Left KFMC">("all")
+  const [limit, setLimit] = useState(100)
+  const [editing, setEditing] = useState<string | null>(null)
   const canAdd = onSave && role === "Housing Coordinator"
   const list = db.residents
-    .filter((r) => (scope === "all" ? true : scope === "housed" ? !!r.unitId : !r.unitId))
+    .filter((r) => scope === "all" || residentState(db, r) === scope)
     .filter((r) => `${r.name} ${r.kfmcId} ${r.position} ${r.nationality} ${r.department} ${r.email}`.toLowerCase().includes(query.toLowerCase()))
   return (
     <div className="ops-panel hs-flush">
       <div className="forms-toolbar">
         <span className="forms-search"><Icon name="search" size={15} /><input placeholder="Search name, KFMC ID, position, email…" value={query} onChange={(e) => setQuery(e.target.value)} /></span>
-        <select value={scope} onChange={(e) => setScope(e.target.value as "all")} aria-label="Housing status">
+        <Select value={scope} onChange={(e) => { setScope(e.target.value as "all"); setLimit(100) }} aria-label="Housing status">
           <option value="all">All residents</option>
-          <option value="housed">Housed</option>
-          <option value="not-housed">Not housed (new arrivals)</option>
-        </select>
-        <span className="ops-muted">{list.length} shown · {db.residents.filter((r) => r.unitId).length} housed</span>
+          <option value="Housed">Housed</option>
+          <option value="Awaiting unit">Awaiting unit (not housed)</option>
+          <option value="Left KFMC">Left KFMC (final exit)</option>
+        </Select>
+        <span className="ops-muted">Showing {Math.min(limit, list.length)} of {list.length} · {db.residents.filter((r) => r.unitId).length} housed · {db.residents.filter((r) => residentState(db, r) === "Awaiting unit").length} awaiting a unit</span>
         {canAdd && <button className="ops-primary" onClick={() => setAdding(true)}>+ New arrival</button>}
       </div>
       <div className="forms-table-wrap">
         <table className="hs-table">
           <thead><tr><th>Resident</th><th>KFMC ID</th><th>Position</th><th>Nationality</th><th>Status</th><th>Email</th><th>Unit</th><th>Arrival</th></tr></thead>
           <tbody>
-            {list.slice(0, 150).map((r) => (
+            {list.slice(0, limit).map((r) => (
               <tr key={r.id} onClick={() => setOpenId(r.id)}>
                 <td><ResidentLink r={r} onOpen={setOpenId} sub={r.department} /></td>
                 <td>{r.kfmcId}</td>
@@ -560,14 +593,21 @@ export function ResidentsView({ db, role, onSave }: { db: HousingDb; role?: stri
                 <td>{r.nationality}</td>
                 <td>{r.marital}{r.family ? ` · ${r.family}` : ""}</td>
                 <td className="hs-nowrap">{r.email || "—"}</td>
-                <td>{r.unitId ? unitName(db, r.unitId) : <b className="m-pill">Not housed</b>}</td>
+                <td>{r.unitId ? unitName(db, r.unitId) : (() => { const st = residentState(db, r); return <b className={`m-pill ${st === "Left KFMC" ? "bad" : "warn"}`}>{st}</b> })()}</td>
                 <td>{day(r.arrival)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {openId && <ResidentPanel db={db} residentId={openId} onClose={() => setOpenId(null)} />}
+      {list.length > limit && (
+        <div className="hs-more">
+          <button onClick={() => setLimit((n) => n + 100)}>Show {Math.min(100, list.length - limit)} more</button>
+          <button onClick={() => setLimit(list.length)}>Show all {list.length}</button>
+        </div>
+      )}
+      {openId && <ResidentPanel db={db} residentId={openId} onClose={() => setOpenId(null)} onEdit={canAdd ? (id) => { setOpenId(null); setEditing(id) } : undefined} />}
+      {editing && onSave && residentOf(db, editing) && <EditResidentPanel db={db} resident={residentOf(db, editing)!} onClose={() => { setOpenId(editing); setEditing(null) }} onSave={onSave} />}
       {adding && onSave && <NewResidentPanel db={db} onClose={() => setAdding(false)} onSave={onSave} />}
     </div>
   )
@@ -603,9 +643,9 @@ function MovementTable({ db, rows, register, editable, onUpdate, onOpenResident 
                     <td>{m.workOrder || "—"}</td>
                     <td>
                       {editable ? (
-                        <select className="hs-inline-select" value={m.status || "Pending"} onChange={(e) => onUpdate?.(m, { status: e.target.value as RegisterStatus }, `REF# ${m.refNo} status ${e.target.value}`)}>
+                        <Select className="hs-inline-select" value={m.status || "Pending"} onChange={(e) => onUpdate?.(m, { status: e.target.value as RegisterStatus }, `REF# ${m.refNo} status ${e.target.value}`)}>
                           {(["COMP", "Pending", "CAN", "Cannot accommodate"] as RegisterStatus[]).map((x) => <option key={x}>{x}</option>)}
-                        </select>
+                        </Select>
                       ) : (
                         <b className={`m-pill ${m.status === "COMP" ? "ok" : m.status === "Pending" ? "warn" : m.status ? "bad" : ""}`}>{m.status || "—"}</b>
                       )}
@@ -799,14 +839,14 @@ function NewRequest({ db, kind, role, me, person, onClose, onSave }: { db: Housi
       {role !== "Resident" && (
         <label className="hs-field">
           Resident
-          <select value={residentId} onChange={(e) => {
+          <Select value={residentId} onChange={(e) => {
             setResidentId(e.target.value)
             const u = db.units.find((x) => x.id === residentOf(db, e.target.value)?.unitId)
             if (u) { setReqGroup(u.group); setReqUnit("") }
           }}>
             <option value="">{kind === "Accommodation" ? "New arrival (not yet in the system)" : "Select the resident…"}</option>
-            {db.residents.filter((r) => (kind === "Accommodation" ? !r.unitId : r.unitId)).sort((a, b) => a.name.localeCompare(b.name)).map((r) => <option key={r.id} value={r.id}>{r.name} · {r.kfmcId}{r.unitId ? ` · ${unitName(db, r.unitId)}` : ""}</option>)}
-          </select>
+            {db.residents.filter((r) => (kind === "Accommodation" ? residentState(db, r) === "Awaiting unit" : r.unitId)).sort((a, b) => a.name.localeCompare(b.name)).map((r) => <option key={r.id} value={r.id}>{r.name} · {r.kfmcId}{r.unitId ? ` · ${unitName(db, r.unitId)}` : ""}</option>)}
+          </Select>
         </label>
       )}
       {newArrival && <ResidentFields db={db} d={fresh} onChange={(x) => { setFresh(x); setError("") }} />}
@@ -822,23 +862,23 @@ function NewRequest({ db, kind, role, me, person, onClose, onSave }: { db: Housi
       ) : (
         <>
           <div className="hs-form-grid">
-            <label className="hs-field">Working hours<select value={form.workingHours} onChange={(e) => setForm({ ...form, workingHours: e.target.value as HousingRequest["workingHours"] })}><option>Shifts</option><option>Day shifts only</option><option>On-call</option></select></label>
+            <label className="hs-field">Working hours<Select value={form.workingHours} onChange={(e) => setForm({ ...form, workingHours: e.target.value as HousingRequest["workingHours"] })}><option>Shifts</option><option>Day shifts only</option><option>On-call</option></Select></label>
             <label className="hs-field">Current unit no.<input disabled value={resident?.unitId ? `${unitName(db, resident.unitId)} · ${db.units.find((u) => u.id === resident.unitId)?.floor} floor` : resident || newArrival ? "Outside housing" : kind === "Relocation" ? "Select the resident first" : "—"} /></label>
             <label className="hs-field">Required housing group
-              <select value={reqGroup} onChange={(e) => { setReqGroup(e.target.value); setReqUnit("") }}>
+              <Select value={reqGroup} onChange={(e) => { setReqGroup(e.target.value); setReqUnit("") }}>
                 <option value="">Select the group…</option>
                 {db.groups.map((g) => <option key={g.id} value={g.id}>{g.code} · {g.hospital}{db.units.find((u) => u.id === resident?.unitId)?.group === g.id ? " (current)" : ""}</option>)}
-              </select>
+              </Select>
             </label>
             <label className="hs-field">Required unit no.
-              <select value={reqUnit} disabled={!reqGroup} onChange={(e) => setReqUnit(e.target.value)}>
+              <Select value={reqUnit} disabled={!reqGroup} onChange={(e) => setReqUnit(e.target.value)}>
                 <option value="">Any vacant unit in this group</option>
                 {db.units.filter((u) => u.group === reqGroup && u.status === "Vacant" && u.use === "Staff" && u.id !== resident?.unitId).map((u) => <option key={u.id} value={u.id}>{u.building} · {u.unit} · {u.floor} floor · {u.rooms} room(s) · {u.type}</option>)}
-              </select>
+              </Select>
               <small>{reqGroup ? `${db.units.filter((u) => u.group === reqGroup && u.status === "Vacant" && u.use === "Staff").length} vacant staff units` : "Choose a group to see its vacant units"}</small>
             </label>
             <label className="hs-field">Notes on the required unit (optional)<input value={form.requiredUnit} onChange={(e) => setForm({ ...form, requiredUnit: e.target.value })} placeholder="e.g. near the hospital entrance" /></label>
-            <label className="hs-field">If not available, accept another?<select value={form.acceptOther ? "Yes" : "No"} onChange={(e) => setForm({ ...form, acceptOther: e.target.value === "Yes" })}><option>Yes</option><option>No</option></select></label>
+            <label className="hs-field">If not available, accept another?<Select value={form.acceptOther ? "Yes" : "No"} onChange={(e) => setForm({ ...form, acceptOther: e.target.value === "Yes" })}><option>Yes</option><option>No</option></Select></label>
           </div>
           <fieldset className="hs-reasons">
             <legend>Reason for changing the unit · سبب طلب الانتقال</legend>
@@ -915,14 +955,14 @@ function RequestPanel({ db, q, role, person, canAct, onClose, onSave, onSwitch }
           )}
           {choice === "Relocate / accommodate" && (
             <label className="hs-field">Unit
-              <select value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+              <Select value={unitId} onChange={(e) => setUnitId(e.target.value)}>
                 <option value="">Select a vacant unit…</option>
                 {[...db.groups].sort((a, b) => Number(b.id === q.requiredGroup) - Number(a.id === q.requiredGroup)).map((g) => (
                   <optgroup key={g.id} label={`${g.code} · ${g.hospital}${g.id === q.requiredGroup ? " · requested" : ""}`}>
                     {vacancies.filter((u) => u.group === g.id).slice(0, 60).map((u) => <option key={u.id} value={u.id}>{u.building} · {u.unit} · {u.floor} floor · {u.rooms} room(s) · {u.type}{u.furnished ? "" : " · unfurnished"}</option>)}
                   </optgroup>
                 ))}
-              </select>
+              </Select>
             </label>
           )}
           <input className="hs-note" placeholder="Note" value={note} onChange={(e) => setNote(e.target.value)} />
@@ -956,8 +996,8 @@ function RequestPanel({ db, q, role, person, canAct, onClose, onSave, onSwitch }
           <div className="hs-form-grid">
             <label className="hs-field">Reference no.<input value={assign.reference} onChange={(e) => setAssign({ ...assign, reference: e.target.value })} /></label>
             <label className="hs-field">Work order (MAXIMO)<input value={assign.workOrder} onChange={(e) => setAssign({ ...assign, workOrder: e.target.value })} /></label>
-            <label className="hs-field">Housing type<select value={assign.housingType} onChange={(e) => setAssign({ ...assign, housingType: e.target.value })}><option>Inside</option><option>Outside</option></select></label>
-            <label className="hs-field">Process type<select value={assign.processType} onChange={(e) => setAssign({ ...assign, processType: e.target.value })}><option>New Arrival</option><option>Live In</option><option>Relocation</option></select></label>
+            <label className="hs-field">Housing type<Select value={assign.housingType} onChange={(e) => setAssign({ ...assign, housingType: e.target.value })}><option>Inside</option><option>Outside</option></Select></label>
+            <label className="hs-field">Process type<Select value={assign.processType} onChange={(e) => setAssign({ ...assign, processType: e.target.value })}><option>New Arrival</option><option>Live In</option><option>Relocation</option></Select></label>
             <label className="hs-field">Unit<input disabled value={unitName(db, q.planUnitId)} /></label>
             <label className="hs-field">Date of arrival / move<input type="date" value={assign.arrivalDate} onChange={(e) => setAssign({ ...assign, arrivalDate: e.target.value })} /></label>
             <label className="hs-field">Time<input type="time" value={assign.arrivalTime} onChange={(e) => setAssign({ ...assign, arrivalTime: e.target.value })} /></label>
@@ -965,7 +1005,7 @@ function RequestPanel({ db, q, role, person, canAct, onClose, onSave, onSwitch }
             <label className="hs-field">Number of family members<input type="number" min={1} value={assign.familyMembers} onChange={(e) => setAssign({ ...assign, familyMembers: e.target.value })} /></label>
             <label className="hs-field">Number of girls and ages<input placeholder="e.g. 2 · ages 4, 9" value={assign.girls} onChange={(e) => setAssign({ ...assign, girls: e.target.value })} /></label>
             <label className="hs-field">Number of boys and ages<input placeholder="e.g. 1 · age 7" value={assign.boys} onChange={(e) => setAssign({ ...assign, boys: e.target.value })} /></label>
-            <label className="hs-field">Driver / house keeper<select value={assign.domestic} onChange={(e) => setAssign({ ...assign, domestic: e.target.value })}><option>None</option><option>Driver</option><option>House keeper</option><option>Driver & house keeper</option></select></label>
+            <label className="hs-field">Driver / house keeper<Select value={assign.domestic} onChange={(e) => setAssign({ ...assign, domestic: e.target.value })}><option>None</option><option>Driver</option><option>House keeper</option><option>Driver & house keeper</option></Select></label>
             <span />
             <label className="hs-field">Emergency contact · name<input value={assign.emergencyName} onChange={(e) => setAssign({ ...assign, emergencyName: e.target.value })} /></label>
             <label className="hs-field">Emergency contact · mobile no.<input value={assign.emergencyMobile} onChange={(e) => setAssign({ ...assign, emergencyMobile: e.target.value })} /></label>
@@ -1057,7 +1097,7 @@ function RequestPanel({ db, q, role, person, canAct, onClose, onSave, onSwitch }
         <>
           <h3>Endorsement · اقرار</h3>
           <p>I confirm the information above is correct and accept responsibility for the costs determined for malfunctions and missing items{q.damageValue ? ` (SAR ${q.damageValue})` : ""}.</p>
-          <label className="hs-field">Movement type<select value={exitType} onChange={(e) => setExitType(e.target.value as "Exit")}><option value="Exit">Final exit</option><option value="Live-Out">Live-out (leaves housing, stays employed)</option></select></label>
+          <label className="hs-field">Movement type<Select value={exitType} onChange={(e) => setExitType(e.target.value as "Exit")}><option value="Exit">Final exit</option><option value="Live-Out">Live-out (leaves housing, stays employed)</option></Select></label>
           <label className="hs-check"><input type="checkbox" checked={pledge} onChange={(e) => setPledge(e.target.checked)} /> Resident endorses and hands over the keys</label>
           <footer className="hs-foot"><button className="ops-primary" disabled={!pledge} onClick={() => {
             const old = r.unitId
@@ -1232,14 +1272,14 @@ export function WaitingListView({ db, role, onSave }: { db: HousingDb; role: str
         <Panel title={`Plan unit · ${plan.name}`} eyebrow="Waiting list" onClose={() => setPlan(null)}>
           <p>{plan.requestType} · score {plan.score} · currently {plan.currentUnit}</p>
           <label className="hs-field">Vacant unit
-            <select value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+            <Select value={unitId} onChange={(e) => setUnitId(e.target.value)}>
               <option value="">Select…</option>
               {db.groups.map((g) => (
                 <optgroup key={g.id} label={`${g.code} · ${g.hospital}`}>
                   {db.units.filter((u) => u.group === g.id && u.status === "Vacant" && u.use === "Staff").slice(0, 60).map((u) => <option key={u.id} value={u.id}>{u.building} · {u.unit} · {u.floor} floor · {u.rooms} room(s) · {u.type}</option>)}
                 </optgroup>
               ))}
-            </select>
+            </Select>
           </label>
           <footer className="hs-foot"><button className="ops-primary" disabled={!unitId} onClick={() => {
             update(plan, { action: "Planned", unitPlan: unitName(db, unitId) }, (d) => ({ ...d, units: d.units.map((u) => (u.id === unitId ? { ...u, status: "Reserved" } : u)) }), `${plan.name} planned for ${unitName(db, unitId)}`)
@@ -1333,9 +1373,9 @@ export function DailyReportView({ db, role, onSave }: { db: HousingDb; role?: st
   return (
     <div className="ops-panel">
       <div className="forms-toolbar">
-        <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Housing group">
+        <Select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Housing group">
           {db.groups.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.hospital}</option>)}
-        </select>
+        </Select>
         <button className="ops-primary" onClick={exportXlsx}><Icon name="report" size={15} /> Export daily report (.xlsx)</button>
         {onSave && role === "Housing Coordinator" && (
           <label className="forms-addrow-btn hs-import">

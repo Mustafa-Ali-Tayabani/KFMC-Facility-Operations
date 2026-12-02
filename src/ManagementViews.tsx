@@ -1,6 +1,7 @@
 import { useState } from "react"
 import Icon from "./Icon"
 import type { Database, RecordItem } from "./operations-data"
+import Select from "./Select"
 
 export function ReportsDashboard({
   db,
@@ -65,45 +66,45 @@ export function ReportsDashboard({
       <section className="reports-filterbar">
         <label>
           Period
-          <select defaultValue="Last 7 days">
+          <Select defaultValue="Last 7 days">
             <option>Today</option>
             <option>Last 7 days</option>
             <option>Last 30 days</option>
-          </select>
+          </Select>
         </label>
         <label>
           Building
-          <select value={building} onChange={(e) => setBuilding(e.target.value)}>
+          <Select value={building} onChange={(e) => setBuilding(e.target.value)}>
             <option>All</option>
             {[...new Set(zonesAll.map((z) => z.building))].map((b) => (
               <option key={b}>{b}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <label>
           Employee
-          <select value={employee} onChange={(e) => setEmployee(e.target.value)}>
+          <Select value={employee} onChange={(e) => setEmployee(e.target.value)}>
             <option>All</option>
             {db.records["Staff & Roster"].map((p) => (
               <option key={p.id}>{p.title}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <label>
           Status
-          <select value={status} onChange={(e) => setStatus(e.target.value)}>
+          <Select value={status} onChange={(e) => setStatus(e.target.value)}>
             {["All", "Unassigned", "Assigned", "In progress", "Pending review", "Returned", "Completed", "Closed"].map((v) => (
               <option key={v}>{v}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <label>
           Shift
-          <select>
+          <Select>
             <option>All shifts</option>
             <option>Morning</option>
             <option>Afternoon</option>
-          </select>
+          </Select>
         </label>
         <button className="ops-primary" onClick={onExport}>
           <Icon name="report" size={16} /> Export operations CSV
@@ -426,12 +427,12 @@ export function InventoryCustody({ db, compact = false }: { db: Database; compac
         </div>
         <label>
           Staff
-          <select value={person} onChange={(e) => setPerson(e.target.value)}>
+          <Select value={person} onChange={(e) => setPerson(e.target.value)}>
             <option>All</option>
             {db.records["Staff & Roster"].map((s) => (
               <option key={s.id}>{s.title}</option>
             ))}
-          </select>
+          </Select>
         </label>
       </header>
       <div className="custody-cards">

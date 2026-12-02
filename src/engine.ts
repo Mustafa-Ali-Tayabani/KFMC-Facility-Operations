@@ -108,7 +108,7 @@ export type ServiceRequest = {
 
 /* ───────────── Notifications and audit ───────────── */
 export type NoteKind = "task" | "ncr" | "request" | "approval" | "returned" | "critical" | "sla"
-export type RecordType = "task" | "ncr" | "request" | "form" | "housing" | "extract"
+export type RecordType = "task" | "ncr" | "request" | "form" | "housing" | "extract" | "operation" | "trolley" | "patient" | "batch" | "stock"
 export type EngineNote = { id: string; toRole: string; toPerson?: string; kind: NoteKind; text: string; target: { type: RecordType; id: string }; at: string; read: boolean }
 export type AuditEntry = { id: string; at: string; actor: string; role: string; type: RecordType; recordId: string; ref: string; action: string; from?: string; to?: string; comment?: string }
 

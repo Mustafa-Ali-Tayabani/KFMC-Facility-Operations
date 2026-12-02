@@ -1,0 +1,983 @@
+/**
+ * Catering daily operation screens (package 2): Daily Operation planner, Production Board,
+ * Trays & Distribution, Patients & Diets (diet orders, selective menu, diet manual), Menus &
+ * Recipes, Stores & Inventory, Food Safety Monitoring Centre, Equipment & Calibration and the
+ * Daily Catering Report.
+ */
+import { useEffect, useMemo, useState } from "react"
+import Icon from "./Icon"
+import Select from "./Select"
+import { useForms } from "./FormsModule"
+import { allTemplates, issuesOf, templateById, templateOf, type FormRecord } from "./forms-data"
+import { ppmAreas } from "./ppm-data"
+import { openRecord, ncrOpen, srOpen, taskDone, isOverdue, useEngine, updateEngine, audit, type Actor } from "./engine"
+import { Empty, KV, Metric, Panel, tone, when, type Ctx } from "./SharedViews"
+import {
+  ALLERGENS,
+  COLLECT_MIN,
+  CONTRACTOR,
+  CYCLE,
+  DIETS,
+  DIET_EDITORS,
+  FACILITY,
+  ITEM_HOME,
+  KITCHEN,
+  KITCHEN_SUP,
+  MEALS,
+  RECIPES,
+  SAMPLE,
+  SMR_REASONS,
+  TRAY_LINE,
+  TTT_REASONS,
+  WARDS,
+  allowed,
+  batchChecks,
+  changeDiet,
+  collectionAlerts,
+  createOperation,
+  cycleDay,
+  decideLot,
+  dietOf,
+  issueFefo,
+  loadDemand,
+  operationFor,
+  recipeOf,
+  releaseBlocker,
+  setTray,
+  todayIso,
+  totalDemand,
+  trayBlocker,
+  trayItems,
+  updateCatering,
+  usable,
+  useCatering,
+  type Batch,
+  type CateringDb,
+  type Meal,
+  type Operation,
+  type Patient,
+  type ReceiptLine,
+  type Selection,
+  type Tray,
+  type Trolley,
+} from "./catering-data"
+import { fileDispatchRecord, fileFormRecord, fileTrolleyRecord, finalizeDemand, receiveDelivery, releasePlan, syncPlanTasks } from "./catering-forms"
+import { t as tr } from "./i18n"
+
+const actorOf = (ctx: Ctx): Actor => ({ role: ctx.role, person: ctx.person })
+const hm = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "—")
+const R = {
+  plan: [KITCHEN_SUP, "Contractor Management"],
+  demand: ["Diet Technician", "Nutrition Supervisor"],
+  release: [KITCHEN_SUP],
+  issue: [KITCHEN_SUP, "Chef", "Food Storekeeper"],
+  cook: ["Chef", KITCHEN_SUP],
+  /** Batch release authority (Pending KFMC). */
+  releaseBatch: ["Food Safety Specialist"],
+  assemble: [TRAY_LINE, KITCHEN_SUP],
+  verifyTray: ["Nutrition Supervisor"],
+  distribute: [TRAY_LINE, "Nutrition Supervisor"],
+  receive: ["Food Storekeeper"],
+  lots: ["Food Safety Specialist", "Food Safety Section"],
+  menu: ["Nutrition Supervisor", "Diet Technician"],
+}
+const can = (ctx: Ctx, roles: string[]) => roles.includes(ctx.role)
+function Pending({ text = "Pending KFMC confirmation" }: { text?: string }) {
+  return <b className="ct-pending">{tr(text)}</b>
+}
+function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [T, string, number?][] }) {
+  return (
+    <div className="forms-tabs" role="tablist">
+      {items.map(([k, l, n]) => (
+        <button key={k} role="tab" aria-selected={value === k} className={value === k ? "active" : ""} onClick={() => onChange(k)}>
+          {tr(l)}{n ? ` · ${n}` : ""}
+        </button>
+      ))}
+    </div>
+  )
+}
+function NoOperation({ ctx }: { ctx: Ctx }) {
+  return (
+    <article className="ops-panel">
+      <Empty title={tr("No Daily Catering Operation for today")} text={tr("The Kitchen Supervisor creates it on the Daily Operation screen; batches, trays and tasks follow when the plan is released.")} />
+      <div className="eng-actions"><button className="ops-primary" onClick={() => ctx.onNavigate("Daily Operation")}>{tr("Open Daily Operation")}</button></div>
+    </article>
+  )
+}
+const meals = (op?: Operation): Meal[] => (op ? op.sessions.map((s) => s.meal) : MEALS)
+function MealTabs({ op, meal, setMeal, count }: { op?: Operation; meal: Meal; setMeal: (m: Meal) => void; count?: (m: Meal) => number }) {
+  return <Tabs value={meal} onChange={setMeal} items={meals(op).map((m) => [m, m, count?.(m)] as [Meal, string, number?])} />
+}
+const defaultMeal = (op?: Operation): Meal => {
+  const h = new Date().getHours()
+  const m = h < 10 ? "Breakfast" : h < 16 ? "Lunch" : "Dinner"
+  return op && !op.sessions.some((s) => s.meal === m) ? op.sessions[0].meal : m
+}
+
+/* ───────────── Daily Operation (planner) ───────────── */
+const READINESS = ["hygiene", "hand-washing", "water", "room-temp", "thermo-ack", "pest"]
+export function DailyOperationView(ctx: Ctx) {
+  const cat = useCatering()
+  const engine = useEngine()
+  const [forms] = useForms()
+  const date = todayIso()
+  const op = operationFor(cat, date)
+  const [ramadan, setRamadan] = useState(false)
+  useEffect(() => syncPlanTasks(forms.records, cat), [forms, cat])
+  if (!op)
+    return (
+      <article className="ops-panel ct-create">
+        <span className="eyebrow">{tr("Step 1")} · {date}</span>
+        <h2>{tr("Create today's Daily Catering Operation")}</h2>
+        <KV rows={[["Facility", FACILITY], ["Kitchen", KITCHEN], ["Date", date], ["Contractor", CONTRACTOR], ["Meal sessions", ramadan ? "Iftar · Sahoor" : MEALS.join(" · ")], ["Menu of the day", `${tr("Cycle day")} ${cycleDay(date) + 1} / ${CYCLE.length} · ${tr(SAMPLE)}`]]} />
+        <label className="reg-toggle"><input type="checkbox" checked={ramadan} onChange={(e) => setRamadan(e.target.checked)} /> {tr("Ramadan (Iftar and Sahoor sessions)")}</label>
+        <footer className="eng-actions">
+          {can(ctx, R.plan) ? <button className="ops-primary" onClick={() => { updateCatering((db) => createOperation(db, date, ramadan, actorOf(ctx))); ctx.onToast(tr("Daily Catering Operation created")) }}>{tr("Create operation")}</button> : <span className="ops-muted">{tr("Created by the Kitchen Supervisor")}</span>}
+        </footer>
+      </article>
+    )
+  const actor = actorOf(ctx)
+  const batches = cat.batches.filter((b) => b.opId === op.id)
+  const trays = cat.trays.filter((t) => t.opId === op.id)
+  const eligible = trays.filter((t) => !["Not eligible", "Cancelled"].includes(t.status))
+  const sent = eligible.filter((t) => ["Dispatched", "Delivered", "Not served", "Collected"].includes(t.status))
+  const planTasks = engine.tasks.filter((t) => t.correlation === op.id)
+  const steps: [string, boolean, string][] = [
+    ["Operation created", true, `${op.ref} · ${op.createdBy}`],
+    ["Diet demand finalized", op.sessions.every((s) => s.final), `${op.sessions.filter((s) => s.final).length}/${op.sessions.length} ${tr("sessions")}`],
+    ["Plan released", op.status !== "Planning", op.released ? `${when(op.released.at)} · ${op.released.by}` : "—"],
+    ["Batches released", batches.length > 0 && batches.every((b) => b.status === "Released"), `${batches.filter((b) => b.status === "Released").length}/${batches.length}`],
+    ["Trays dispatched", eligible.length > 0 && sent.length === eligible.length, `${sent.length}/${eligible.length}`],
+  ]
+  function release() {
+    const [n, err] = releasePlan(op!.id, actor)
+    if (err) return ctx.onToast(err)
+    ctx.onToast(op!.status === "Released" ? tr("Plan already released — {n} new tasks (nothing is created twice)", { n }) : tr("Plan released · {n} tasks created", { n }))
+  }
+  return (
+    <div className="hs-dash">
+      <article className="ops-panel ct-op">
+        <div>
+          <span className="eyebrow">{op.ref} · {op.facility} · {op.kitchen}</span>
+          <h2>{tr("Daily Catering Operation")} · {op.date}{op.ramadan ? ` · ${tr("Ramadan")}` : ""}</h2>
+          <small className="ops-muted">{op.contractor} · {tr("Menu cycle day")} {cycleDay(op.date) + 1}/{CYCLE.length} · <Pending text={SAMPLE} /></small>
+        </div>
+        <b className={`m-pill ${op.status === "Released" ? "ok" : "warn"}`}>{tr(op.status)}</b>
+      </article>
+      <ol className="ct-steps">
+        {steps.map(([l, done, d]) => <li key={l} className={done ? "done" : ""}><span>{done ? <Icon name="check" size={13} /> : "·"}</span><strong>{tr(l)}</strong><small>{d}</small></li>)}
+      </ol>
+      <div className="ct-sessions">
+        {op.sessions.map((s) => (
+          <article key={s.meal} className="ops-panel ct-session">
+            <header><h3>{tr(s.meal)}</h3><b className={`m-pill ${s.final ? "ok" : s.demand.length ? "warn" : ""}`}>{s.final ? tr("Demand final") : s.demand.length ? tr("Demand loaded") : tr("No demand yet")}</b></header>
+            <div className="ct-chips">{s.menu.map((id) => <span key={id}>{recipeOf(id)?.name}</span>)}</div>
+            {s.demand.length > 0 && (
+              <table className="hs-table ct-demand">
+                <thead><tr><th>{tr("Ward")}</th><th>{tr("Diets")}</th><th>{tr("Trays")}</th></tr></thead>
+                <tbody>
+                  {WARDS.map((w) => {
+                    const rows = s.demand.filter((d) => d.ward === w)
+                    if (!rows.length) return null
+                    return <tr key={w}><td>{w}</td><td><small>{rows.map((d) => `${dietOf(d.dietId)?.name} ${d.count}`).join(" · ")}</small></td><td><strong>{rows.reduce((n, d) => n + d.count, 0)}</strong></td></tr>
+                  })}
+                  <tr><td colSpan={2}><strong>{tr("Total oral trays")}</strong><small>{tr("NPO and discharged patients are excluded")}</small></td><td><strong>{totalDemand(s)}</strong></td></tr>
+                </tbody>
+              </table>
+            )}
+            <footer className="eng-actions">
+              {s.mtRecordId && <button onClick={() => openRecord({ type: "form", id: s.mtRecordId! })}><Icon name="clipboard" size={13} /> F&N-MT</button>}
+              {can(ctx, R.demand) && !s.final && <button onClick={() => { updateCatering((db) => loadDemand(db, op.id, s.meal, actor)); ctx.onToast(tr("Demand loaded from the diet orders")) }}>{s.demand.length ? tr("Reload demand") : tr("Load demand")}</button>}
+              {can(ctx, R.demand) && !s.final && <button className="ops-primary" disabled={!s.demand.length} onClick={() => { const err = finalizeDemand(op.id, s.meal, actor); ctx.onToast(err || tr("Demand finalized · Meal Traceability record filed")) }}>{tr("Finalize demand")}</button>}
+              {!can(ctx, R.demand) && !s.final && <span className="ops-muted">{tr("Diet Technician loads and finalizes demand")}</span>}
+            </footer>
+          </article>
+        ))}
+      </div>
+      <article className="ops-panel">
+        <div className="eng-head">
+          <div><h2>{tr("Release plan")}</h2><small className="ops-muted">{tr("Creates every task of the day for each role once, with the batches, trays and trolleys. Releasing again creates nothing new.")}</small></div>
+          {can(ctx, R.release) ? <button className="ops-primary" disabled={!op.sessions.every((s) => s.final)} title={op.sessions.every((s) => s.final) ? "" : tr("Finalize the diet demand first")} onClick={release}><Icon name="tasks" size={14} /> {tr("Release plan")}</button> : <span className="ops-muted">{tr("Released by the Kitchen Supervisor")}</span>}
+        </div>
+        {op.released && <KV rows={[["Released", `${when(op.released.at)} · ${op.released.by}`], ["Tasks", `${planTasks.length} · ${planTasks.filter((t) => taskDone(t.status)).length} ${tr("done")}`], ["Batches", String(batches.length)], ["Trays", `${eligible.length} ${tr("oral")} · ${trays.length - eligible.length} ${tr("not eligible")}`]]} />}
+      </article>
+      <Readiness records={forms.records} date={date} />
+    </div>
+  )
+}
+function Readiness({ records, date }: { records: FormRecord[]; date: string }) {
+  const engine = useEngine()
+  return (
+    <article className="ops-panel">
+      <h2>{tr("Kitchen readiness")}</h2>
+      <p className="ops-muted">{tr("Hygiene, hand washing, water, room temperature, thermometer custody and pest control. A failure raises an NCR to the supervisor; whether it stops production is")} <Pending /></p>
+      <table className="hs-table">
+        <tbody>
+          {READINESS.map((id) => {
+            const t = templateById(id)!
+            const rec = records.filter((r) => r.templateId === id && (r.header.date || r.createdAt.slice(0, 10)) === date).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+            const ncrs = rec ? engine.ncrs.filter((n) => n.correlation === rec.id && ncrOpen(n)) : []
+            const state = !rec ? "missing" : ncrs.length || issuesOf(t, rec).length ? "flagged" : rec.status === "Draft" ? "draft" : "ok"
+            return (
+              <tr key={id} onClick={() => rec && openRecord({ type: "form", id: rec.id })}>
+                <td><strong>{t.title}</strong><small>{t.code} · {t.frequency}</small></td>
+                <td>{rec ? `${rec.ref} · ${rec.status}` : tr("Not recorded today")}</td>
+                <td><b className={`m-pill ${state === "ok" ? "ok" : state === "missing" ? "" : state === "flagged" ? "bad" : "warn"}`}>{state === "ok" ? tr("Ready") : state === "missing" ? tr("Missing") : state === "flagged" ? `${tr("Area flagged")}${ncrs.length ? ` · ${ncrs.map((n) => n.ref).join(", ")}` : ""}` : tr("Draft")}</b></td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </article>
+  )
+}
+
+/* ───────────── Production Board ───────────── */
+const COLUMNS: Batch["status"][] = ["To Prepare", "Preparing", "Awaiting Verification", "Released"]
+export function ProductionBoard(ctx: Ctx) {
+  const cat = useCatering()
+  const [forms] = useForms()
+  const op = operationFor(cat, todayIso())
+  const [meal, setMeal] = useState<Meal>(defaultMeal(op))
+  const [openId, setOpenId] = useState<string | null>(null)
+  useEffect(() => syncPlanTasks(forms.records, cat), [forms, cat])
+  if (!op || op.status === "Planning") return <NoOperation ctx={ctx} />
+  const batches = cat.batches.filter((b) => b.opId === op.id && b.meal === meal)
+  const open = cat.batches.find((b) => b.id === openId)
+  return (
+    <div className="hs-dash">
+      <MealTabs op={op} meal={meal} setMeal={setMeal} count={(m) => cat.batches.filter((b) => b.opId === op.id && b.meal === m && b.status !== "Released").length} />
+      <p className="ops-muted">{tr("A batch moves to Released only when every check its recipe needs has a reading on the official form, within limit and verified by the Food Safety Specialist. A missing reading is never a pass. Release authority:")} <Pending /></p>
+      <div className="ct-board">
+        {COLUMNS.map((col) => (
+          <section key={col} className="ct-col">
+            <header><strong>{tr(col)}</strong><b>{batches.filter((b) => b.status === col).length}</b></header>
+            {batches.filter((b) => b.status === col).map((b) => {
+              const checks = batchChecks(forms.records, b)
+              const r = recipeOf(b.recipeId)!
+              return (
+                <button key={b.id} className="ct-card" onClick={() => setOpenId(b.id)}>
+                  <strong>{r.name}</strong>
+                  <small>{b.ref} · {b.qty} {tr("portions")} · {b.station}</small>
+                  <small>{b.dietIds.map((d) => dietOf(d)?.name).join(", ")}</small>
+                  <span className="ct-checks">{checks.map((c, i) => <i key={i} className={c.state} title={c.detail}>{c.code.replace("KFMC-FSMS-", "")} · {c.check.row}</i>)}</span>
+                  {!b.issued.length && b.status !== "Released" && <em className="ct-warn">{tr("Ingredients not issued")}</em>}
+                </button>
+              )
+            })}
+          </section>
+        ))}
+      </div>
+      {open && <BatchPanel ctx={ctx} batch={open} records={forms.records} onClose={() => setOpenId(null)} />}
+    </div>
+  )
+}
+function BatchPanel({ ctx, batch: b, records, onClose }: { ctx: Ctx; batch: Batch; records: FormRecord[]; onClose: () => void }) {
+  const r = recipeOf(b.recipeId)!
+  const checks = batchChecks(records, b)
+  const blocker = releaseBlocker(records, b)
+  const actor = actorOf(ctx)
+  const move = (status: Batch["status"], text: string) => {
+    updateCatering((db) => ({ ...db, batches: db.batches.map((x) => (x.id === b.id ? { ...x, status, ...(status === "Released" ? { releasedAt: new Date().toISOString(), releasedBy: ctx.person } : {}), history: [...x.history, { at: new Date().toISOString(), by: ctx.person, text }] } : x)) }))
+    updateEngine((e) => audit(e, actor, "batch", b.id, b.ref, text, { to: status }))
+    ctx.onToast(`${b.ref} · ${tr(status)}`)
+  }
+  const issue = () => {
+    let err = ""
+    updateCatering((db) => {
+      const [out, e] = issueFefo(db, b.id, actor)
+      err = e
+      return out
+    })
+    ctx.onToast(err || tr("Ingredients issued first-expiry-first-out"))
+  }
+  return (
+    <Panel title={`${r.name} · ${b.meal}`} eyebrow={`${b.ref} · ${tr("Production batch")}`} onClose={onClose} wide>
+      <div className="eng-flow">{COLUMNS.map((c, i) => <span key={c} className={i < COLUMNS.indexOf(b.status) ? "done" : c === b.status ? "current" : ""}>{tr(c)}</span>)}</div>
+      <KV rows={[["Portions", `${b.qty} (${tr("demand × recipe portion")}: ${r.portion})`], ["Diets", b.dietIds.map((d) => dietOf(d)?.name).join(", ")], ["Station", b.station], ["Chef", b.chef], ["Allergens", r.allergens.join(", ") || "—"]]} />
+      <h3>{tr("Required checks")}</h3>
+      <ol className="eng-steps">
+        {checks.map((c, i) => (
+          <li key={i} className={c.state === "passed" ? "ok" : c.state === "failed" ? "bad" : "warn"}>
+            <strong>{c.code} · {c.check.row} · {tr(c.state === "passed" ? "Passed" : c.state === "failed" ? "Failed" : c.state === "awaiting" ? "Awaiting verification" : "Missing")}</strong>
+            <small>{c.detail}</small>
+            <span className="ct-inline">
+              {c.recordId ? <button onClick={() => openRecord({ type: "form", id: c.recordId! })}>{tr("Open record")}</button> : <button onClick={() => { const t = templateById(c.check.formId)!; openRecord({ type: "start", id: c.check.formId, header: { ...(t.header.some((h) => h.key === "meal") ? { meal: b.meal } : {}), ...(t.header.some((h) => h.key === "site") ? { site: "Kitchen" } : {}) } }) }}>{tr("Record the reading")}</button>}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <h3>{tr("Production sheet")}</h3>
+      <table className="hs-table">
+        <thead><tr><th>{tr("Ingredient")}</th><th>{tr("Needed")}</th><th>{tr("Issued (lot)")}</th></tr></thead>
+        <tbody>
+          {r.ingredients.map((g) => (
+            <tr key={g.item}><td>{g.item}</td><td>{+(g.perPortion * b.qty).toFixed(2)} {g.unit}</td><td>{b.issued.filter((i) => i.item === g.item).map((i) => `${i.ref} · ${+i.qty.toFixed(2)}`).join(", ") || "—"}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <footer className="eng-actions">
+        {b.status !== "Released" && !b.issued.length && can(ctx, R.issue) && <button onClick={issue}>{tr("Issue ingredients (FEFO)")}</button>}
+        {b.status === "To Prepare" && can(ctx, R.cook) && <button disabled={!b.issued.length} title={b.issued.length ? "" : tr("Issue the ingredients first")} onClick={() => move("Preparing", "Preparation started")}>{tr("Start preparing")}</button>}
+        {b.status === "Preparing" && can(ctx, R.cook) && <button className="ops-primary" onClick={() => move("Awaiting Verification", "Cooked · readings recorded, sent for verification")}>{tr("Cooked · send for verification")}</button>}
+        {b.status === "Awaiting Verification" && can(ctx, R.releaseBatch) && <button className="ops-primary" disabled={Boolean(blocker)} title={blocker} onClick={() => move("Released", "Released for service")}>{tr("Release batch")}</button>}
+        {b.status === "Awaiting Verification" && !can(ctx, R.releaseBatch) && <span className="ops-muted">{tr("Released by the Food Safety Specialist")}</span>}
+      </footer>
+      {b.status !== "Released" && blocker && <p className="ct-block"><Icon name="alert" size={14} /> {tr("Release blocked")}: {blocker}</p>}
+      <ol className="eng-timeline">{b.history.map((h, i) => <li key={i}><time>{when(h.at)}</time><div><strong>{h.text}</strong><small>{h.by}</small></div></li>)}</ol>
+    </Panel>
+  )
+}
+
+/* ───────────── Trays & Distribution ───────────── */
+export function TraysView(ctx: Ctx) {
+  const cat = useCatering()
+  const [forms] = useForms()
+  const op = operationFor(cat, todayIso())
+  const [meal, setMeal] = useState<Meal>(defaultMeal(op))
+  const [ward, setWard] = useState(WARDS[0])
+  const [temp, setTemp] = useState("68")
+  const [reason, setReason] = useState<Record<string, string>>({})
+  useEffect(() => {
+    const timer = window.setInterval(() => updateCatering(collectionAlerts), 60000)
+    updateCatering(collectionAlerts)
+    return () => window.clearInterval(timer)
+  }, [])
+  useEffect(() => syncPlanTasks(forms.records, cat), [forms, cat])
+  if (!op || op.status === "Planning") return <NoOperation ctx={ctx} />
+  const actor = actorOf(ctx)
+  const trays = cat.trays.filter((t) => t.opId === op.id && t.meal === meal && t.ward === ward).sort((a, b) => a.room.localeCompare(b.room))
+  const trolley = cat.trolleys.find((t) => t.opId === op.id && t.meal === meal && t.ward === ward)!
+  const oral = trays.filter((t) => !["Not eligible", "Cancelled"].includes(t.status))
+  const ready = (t: Tray) => !trayBlocker(cat, forms.records, t)
+  const save = (fn: (db: CateringDb) => CateringDb, msg: string) => { updateCatering(fn); ctx.onToast(msg) }
+  const setTrolley = (patch: Partial<Trolley>) => (db: CateringDb): CateringDb => ({ ...db, trolleys: db.trolleys.map((x) => (x.id === trolley.id ? { ...x, ...patch } : x)) })
+  const canDispatch = oral.length > 0 && oral.every((t) => t.status === "Verified")
+  const late = trolley.status === "Arrived" && trolley.arriveAt && Date.now() - new Date(trolley.arriveAt).getTime() > COLLECT_MIN * 60000
+  return (
+    <div className="hs-dash">
+      <MealTabs op={op} meal={meal} setMeal={setMeal} />
+      <div className="forms-filter">
+        {WARDS.map((w) => {
+          const tl = cat.trolleys.find((t) => t.opId === op.id && t.meal === meal && t.ward === w)
+          return <button key={w} className={ward === w ? "active" : ""} onClick={() => setWard(w)}>{w} · {tr(tl?.status || "Loading")}</button>
+        })}
+      </div>
+      <article className="ops-panel">
+        <div className="eng-head">
+          <div>
+            <h2>{trolley.ref} · {ward} · {tr(meal)}</h2>
+            <small className="ops-muted">{tr("Dispatch")}: {hm(trolley.dispatchAt)}{trolley.dispatchTemp ? ` · ${trolley.dispatchTemp} °C` : ""} · {tr("Arrival")}: {hm(trolley.arriveAt)}{trolley.arriveTemp ? ` · ${trolley.arriveTemp} °C` : ""} · {tr("Collected")}: {hm(trolley.collectedAt)}</small>
+            {late && <p className="ct-block"><Icon name="alert" size={14} /> {tr("Collection overdue — distribution staff alerted")} ({COLLECT_MIN} min · <Pending />)</p>}
+          </div>
+          <b className={`m-pill ${tone(trolley.status === "Collected" ? "Closed" : trolley.status, Boolean(late))}`}>{tr(trolley.status)}</b>
+        </div>
+        <div className="eng-actions ct-trolley">
+          {trolley.status === "Loading" && can(ctx, R.assemble) && <button onClick={() => save((db) => setTray(db, oral.filter((t) => t.status === "Planned" && ready(t)).map((t) => t.id), "Assembled", actor), tr("Ready trays assembled"))}>{tr("Assemble all ready trays")}</button>}
+          {trolley.status === "Loading" && can(ctx, R.verifyTray) && <button onClick={() => save((db) => setTray(db, oral.filter((t) => t.status === "Assembled" && ready(t)).map((t) => t.id), "Verified", actor), tr("Assembled trays verified against the diet orders"))}>{tr("Verify assembled trays")}</button>}
+          {trolley.status === "Loading" && can(ctx, R.distribute) && (
+            <>
+              <input inputMode="decimal" value={temp} onChange={(e) => setTemp(e.target.value)} aria-label={tr("Hot food temperature at dispatch (°C)")} />
+              <button className="ops-primary" disabled={!canDispatch} title={canDispatch ? "" : tr("Every oral tray must be verified first")} onClick={() => save((db) => setTray(setTrolley({ status: "Dispatched", dispatchAt: new Date().toISOString(), dispatchTemp: temp, porter: ctx.person })(db), oral.map((t) => t.id), "Dispatched", actor, { trolleyId: trolley.id }), `${trolley.ref} ${tr("dispatched")}`)}>{tr("Dispatch trolley")}</button>
+            </>
+          )}
+          {trolley.status === "Dispatched" && can(ctx, R.distribute) && (
+            <>
+              <input inputMode="decimal" value={temp} onChange={(e) => setTemp(e.target.value)} aria-label={tr("Hot food temperature at the ward (°C)")} />
+              <button className="ops-primary" onClick={() => {
+                const arrived = { ...trolley, status: "Arrived" as const, arriveAt: new Date().toISOString(), arriveTemp: temp }
+                updateCatering(setTrolley({ status: "Arrived", arriveAt: arrived.arriveAt, arriveTemp: temp }))
+                const rec = fileDispatchRecord(arrived, actor)
+                ctx.onToast(`${trolley.ref} ${tr("arrived")} · CCP-CF-04 ${rec.ref}`)
+              }}>{tr("Arrived on ward")}</button>
+            </>
+          )}
+          {trolley.status === "Arrived" && can(ctx, R.distribute) && (
+            <>
+              <button onClick={() => save((db) => setTray(db, oral.filter((t) => t.status === "Dispatched").map((t) => t.id), "Delivered", actor), tr("Remaining trays marked delivered"))} disabled={!oral.some((t) => t.status === "Dispatched")}>{tr("Mark remaining trays delivered")}</button>
+              <button className="ops-primary" disabled={oral.some((t) => t.status === "Dispatched")} title={tr("Record each tray as delivered or not served first")} onClick={() => {
+                let db = updateCatering((x) => setTray(setTrolley({ status: "Collected", collectedAt: new Date().toISOString() })(x), oral.filter((t) => t.status === "Delivered").map((t) => t.id), "Collected", actor))
+                const rec = fileTrolleyRecord(db, db.trolleys.find((x) => x.id === trolley.id)!, actor)
+                db = updateCatering(setTrolley({ tttRecordId: rec.id }))
+                ctx.onToast(`${trolley.ref} ${tr("collected")} · F&N-TTT ${rec.ref}`)
+              }}>{tr("Collect trays")}</button>
+            </>
+          )}
+          {trolley.tttRecordId && <button onClick={() => openRecord({ type: "form", id: trolley.tttRecordId! })}>F&N-TTT</button>}
+        </div>
+        <p className="ops-muted">{tr("Dispatching a trolley does not mark patients as served: each tray is recorded delivered or not served on the ward.")}</p>
+        <table className="hs-table">
+          <thead><tr><th>{tr("Room")}</th><th>{tr("Diet")}</th><th>{tr("Items")}</th><th>{tr("Status")}</th><th /></tr></thead>
+          <tbody>
+            {trays.map((t) => {
+              const p = cat.patients.find((x) => x.id === t.patientId)
+              const block = ["Planned", "Assembled"].includes(t.status) ? trayBlocker(cat, forms.records, t) : ""
+              return (
+                <tr key={t.id}>
+                  <td><strong>{t.room}</strong><small>{p?.mrn}{p?.isolation ? ` · ${tr("Isolation")}` : ""}{p?.allergies.length ? ` · ${tr("Allergy")}: ${p.allergies.join(", ")}` : ""}</small></td>
+                  <td>{dietOf(t.dietId)?.name}{t.flag && <small className="eng-flag">{tr(t.flag)}</small>}</td>
+                  <td><small>{t.items.map((i) => recipeOf(i)?.name).join(", ") || "—"}</small></td>
+                  <td><b className={`m-pill ${["Not served", "Cancelled"].includes(t.status) ? "bad" : t.status === "Not eligible" ? "" : ["Delivered", "Collected", "Verified"].includes(t.status) ? "ok" : "warn"}`}>{tr(t.status)}</b>{t.reason && <small>{t.reason}</small>}{block && <small className="eng-flag">{block}</small>}</td>
+                  <td className="ct-inline">
+                    {t.status === "Planned" && can(ctx, R.assemble) && <button disabled={Boolean(block)} title={block} onClick={() => save((db) => setTray(db, [t.id], "Assembled", actor), `${t.room} ${tr("assembled")}`)}>{tr("Assemble")}</button>}
+                    {t.status === "Assembled" && can(ctx, R.verifyTray) && <button disabled={Boolean(block)} title={block} onClick={() => save((db) => setTray(db, [t.id], "Verified", actor), `${t.room} ${tr("verified")}`)}>{tr("Verify")}</button>}
+                    {t.status === "Dispatched" && can(ctx, R.distribute) && (
+                      <>
+                        <button onClick={() => save((db) => setTray(db, [t.id], "Delivered", actor), `${t.room} ${tr("delivered")}`)}>{tr("Delivered")}</button>
+                        <Select value={reason[t.id] || ""} onChange={(e) => setReason({ ...reason, [t.id]: e.target.value })} aria-label={tr("Reason")}><option value="">{tr("Not served…")}</option>{TTT_REASONS.map((x) => <option key={x}>{x}</option>)}</Select>
+                        <button disabled={!reason[t.id]} onClick={() => save((db) => setTray(db, [t.id], "Not served", actor, { reason: reason[t.id] }), `${t.room} ${tr("not served")}`)}>{tr("Save")}</button>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </article>
+    </div>
+  )
+}
+
+/* ───────────── Patients & Diets ───────────── */
+export function PatientsView(ctx: Ctx) {
+  const [tab, setTab] = useState<"orders" | "menu" | "manual">("orders")
+  return (
+    <div className="hs-dash">
+      <Tabs value={tab} onChange={setTab} items={[["orders", "Diet orders"], ["menu", "Selective menu"], ["manual", "Diet manual"]]} />
+      <p className="ops-muted">{tr("Synthetic patients only — no HIS integration. Diet changes are made by clinical roles; kitchen roles can't edit diets.")} <Pending /></p>
+      {tab === "orders" ? <DietOrders ctx={ctx} /> : tab === "menu" ? <SelectiveMenu ctx={ctx} /> : <DietManual />}
+    </div>
+  )
+}
+function DietOrders({ ctx }: { ctx: Ctx }) {
+  const cat = useCatering()
+  const [ward, setWard] = useState("All")
+  const [openId, setOpenId] = useState<string | null>(null)
+  const editor = can(ctx, DIET_EDITORS)
+  const list = cat.patients.filter((p) => ward === "All" || p.ward === ward).sort((a, b) => a.room.localeCompare(b.room))
+  const open = cat.patients.find((p) => p.id === openId)
+  return (
+    <article className="ops-panel">
+      <div className="forms-filter">{["All", ...WARDS].map((w) => <button key={w} className={ward === w ? "active" : ""} onClick={() => setWard(w)}>{w === "All" ? tr("All wards") : w}</button>)}</div>
+      <table className="hs-table">
+        <thead><tr><th>{tr("Patient")}</th><th>{tr("Ward / room")}</th><th>{tr("Authorized diet")}</th><th>{tr("Allergies")}</th><th>{tr("Flags")}</th><th>{tr("Status")}</th></tr></thead>
+        <tbody>
+          {list.map((p) => (
+            <tr key={p.id} onClick={() => setOpenId(p.id)}>
+              <td><strong>{p.label}</strong><small>{p.mrn}</small></td>
+              <td>{p.ward}<small>{p.room}</small></td>
+              <td>{dietOf(p.dietId)?.name}</td>
+              <td>{p.allergies.join(", ") || "—"}</td>
+              <td>{p.npo && <b className="m-pill bad">NPO</b>} {p.isolation && <b className="m-pill warn">{tr("Isolation")}</b>}</td>
+              <td>{tr(p.status)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {open && <PatientPanel ctx={ctx} p={open} editor={editor} onClose={() => setOpenId(null)} />}
+    </article>
+  )
+}
+function PatientPanel({ ctx, p, editor, onClose }: { ctx: Ctx; p: Patient; editor: boolean; onClose: () => void }) {
+  const [diet, setDiet] = useState(p.dietId)
+  const [npo, setNpo] = useState(p.npo)
+  const [iso, setIso] = useState(p.isolation)
+  const [allergies, setAllergies] = useState(p.allergies)
+  function save() {
+    let effects: string[] = []
+    updateCatering((db) => {
+      const [out, fx] = changeDiet(db, p.id, { dietId: diet, npo, isolation: iso, allergies }, actorOf(ctx))
+      effects = fx
+      return out
+    })
+    ctx.onToast(effects.length ? `${tr("Diet order saved")} · ${tr("demand and trays updated")}: ${effects.join(" · ")}` : tr("Diet order saved"))
+    onClose()
+  }
+  return (
+    <Panel title={p.label} eyebrow={`${p.mrn} · ${p.ward} · ${p.room}`} onClose={onClose}>
+      <div className="eng-form">
+        <label className="hs-field">{tr("Authorized diet")}<Select value={diet} disabled={!editor} onChange={(e) => setDiet(e.target.value)}>{DIETS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select></label>
+        <label className="hs-field">{tr("Allergies")}
+          <span className="ct-checkline">{ALLERGENS.map((a) => <label key={a}><input type="checkbox" disabled={!editor} checked={allergies.includes(a)} onChange={(e) => setAllergies(e.target.checked ? [...allergies, a] : allergies.filter((x) => x !== a))} /> {a}</label>)}</span>
+        </label>
+        <label className="reg-toggle"><input type="checkbox" disabled={!editor} checked={npo} onChange={(e) => setNpo(e.target.checked)} /> {tr("NPO / fasting — no oral tray")}</label>
+        <label className="reg-toggle"><input type="checkbox" disabled={!editor} checked={iso} onChange={(e) => setIso(e.target.checked)} /> {tr("Isolation")}</label>
+      </div>
+      {p.history.length > 0 && <ol className="eng-steps">{p.history.map((h, i) => <li key={i}><strong>{h.change}</strong><small>{h.by} · {when(h.at)}</small></li>)}</ol>}
+      <footer className="eng-actions">
+        {editor ? <button className="ops-primary" onClick={save}>{tr("Save diet order")}</button> : <span className="ops-muted">{tr("Only the Clinical Dietitian or Diet Technician can change a diet order")}</span>}
+      </footer>
+    </Panel>
+  )
+}
+function SelectiveMenu({ ctx }: { ctx: Ctx }) {
+  const cat = useCatering()
+  const date = todayIso()
+  const [meal, setMeal] = useState<Meal>("Lunch")
+  const [ward, setWard] = useState(WARDS[1])
+  const editor = can(ctx, R.menu)
+  const session = { meal, menu: CYCLE[cycleDay(date)][meal], demand: [], final: false }
+  const patients = cat.patients.filter((p) => p.ward === ward)
+  const sel = (p: Patient) => cat.selections.find((s) => s.date === date && s.meal === meal && s.patientId === p.id)
+  const upsert = (p: Patient, patch: Partial<Selection>) => updateCatering((db) => {
+    const cur = db.selections.find((s) => s.date === date && s.meal === meal && s.patientId === p.id)
+    const base: Selection = cur || { id: crypto.randomUUID(), date, meal, patientId: p.id, status: "Pending", items: [] }
+    const nextSel = { ...base, ...patch, by: ctx.person, at: new Date().toISOString() }
+    return { ...db, selections: cur ? db.selections.map((s) => (s.id === cur.id ? nextSel : s)) : [...db.selections, nextSel] }
+  })
+  const exceptions = patients.map((p) => ({ p, s: sel(p) })).filter(({ p, s }) => s?.status === "Declined" || s?.status === "Not distributed" || p.npo || p.status !== "Admitted")
+  function fileSmr() {
+    const rows = exceptions.filter(({ s, p }) => s?.status === "Not distributed" || p.npo)
+    if (!rows.length) return ctx.onToast(tr("No exceptions to file"))
+    const values: Record<string, string> = {}
+    rows.forEach(({ p, s }, r) => Object.entries({ patient: p.label, file: p.mrn, reason: p.npo ? "NPO" : s?.reason || "Others", notes: s?.notes || "" }).forEach(([k, v]) => (values[`0:${r}:${k}`] = v)))
+    const rec = fileFormRecord("selective-menu", { hospital: FACILITY, ward, date }, values, { 0: rows.map(({ p }) => p.room) }, actorOf(ctx))
+    ctx.onToast(`F&N-SMR ${rec.ref} ${tr("filed")}`)
+  }
+  return (
+    <article className="ops-panel">
+      <div className="eng-head">
+        <div className="forms-filter">{(["Lunch", "Dinner"] as Meal[]).map((m) => <button key={m} className={meal === m ? "active" : ""} onClick={() => setMeal(m)}>{tr(m)}</button>)}{WARDS.map((w) => <button key={w} className={ward === w ? "active" : ""} onClick={() => setWard(w)}>{w}</button>)}</div>
+        {editor && <button onClick={fileSmr}>{tr("File exceptions on F&N-SMR")}</button>}
+      </div>
+      <table className="hs-table">
+        <thead><tr><th>{tr("Patient")}</th><th>{tr("Diet")}</th><th>{tr("Choices allowed for the diet")}</th><th>{tr("Status")}</th></tr></thead>
+        <tbody>
+          {patients.map((p) => {
+            const s = sel(p)
+            const eligible = p.status === "Admitted" && !p.npo
+            const options = trayItems({ ...cat, selections: [] }, p, session, date)
+            const status = !eligible ? "Not eligible" : s?.status || "Pending"
+            return (
+              <tr key={p.id}>
+                <td><strong>{p.room}</strong><small>{p.mrn}</small></td>
+                <td>{dietOf(p.dietId)?.name}</td>
+                <td>
+                  {eligible ? (
+                    <span className="ct-checkline">{options.map((id) => <label key={id}><input type="checkbox" disabled={!editor} checked={s?.status === "Selected" && s.items.includes(id)} onChange={(e) => upsert(p, { status: "Selected", items: e.target.checked ? [...(s?.status === "Selected" ? s.items : []), id] : (s?.items || []).filter((x) => x !== id), reason: undefined })} /> {recipeOf(id)?.name}</label>)}</span>
+                  ) : <small>{p.npo ? tr("NPO — excluded, not a missed service") : tr("Discharged — excluded")}</small>}
+                </td>
+                <td>
+                  <b className={`m-pill ${status === "Selected" ? "ok" : status === "Pending" ? "warn" : status === "Not eligible" ? "" : "bad"}`}>{tr(status)}</b>
+                  {s?.reason && <small>{s.reason}{s.reviewedBy ? ` · ${tr("reviewed by")} ${s.reviewedBy}` : ""}</small>}
+                  {editor && eligible && (
+                    <span className="ct-inline">
+                      <button onClick={() => upsert(p, { status: "Declined", items: [], reason: "Declined by patient" })}>{tr("Declined")}</button>
+                      <Select value="" onChange={(e) => e.target.value && upsert(p, { status: "Not distributed", items: [], reason: e.target.value })} aria-label={tr("Not distributed")}><option value="">{tr("Not distributed…")}</option>{SMR_REASONS.map((r) => <option key={r}>{r}</option>)}</Select>
+                    </span>
+                  )}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      {exceptions.length > 0 && (
+        <>
+          <h3>{tr("Exceptions for supervisor review")}</h3>
+          <ol className="eng-steps">
+            {exceptions.map(({ p, s }) => (
+              <li key={p.id} className={s?.reviewedBy ? "ok" : "warn"}>
+                <strong>{p.room} · {p.npo ? "NPO" : p.status !== "Admitted" ? tr(p.status) : `${tr(s!.status)} · ${s!.reason}`}</strong>
+                <small>{s?.by ? `${s.by} · ${when(s.at!)}` : tr("Automatic")}{s?.reviewedBy ? ` · ${tr("reviewed by")} ${s.reviewedBy}` : ""}</small>
+                {s && !s.reviewedBy && ctx.role === "Nutrition Supervisor" && <span className="ct-inline"><button onClick={() => upsert(p, { reviewedBy: ctx.person })}>{tr("Mark reviewed")}</button></span>}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </article>
+  )
+}
+function DietManual() {
+  return (
+    <article className="ops-panel">
+      <p className="ops-muted">{tr("The 19 diets of the Food Evaluation Form (F&N-FEF), each with its Meal Traceability (F&N-MT) row. Allows / excludes and the menu rules are samples.")} <Pending /></p>
+      <table className="hs-table">
+        <thead><tr><th>{tr("Diet")}</th><th>F&N-MT</th><th>{tr("Texture")}</th><th>{tr("Allows")}</th><th>{tr("Excludes")}</th><th>{tr("Menu dishes allowed")}</th></tr></thead>
+        <tbody>
+          {DIETS.map((d) => (
+            <tr key={d.id}>
+              <td><strong>{d.name}</strong><small>{[d.lowSalt && "low salt", d.diabetic && "diabetic", d.renal && "renal", d.pediatric && "pediatric"].filter(Boolean).join(" · ")}</small></td>
+              <td>{d.mtRow}</td><td>{tr(d.texture)}</td><td>{d.allows}</td><td>{d.excludes}</td>
+              <td>{RECIPES.filter((r) => allowed(r, d)).length}/{RECIPES.length}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </article>
+  )
+}
+
+/* ───────────── Menus & Recipes ───────────── */
+export function MenusView() {
+  const [openId, setOpenId] = useState<string | null>(null)
+  const r = RECIPES.find((x) => x.id === openId)
+  const today = cycleDay(todayIso())
+  return (
+    <div className="hs-dash">
+      <p className="ops-muted"><Pending text={SAMPLE} /> {tr("Cycle length, dishes, portions and recipes are placeholders until KFMC supplies the approved cycle menu, standard recipes and allergen list.")}</p>
+      <article className="ops-panel">
+        <h2>{tr("Cycle menu")} · {CYCLE.length} {tr("days")} · v1</h2>
+        <div className="ops-table-wrap">
+          <table className="hs-table">
+            <thead><tr><th>{tr("Day")}</th>{MEALS.map((m) => <th key={m}>{tr(m)}</th>)}</tr></thead>
+            <tbody>
+              {CYCLE.map((d, i) => (
+                <tr key={i} className={i === today ? "ct-today" : ""}>
+                  <td><strong>{tr("Day")} {i + 1}</strong>{i === today && <small>{tr("Today")}</small>}</td>
+                  {MEALS.map((m) => <td key={m}><span className="ct-chips">{d[m].map((id) => <button key={id} onClick={() => setOpenId(id)}>{recipeOf(id)?.name}</button>)}</span></td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </article>
+      <article className="ops-panel">
+        <h2>{tr("Standard recipes")}</h2>
+        <div className="ct-recipes">
+          {RECIPES.map((x) => (
+            <button key={x.id} className="ct-card" onClick={() => setOpenId(x.id)}>
+              <strong>{x.name}</strong>
+              <small>{tr(x.category)} · {x.portion} · v{x.version}</small>
+              <span className="ct-checks">{x.checks.map((c, i) => <i key={i} className="passed">{templateById(c.formId)?.code} · {c.row}</i>)}</span>
+            </button>
+          ))}
+        </div>
+      </article>
+      {r && (
+        <Panel title={r.name} eyebrow={`${tr("Standard recipe")} · v${r.version} · ${tr(SAMPLE)}`} onClose={() => setOpenId(null)}>
+          <KV rows={[["Category", tr(r.category)], ["Portion", r.portion], ["Texture", tr(r.texture)], ["Allergens", r.allergens.join(", ") || "—"], ["Method", r.method], ["Diets allowed", DIETS.filter((d) => allowed(r, d)).map((d) => d.name).join(", ")]]} />
+          <h3>{tr("Ingredients per portion")}</h3>
+          <table className="hs-table"><tbody>{r.ingredients.map((g) => <tr key={g.item}><td>{g.item}</td><td>{g.perPortion} {g.unit}</td><td><small>{ITEM_HOME[g.item]?.location}</small></td></tr>)}</tbody></table>
+          <h3>{tr("Required checks (batch release gate)")}</h3>
+          <ol className="eng-steps">{r.checks.map((c, i) => <li key={i}><strong>{templateById(c.formId)?.code} · {c.row}</strong><small>{templateById(c.formId)?.title}</small></li>)}</ol>
+        </Panel>
+      )}
+    </div>
+  )
+}
+
+/* ───────────── Stores & Inventory ───────────── */
+export function StoresView(ctx: Ctx) {
+  const cat = useCatering()
+  const engine = useEngine()
+  const [tab, setTab] = useState<"stock" | "receive" | "moves" | "exceptions">("stock")
+  const [loc, setLoc] = useState("All")
+  const date = todayIso()
+  const live = cat.stock.filter((l) => l.qty > 0 && !["Used", "Discarded", "Rejected"].includes(l.status))
+  const exceptions = cat.stock.filter((l) => l.status === "Quarantined" || l.status === "Rejected" || (l.status === "Accepted" && l.qty > 0 && l.expiry < date))
+  const locations = [...new Set(live.map((l) => l.location))]
+  return (
+    <div className="hs-dash">
+      <div className="ops-metrics">
+        <Metric label={tr("Usable lots")} value={live.filter((l) => usable(l, date)).length} note={tr("Accepted and in date")} icon="box" active={tab === "stock"} onClick={() => setTab("stock")} />
+        <Metric label={tr("On hold / rejected")} value={exceptions.length} note={tr("Quarantined, rejected or expired")} icon="alert" active={tab === "exceptions"} onClick={() => setTab("exceptions")} />
+        <Metric label={tr("Expiring in 3 days")} value={live.filter((l) => l.status === "Accepted" && l.expiry >= date && l.expiry <= new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10)).length} note={tr("Issue these first (FEFO)")} icon="clock" onClick={() => setTab("stock")} />
+        <Metric label={tr("Movements today")} value={cat.movements.filter((m) => m.at.slice(0, 10) === date).length} note={tr("Received, issued, held, released")} icon="activity" active={tab === "moves"} onClick={() => setTab("moves")} />
+      </div>
+      <Tabs value={tab} onChange={setTab} items={[["stock", "Stock"], ["receive", "Receiving"], ["moves", "Movements"], ["exceptions", "Exceptions", exceptions.length]]} />
+      {tab === "stock" && (
+        <article className="ops-panel">
+          <div className="forms-filter">{["All", ...locations].map((l) => <button key={l} className={loc === l ? "active" : ""} onClick={() => setLoc(l)}>{l === "All" ? tr("All locations") : l}</button>)}</div>
+          <table className="hs-table">
+            <thead><tr><th>{tr("Lot")}</th><th>{tr("Item")}</th><th>{tr("Location")}</th><th>{tr("Quantity")}</th><th>{tr("Expiry")}</th><th>{tr("Status")}</th></tr></thead>
+            <tbody>
+              {live.filter((l) => loc === "All" || l.location === loc).sort((a, b) => a.item.localeCompare(b.item) || a.expiry.localeCompare(b.expiry)).map((l) => (
+                <tr key={l.id}>
+                  <td><strong>{l.ref}</strong><small>{l.supplier}</small></td><td>{l.item}<small>{tr(l.kind)}</small></td><td>{l.location}</td><td>{+l.qty.toFixed(2)} {l.unit}</td>
+                  <td className={l.expiry < date ? "eng-late" : ""}>{l.expiry}</td>
+                  <td><b className={`m-pill ${l.status === "Accepted" && l.expiry >= date ? "ok" : "bad"}`}>{l.expiry < date && l.status === "Accepted" ? tr("Expired — blocked") : tr(l.status)}</b></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </article>
+      )}
+      {tab === "receive" && <Receiving ctx={ctx} />}
+      {tab === "moves" && (
+        <article className="ops-panel">
+          <table className="hs-table">
+            <thead><tr><th>{tr("Time")}</th><th>{tr("Lot")}</th><th>{tr("Movement")}</th><th>{tr("Quantity")}</th><th>{tr("Note")}</th><th>{tr("By")}</th></tr></thead>
+            <tbody>{cat.movements.slice(0, 200).map((m) => <tr key={m.id}><td>{when(m.at)}</td><td><strong>{m.ref}</strong><small>{m.item}</small></td><td>{tr(m.kind)}</td><td>{+m.qty.toFixed(2)}</td><td>{m.note}</td><td>{m.by}</td></tr>)}</tbody>
+          </table>
+          {!cat.movements.length && <Empty title={tr("No movements yet")} text={tr("Receiving, FEFO issues to production and quarantine decisions appear here.")} />}
+        </article>
+      )}
+      {tab === "exceptions" && (
+        <article className="ops-panel">
+          <p className="ops-muted">{tr("Quarantined and expired lots can't be issued to production. A lot held by an NCR is released only after the NCR is closed.")}</p>
+          <table className="hs-table">
+            <thead><tr><th>{tr("Lot")}</th><th>{tr("Item")}</th><th>{tr("Reason")}</th><th>NCR</th><th>{tr("Status")}</th><th /></tr></thead>
+            <tbody>
+              {exceptions.map((l) => {
+                const ncr = engine.ncrs.find((n) => n.id === l.ncrId)
+                const blocked = ncr && ncrOpen(ncr)
+                return (
+                  <tr key={l.id}>
+                    <td><strong>{l.ref}</strong><small>{l.location}</small></td><td>{l.item}<small>{+l.qty.toFixed(2)} {l.unit} · {tr("expiry")} {l.expiry}</small></td><td>{l.reason || (l.expiry < date ? tr("Expired") : "—")}</td>
+                    <td>{ncr ? <button className="eng-link" onClick={() => openRecord({ type: "ncr", id: ncr.id })}>{ncr.ref} · {tr(ncr.status)}</button> : "—"}</td>
+                    <td><b className="m-pill bad">{l.expiry < date && l.status === "Accepted" ? tr("Expired — blocked") : tr(l.status)}</b></td>
+                    <td className="ct-inline">
+                      {can(ctx, R.lots) && l.status === "Quarantined" && <button disabled={Boolean(blocked) || l.expiry < date} title={blocked ? tr("Close the NCR first") : ""} onClick={() => { updateCatering((db) => decideLot(db, l.id, true, actorOf(ctx), "Released after product assessment")); ctx.onToast(`${l.ref} ${tr("released")}`) }}>{tr("Release")}</button>}
+                      {can(ctx, R.lots) && l.status !== "Rejected" && <button onClick={() => { updateCatering((db) => decideLot(db, l.id, false, actorOf(ctx), "Discarded")); ctx.onToast(`${l.ref} ${tr("discarded")}`) }}>{tr("Discard")}</button>}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+          {!exceptions.length && <Empty title={tr("No exceptions")} text={tr("All stock is accepted and in date.")} />}
+        </article>
+      )}
+    </div>
+  )
+}
+function Receiving({ ctx }: { ctx: Ctx }) {
+  const date = todayIso()
+  const plus = (d: number) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10)
+  const blank = (item = "Chicken breast"): ReceiptLine => ({ item, qty: 20, temp: "3", expiry: plus(5), prod: date, supplier: "Al-Watania Poultry" })
+  const [lines, setLines] = useState<ReceiptLine[]>([blank(), { ...blank("Mixed vegetables"), supplier: "Al-Watania Farms", temp: "4" }])
+  const [time, setTime] = useState(new Date().toTimeString().slice(0, 5))
+  const allowedToReceive = can(ctx, R.receive)
+  const set = (i: number, patch: Partial<ReceiptLine>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)))
+  function submit() {
+    const rec = receiveDelivery(lines, date, time, actorOf(ctx))
+    const bad = lines.filter((l) => (ITEM_HOME[l.item].kind !== "Dry" && Number(l.temp) > 5) || l.expiry < date).length
+    ctx.onToast(`${rec ? `OPRP-RF-01 ${rec.ref} · ` : ""}${lines.length - bad} ${tr("lots accepted")}${bad ? ` · ${bad} ${tr("on hold / rejected with NCR")}` : ""}`)
+    setLines([blank()])
+  }
+  return (
+    <article className="ops-panel">
+      <h2>{tr("Receive a delivery")}</h2>
+      <p className="ops-muted">{tr("Chilled items are recorded on OPRP-RF-01. Received above 5 °C → quarantined with an NCR; expired → rejected. Dry items are booked into stock (record them on F&N-DRY-RC).")}</p>
+      <table className="hs-table ct-receive">
+        <thead><tr><th>{tr("Item")}</th><th>{tr("Supplier")}</th><th>{tr("Quantity")}</th><th>{tr("Received temp")} °C</th><th>{tr("Expiry")}</th><th /></tr></thead>
+        <tbody>
+          {lines.map((l, i) => (
+            <tr key={i}>
+              <td><Select value={l.item} onChange={(e) => set(i, { item: e.target.value })}>{Object.keys(ITEM_HOME).map((x) => <option key={x}>{x}</option>)}</Select></td>
+              <td><input value={l.supplier} onChange={(e) => set(i, { supplier: e.target.value })} /></td>
+              <td><input inputMode="decimal" value={l.qty} onChange={(e) => set(i, { qty: Number(e.target.value) || 0 })} /> <small>{ITEM_HOME[l.item].unit}</small></td>
+              <td>{ITEM_HOME[l.item].kind === "Dry" ? "—" : <input inputMode="decimal" className={Number(l.temp) > 5 ? "hs-invalid" : ""} value={l.temp} onChange={(e) => set(i, { temp: e.target.value })} />}</td>
+              <td><input type="date" className={l.expiry < date ? "hs-invalid" : ""} value={l.expiry} onChange={(e) => set(i, { expiry: e.target.value })} /></td>
+              <td><button className="eng-link" onClick={() => setLines(lines.filter((_, j) => j !== i))}>×</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <footer className="eng-actions">
+        <label className="ct-time">{tr("Time")} <input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+        <button onClick={() => setLines([...lines, blank("Fish fillet")])}><Icon name="plus" size={13} /> {tr("Add line")}</button>
+        {allowedToReceive ? <button className="ops-primary" disabled={!lines.length} onClick={submit}>{tr("Record delivery")}</button> : <span className="ops-muted">{tr("Recorded by the Food Storekeeper")}</span>}
+      </footer>
+    </article>
+  )
+}
+
+/* ───────────── Food Safety Monitoring Centre ───────────── */
+const CENTRE: [string, string, (cat: string) => boolean][] = [
+  ["ccp", "CCP", (c) => c === "CCP records"],
+  ["oprp", "OPRP", (c) => c === "OPRP records"],
+  ["hygiene", "Hygiene", (c) => ["Hygiene", "Cleaning", "Monitoring"].includes(c)],
+  ["quality", "Food quality", (c) => ["Patient meals", "Inspection"].includes(c)],
+]
+export function MonitoringCentre(ctx: Ctx) {
+  const [forms] = useForms()
+  const engine = useEngine()
+  const [tab, setTab] = useState("ccp")
+  const [days, setDays] = useState(1)
+  const since = new Date(Date.now() - (days - 1) * 86400000).toISOString().slice(0, 10)
+  const food = forms.records.filter((r) => templateOf(r)?.dept === "food" && r.status !== "Draft" && (r.header.date || r.createdAt.slice(0, 10)) >= since)
+  const verify = food.filter((r) => r.status === "In review" && ["Food Safety Specialist", "Food Safety Section"].some((x) => templateOf(r)!.chain[r.step]?.roles.includes(x)))
+  const deviations = engine.ncrs.filter((n) => n.dept === "food" && (ncrOpen(n) || n.createdAt.slice(0, 10) >= since))
+  const items: [string, string, number][] = [...CENTRE.map(([k, l, f]) => [k, l, food.filter((r) => f(templateOf(r)!.category)).length] as [string, string, number]), ["deviations", "Deviations", deviations.filter(ncrOpen).length], ["verification", "Verification", verify.length]]
+  const list = tab === "verification" ? verify : food.filter((r) => CENTRE.find(([k]) => k === tab)?.[2](templateOf(r)!.category))
+  return (
+    <div className="hs-dash">
+      <div className="eng-head">
+        <Tabs value={tab} onChange={setTab} items={items} />
+        <Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))} aria-label={tr("Period")}><option value="1">{tr("Today")}</option><option value="3">{tr("Last 3 days")}</option><option value="7">{tr("Last 7 days")}</option></Select>
+      </div>
+      <article className="ops-panel">
+        {tab === "deviations" ? (
+          <table className="hs-table">
+            <thead><tr><th>NCR</th><th>{tr("Finding")}</th><th>{tr("Owner")}</th><th>{tr("Status")}</th></tr></thead>
+            <tbody>{deviations.map((n) => <tr key={n.id} onClick={() => openRecord({ type: "ncr", id: n.id })}><td><strong>{n.ref}</strong><small className={`eng-sev ${n.severity}`}>{tr(n.severity)}</small></td><td>{n.description}<small>{n.location}</small></td><td>{n.assignee || n.ownerRole}</td><td><b className={`m-pill ${tone(n.status)}`}>{tr(n.status)}</b></td></tr>)}</tbody>
+          </table>
+        ) : (
+          <table className="hs-table">
+            <thead><tr><th>{tr("Record")}</th><th>{tr("Form")}</th><th>{tr("Details")}</th><th>{tr("Readings")}</th><th>{tr("Status")}</th></tr></thead>
+            <tbody>
+              {list.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((r) => {
+                const t = templateOf(r)!
+                const issues = issuesOf(t, r)
+                return (
+                  <tr key={r.id} onClick={() => openRecord({ type: "form", id: r.id })}>
+                    <td><strong>{r.ref}</strong><small>{when(r.createdAt)} · {r.createdBy}</small></td>
+                    <td>{t.code}<small>{t.title}</small></td>
+                    <td><small>{t.header.map((h) => r.header[h.key]).filter(Boolean).join(" · ")}</small></td>
+                    <td>{issues.length ? <b className="m-pill bad">{issues.length} {tr("out of limit")}</b> : <b className="m-pill ok">{tr("Within limit")}</b>}</td>
+                    <td><b className={`m-pill ${r.status === "Approved" ? "ok" : r.status === "Returned" ? "bad" : "warn"}`}>{tr(r.status)}</b><small>{r.status === "In review" ? t.chain[r.step]?.title : ""}</small></td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        )}
+        {(tab === "deviations" ? !deviations.length : !list.length) && <Empty title={tr("Nothing in this period")} text={tr("Records appear here as they are submitted.")} />}
+      </article>
+      {void ctx}
+    </div>
+  )
+}
+
+/* ───────────── Equipment & Calibration ───────────── */
+export function EquipmentRegister() {
+  const [forms] = useForms()
+  const engine = useEngine()
+  const cat = useCatering()
+  const date = todayIso()
+  const month = new Date().toLocaleDateString("en", { month: "long", year: "numeric" })
+  const rooms = templateById("oprp-02")!.header[0].options || []
+  const latest = (id: string, f: (r: FormRecord) => boolean = () => true) => forms.records.filter((r) => r.templateId === id && r.status !== "Draft" && f(r)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+  const cal = latest("thermo-cal")
+  const custody = latest("thermo-ack")
+  const calT = templateById("thermo-cal")!
+  return (
+    <div className="hs-dash">
+      <article className="ops-panel">
+        <h2>{tr("Cold rooms and freezers")}</h2>
+        <table className="hs-table">
+          <thead><tr><th>{tr("Unit")}</th><th>{tr("Today's readings")} (OPRP-RF-02)</th><th>{tr("Work orders")}</th><th>{tr("Stock on hold")}</th></tr></thead>
+          <tbody>
+            {rooms.map((room) => {
+              const rec = latest("oprp-02", (r) => r.header.unit === room && r.header.date === date)
+              const issues = rec ? issuesOf(templateOf(rec)!, rec) : []
+              const wos = engine.requests.filter((r) => r.location.startsWith(room) && srOpen(r))
+              const held = cat.stock.filter((l) => l.location === room && l.status === "Quarantined")
+              return (
+                <tr key={room} onClick={() => rec && openRecord({ type: "form", id: rec.id })}>
+                  <td><strong>{room}</strong></td>
+                  <td>{rec ? <><b className={`m-pill ${issues.length ? "bad" : "ok"}`}>{issues.length ? `${issues.length} ${tr("out of limit")}` : tr("Within limit")}</b><small>{rec.ref} · {tr(rec.status)}</small></> : <small>{tr("Not recorded today")}</small>}</td>
+                  <td>{wos.map((w) => <button key={w.id} className="eng-link" onClick={(e) => { e.stopPropagation(); openRecord({ type: "request", id: w.id }) }}>{w.ref} · {tr(w.status)}</button>)}{!wos.length && "—"}</td>
+                  <td>{held.length ? <b className="m-pill bad">{held.length} {tr("lots")}</b> : "—"}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </article>
+      <article className="ops-panel">
+        <h2>{tr("Thermometers · calibration and custody")}</h2>
+        <table className="hs-table">
+          <thead><tr><th>{tr("Thermometer")}</th><th>{tr("Last calibration")} (ATT:06)</th><th>{tr("Result")}</th><th>{tr("Custody")} (ATT:06A)</th></tr></thead>
+          <tbody>
+            {calT.sections[0].rows.map((row, r) => {
+              const bad = cal ? calT.sections[0].columns.some((c) => cal.values[`0:${r}:${c.key}`] && issuesOf(calT, cal).some((x) => x.r === r)) : false
+              const idx = row.startsWith("Thermometer") ? templateById("thermo-ack")!.sections[0].rows.indexOf(`Thermometer ${row.match(/\d+/)?.[0]}`) : -1
+              const person = idx >= 0 ? custody?.values[`0:${idx}:person`] : undefined
+              return <tr key={row}><td><strong>{row}</strong></td><td>{cal ? `${cal.header.date} · ${cal.ref}` : tr("No calibration record")}</td><td>{cal ? <b className={`m-pill ${bad ? "bad" : "ok"}`}>{bad ? tr("Out of tolerance") : tr("Within tolerance")}</b> : "—"}</td><td>{person || "—"}</td></tr>
+            })}
+          </tbody>
+        </table>
+        <p className="ops-muted">{tr("Calibration tolerance")}: <Pending /></p>
+      </article>
+      <article className="ops-panel">
+        <h2>{tr("Planned preventive maintenance")} · {month}</h2>
+        <table className="hs-table">
+          <thead><tr><th>{tr("Area")}</th><th>{tr("Equipment")}</th><th>{tr("Planned")}</th><th>{tr("This month's record")}</th></tr></thead>
+          <tbody>
+            {ppmAreas.map((a) => {
+              const rec = latest("ppm", (r) => r.header.area === `${a.code} · ${a.name}` && r.header.month === month)
+              return <tr key={a.code} onClick={() => rec ? openRecord({ type: "form", id: rec.id }) : openRecord({ type: "start", id: "ppm", header: { area: `${a.code} · ${a.name}`, month } })}><td><strong>{a.code} · {a.name}</strong></td><td>{a.equipment.length}</td><td>{tr("1st week")}</td><td>{rec ? <b className={`m-pill ${rec.status === "Approved" ? "ok" : "warn"}`}>{rec.ref} · {tr(rec.status)}</b> : <b className="m-pill">{tr("Not recorded")}</b>}</td></tr>
+            })}
+          </tbody>
+        </table>
+      </article>
+    </div>
+  )
+}
+
+/* ───────────── Daily Catering Report ───────────── */
+type Line = { key: string; label: string; value: string; tone: "ok" | "warn" | "bad" | ""; rows: { text: string; sub?: string; open?: () => void }[] }
+export function CateringReport(ctx: Ctx) {
+  const cat = useCatering()
+  const engine = useEngine()
+  const [forms] = useForms()
+  const [date, setDate] = useState(todayIso())
+  const [openKey, setOpenKey] = useState<string | null>(null)
+  const op = operationFor(cat, date)
+  const lines: Line[] = useMemo(() => {
+    if (!op) return []
+    const trays = cat.trays.filter((t) => t.opId === op.id)
+    const oral = trays.filter((t) => !["Not eligible", "Cancelled"].includes(t.status))
+    const served = oral.filter((t) => ["Delivered", "Collected"].includes(t.status))
+    const notServed = oral.filter((t) => t.status === "Not served")
+    const batches = cat.batches.filter((b) => b.opId === op.id)
+    const tasks = engine.tasks.filter((t) => t.correlation === op.id)
+    const openTasks = tasks.filter((t) => !taskDone(t.status))
+    const missing = batches.flatMap((b) => batchChecks(forms.records, b).filter((c) => c.state === "missing").map((c) => ({ b, c })))
+    const lateForms = tasks.filter((t) => t.formId && !taskDone(t.status) && isOverdue(t.due, false))
+    const ncrs = engine.ncrs.filter((n) => n.dept === "food" && n.createdAt.slice(0, 10) === date)
+    const waste = forms.records.find((r) => r.templateId === "food-waste" && r.header.date === date)
+    const kg = waste ? Number(waste.values["0:0:total"] || 0) : 0
+    const recs = forms.records.filter((r) => templateOf(r)?.dept === "food" && (r.header.date || r.createdAt.slice(0, 10)) === date)
+    const trayRow = (t: Tray) => ({ text: `${t.meal} · ${t.ward} · ${t.room} · ${dietOf(t.dietId)?.name}`, sub: `${t.status}${t.reason ? ` · ${t.reason}` : ""}`, open: () => ctx.onNavigate("Trays & Distribution") })
+    return [
+      { key: "meals", label: "Meals served vs planned", value: `${served.length} / ${oral.length}`, tone: served.length === oral.length && oral.length ? "ok" : "warn", rows: oral.map(trayRow) },
+      { key: "notserved", label: "Not served (with reason)", value: String(notServed.length), tone: notServed.length ? "warn" : "ok", rows: notServed.map(trayRow) },
+      { key: "excluded", label: "Not eligible / cancelled (not missed service)", value: String(trays.length - oral.length), tone: "", rows: trays.filter((t) => !oral.includes(t)).map(trayRow) },
+      { key: "batches", label: "Batches released", value: `${batches.filter((b) => b.status === "Released").length} / ${batches.length}`, tone: batches.every((b) => b.status === "Released") && batches.length ? "ok" : "warn", rows: batches.map((b) => ({ text: `${b.meal} · ${b.ref} · ${recipeOf(b.recipeId)?.name}`, sub: b.status === "Released" ? `Released by ${b.releasedBy}` : releaseBlocker(forms.records, b) || b.status, open: () => ctx.onNavigate("Production Board") })) },
+      { key: "missing", label: "Missing readings", value: String(missing.length + lateForms.length), tone: missing.length + lateForms.length ? "bad" : "ok", rows: [...missing.map(({ b, c }) => ({ text: `${b.meal} · ${recipeOf(b.recipeId)?.name} · ${c.code} ${c.check.row}`, sub: c.detail, open: () => ctx.onNavigate("Production Board") })), ...lateForms.map((t) => ({ text: t.title, sub: `${t.role} · ${t.ref} · overdue`, open: () => openRecord({ type: "task", id: t.id }) }))] },
+      { key: "tasks", label: "Open tasks of the plan", value: `${openTasks.length} / ${tasks.length}`, tone: openTasks.length ? "warn" : "ok", rows: openTasks.map((t) => ({ text: t.title, sub: `${t.ref} · ${t.role} · ${t.status}`, open: () => openRecord({ type: "task", id: t.id }) })) },
+      { key: "findings", label: "Findings (NCRs raised)", value: `${ncrs.length} · ${ncrs.filter(ncrOpen).length} open`, tone: ncrs.some(ncrOpen) ? "bad" : "ok", rows: ncrs.map((n) => ({ text: `${n.ref} · ${n.description}`, sub: `${n.severity} · ${n.status}`, open: () => openRecord({ type: "ncr", id: n.id }) })) },
+      { key: "waste", label: "Food waste", value: waste ? `${kg} kg · ${served.length ? (kg / served.length).toFixed(2) : "—"} kg / meal served` : "Not recorded", tone: waste ? "" : "warn", rows: waste ? [{ text: `${waste.ref} · F&N-FW`, sub: `${kg} kg total`, open: () => openRecord({ type: "form", id: waste.id }) }] : [] },
+      { key: "approvals", label: "Approval status of today's records", value: `${recs.filter((r) => r.status === "Approved").length} approved · ${recs.filter((r) => r.status === "In review").length} in review · ${recs.filter((r) => r.status === "Returned").length} returned`, tone: recs.some((r) => r.status === "Returned") ? "bad" : "", rows: recs.map((r) => ({ text: `${r.ref} · ${templateOf(r)?.code} · ${templateOf(r)?.title}`, sub: r.status, open: () => openRecord({ type: "form", id: r.id }) })) },
+    ]
+  }, [cat, engine, forms, date])
+  const line = lines.find((l) => l.key === openKey)
+  return (
+    <div className="hs-dash">
+      <div className="forms-toolbar">
+        <label className="ct-time">{tr("Date")} <input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        {op && <span className="ops-muted">{op.ref} · {op.kitchen} · {op.contractor}</span>}
+      </div>
+      {!op ? <Empty title={tr("No operation on this date")} text={tr("The report is built from the Daily Catering Operation and its records.")} /> : (
+        <article className="ops-panel">
+          <table className="hs-table ct-report">
+            <tbody>
+              {lines.map((l) => (
+                <tr key={l.key} onClick={() => setOpenKey(l.key)}>
+                  <td><strong>{tr(l.label)}</strong></td>
+                  <td><b className={`m-pill ${l.tone}`}>{l.value}</b></td>
+                  <td><span className="eng-go">{tr("Show records")} <Icon name="arrow" size={13} /></span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </article>
+      )}
+      {line && (
+        <Panel title={tr(line.label)} eyebrow={`${tr("Daily Catering Report")} · ${date}`} onClose={() => setOpenKey(null)}>
+          {line.rows.length ? line.rows.map((r, i) => (
+            <button key={i} className="eng-linkrow" onClick={() => { setOpenKey(null); r.open?.() }}>
+              <span><strong>{r.text}</strong>{r.sub && <small>{r.sub}</small>}</span><Icon name="arrow" size={14} />
+            </button>
+          )) : <p className="ops-muted">{tr("No records.")}</p>}
+        </Panel>
+      )}
+    </div>
+  )
+}
+
+/** Which catering screens a role sees (no empty routes). */
+export function cateringScreens(role: string): string[] {
+  if (["Pest Control Contractor", "Contractor Accountant"].includes(role)) return []
+  const all = ["Daily Operation", "Production Board", "Trays & Distribution", "Catering Report", "Patients & Diets", "Menus & Recipes", "Stores & Inventory", "Monitoring Centre", "Equipment & Calibration"]
+  if (role === TRAY_LINE) return ["Trays & Distribution", "Patients & Diets", "Catering Report"]
+  if (role === "Food Storekeeper") return ["Stores & Inventory", "Production Board", "Daily Operation"]
+  if (role === "Maintenance Technician") return ["Equipment & Calibration"]
+  return all
+}

@@ -33,6 +33,7 @@ import {
   type Measurement,
   type Severity,
 } from "./engine"
+import { quarantineLocation } from "./catering-data"
 
 /** Who corrects and who verifies a finding on each kind of form (verifier is always KFMC). */
 export function ncrRoles(t: FormTemplate): { owner: string; verifiers: string[] } {
@@ -101,6 +102,8 @@ function raiseFindings(db: EngineDb, rec: FormRecord, t: FormTemplate, actor: Ac
         next = afterNcr
         if (!created) return
         made.ncrs++
+        // A cold room out of limit puts the stock kept in it on hold until a product assessment.
+        if (t.id === "oprp-02" && isEquipmentFault && equipment && actor !== SYSTEM) quarantineLocation(equipment, ncr.id, ncr.ref, actor)
         if (isEquipmentFault) {
           const [, afterWo, woCreated] = ensureRequest(next, {
             key: `wo:${rec.id}:${equipment}`,

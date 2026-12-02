@@ -26,6 +26,7 @@ import { t as tr, tf } from "./i18n"
 import { AuditLogView, CorrectiveActionsView, DemoBanner, EngineBell, MyApprovalsView, MyTasksView, ServiceDeskView, collectApprovals, hasApprovals, hasTasks, type Ctx } from "./SharedViews"
 import { OPEN_EVENT, ncrOpen, useEngine, type EngineDept, type OpenTarget } from "./engine"
 import { templateById } from "./forms-data"
+import { CateringReport, DailyOperationView, EquipmentRegister, MenusView, MonitoringCentre, PatientsView, ProductionBoard, StoresView, TraysView, cateringScreens } from "./CateringViews"
 
 type Props = {
   dept: Exclude<DeptId, "housekeeping">
@@ -57,6 +58,15 @@ const NAV: Record<string, NavItem> = {
   "My Approvals": { key: "My Approvals", label: "My Approvals", icon: "inbox", intro: "Everything waiting for your decision, across departments: form sign-offs, housing stages, certifications, NCR and work verifications." },
   "Corrective Actions": { key: "Corrective Actions", label: "Corrective Actions", icon: "alert", intro: "Non-conformities raised automatically from failed readings, steps not done and inspection findings: correction, repeat measurement and KFMC verification." },
   "Service Desk": { key: "Service Desk", label: "Service Desk", icon: "wrench", intro: "Service requests and work orders between departments, with assignment, response targets, completion evidence and verification." },
+  "Daily Operation": { key: "Daily Operation", label: "Daily Operation", icon: "calendar", intro: "Today's Daily Catering Operation: meal sessions, diet demand, the release plan that creates every task once, and kitchen readiness." },
+  "Production Board": { key: "Production Board", label: "Production Board", icon: "grid", intro: "One card per batch. A batch is released only when the readings its recipe needs are on the official forms, within limit and verified." },
+  "Trays & Distribution": { key: "Trays & Distribution", label: "Trays & Distribution", icon: "arrow", intro: "Trays planned from the diet orders: assembly with a diet re-check, verification, trolley dispatch, delivery or not served, and collection." },
+  "Catering Report": { key: "Catering Report", label: "Daily Catering Report", icon: "report", intro: "Planned vs served meals, batches, missing readings, open tasks, findings, waste and approvals — every line opens its records." },
+  "Patients & Diets": { key: "Patients & Diets", label: "Patients & Diets", icon: "people", intro: "Synthetic patient diet orders, the selective menu worklist and the diet manual." },
+  "Menus & Recipes": { key: "Menus & Recipes", label: "Menus & Recipes", icon: "menu", intro: "Cycle menu and standard recipes with the checks each dish needs. Samples until KFMC supplies the approved menu." },
+  "Stores & Inventory": { key: "Stores & Inventory", label: "Stores & Inventory", icon: "box", intro: "Stock lots by location with expiry: receiving (accept / reject / quarantine), first-expiry-first-out issues and exceptions." },
+  "Monitoring Centre": { key: "Monitoring Centre", label: "Monitoring Centre", icon: "shield", intro: "Food safety monitoring: CCP, OPRP, hygiene and food-quality records, deviations and what is waiting for verification." },
+  "Equipment & Calibration": { key: "Equipment & Calibration", label: "Equipment & Calibration", icon: "activity", intro: "Cold rooms with today's readings and work orders, thermometer calibration and custody, and the 2026 PPM plan." },
   "Audit Log": { key: "Audit Log", label: "Audit Log", icon: "activity", intro: "Every create, submit, sign, return, assign and close, with who, when, old → new and the reason." },
 }
 const SUPPORT_DESK = ["Support Coordinator", "Support Technician"]
@@ -81,10 +91,17 @@ function navFor(dept: Props["dept"], role: string): { label: string; items: stri
   }
   if (dept === "food") {
     const contract = ["Contractor Management", "Contractor Accountant", "Food Safety Section", "F&N Services Department"].includes(role)
+    const screens = cateringScreens(role)
+    const pick = (keys: string[]) => keys.filter((k) => screens.includes(k))
+    const groups = [
+      { label: "Daily operation", items: pick(["Daily Operation", "Production Board", "Trays & Distribution", "Catering Report"]) },
+      { label: "Patients & stores", items: pick(["Patients & Diets", "Menus & Recipes", "Stores & Inventory"]) },
+    ].filter((g) => g.items.length)
     return [
       { label: "Overview", items: ["Dashboard"] },
       ...myWork(role),
-      { label: "Food safety", items: ["Forms", ...(role === "Contractor Accountant" ? [] : ["Corrective Actions"])] },
+      ...groups,
+      { label: "Food safety", items: [...pick(["Monitoring Centre"]), "Forms", ...(role === "Contractor Accountant" ? [] : ["Corrective Actions"]), ...pick(["Equipment & Calibration"])] },
       { label: "Service", items: ["Service Desk"] },
       ...(contract ? [{ label: "Contract", items: ["Extract"] }] : []),
       ...(isFormAdmin("food", role) ? [{ label: "Settings", items: ["Form Admin", "Audit Log"] }] : []),
@@ -94,7 +111,7 @@ function navFor(dept: Props["dept"], role: string): { label: string; items: stri
   return [
     { label: "Overview", items: ["Dashboard"] },
     ...myWork(role),
-    { label: "Departments", items: ["HK Forms", "Food Forms", "Housing"] },
+    { label: "Departments", items: ["HK Forms", "Food Forms", "Catering Report", "Housing"] },
     { label: "Quality & service", items: ["Corrective Actions", "Service Desk"] },
     { label: "Contracts & reports", items: ["Extract", "Daily Report"] },
     { label: "Administration", items: ["Audit Log"] },
@@ -122,7 +139,10 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
       const target = (e as CustomEvent<OpenTarget>).detail
       const formDept = target.type === "form" ? templateById(forms.records.find((r) => r.id === target.id)?.templateId || "")?.dept : undefined
       const screen =
-        target.type === "ncr" ? "Corrective Actions"
+        target.type === "operation" ? "Daily Operation"
+        : target.type === "trolley" ? "Trays & Distribution"
+        : target.type === "batch" ? "Production Board"
+        : target.type === "ncr" ? "Corrective Actions"
         : target.type === "request" ? "Service Desk"
         : target.type === "task" ? "My Tasks"
         : target.type === "form" || target.type === "start" ? (dept === "food" ? "Forms" : dept === "executive" ? (formDept === "housekeeping" ? "HK Forms" : "Food Forms") : "")
@@ -162,6 +182,15 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     : active === "Corrective Actions" ? <CorrectiveActionsView key={role} {...ctx} />
     : active === "Service Desk" ? <ServiceDeskView key={role} {...ctx} />
     : active === "Audit Log" ? <AuditLogView />
+    : active === "Daily Operation" ? <DailyOperationView key={role} {...ctx} />
+    : active === "Production Board" ? <ProductionBoard key={role} {...ctx} />
+    : active === "Trays & Distribution" ? <TraysView key={role} {...ctx} />
+    : active === "Catering Report" ? <CateringReport key={role} {...ctx} />
+    : active === "Patients & Diets" ? <PatientsView key={role} {...ctx} />
+    : active === "Menus & Recipes" ? <MenusView />
+    : active === "Stores & Inventory" ? <StoresView key={role} {...ctx} />
+    : active === "Monitoring Centre" ? <MonitoringCentre key={role} {...ctx} />
+    : active === "Equipment & Calibration" ? <EquipmentRegister />
     : null
 
   let content: ReactNode = shared

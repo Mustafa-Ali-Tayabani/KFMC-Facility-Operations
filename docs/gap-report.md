@@ -79,3 +79,51 @@ The instructions' matrix is accurate for these sections, except for the correcti
 - Archived state, PDF export and conditional fields in the form engine
 - Notifications for overdue tasks (only NCRs and request response times escalate today)
 - Decision buttons inside My Approvals (each item opens its record, where the decision is made)
+
+## Package 2 — catering daily operation (delivered)
+
+**New screens** (Food & Nutrition menu, shown by role):
+- Daily Operation: create the operation, load and finalize demand per meal, release the plan, kitchen readiness
+- Production Board: To Prepare → Preparing → Awaiting Verification → Released, with the production sheet and first-expiry-first-out (FEFO) issue
+- Trays & Distribution: assemble, verify, dispatch, delivered or not served, collect
+- Daily Catering Report: every line opens its records
+- Patients & Diets: synthetic diet orders, selective menu worklist, diet manual
+- Menus & Recipes
+- Stores & Inventory: stock, receiving, movements, exceptions
+- Monitoring Centre: CCP, OPRP, Hygiene, Food quality, Deviations, Verification
+- Equipment & Calibration: cold rooms, thermometers, 2026 PPM plan
+
+Executive users also see the Daily Catering Report.
+
+**New roles** (from the brief; titles pending KFMC):
+- Kitchen Supervisor (`ksup` / `ksup123`)
+- Tray Line Staff (`trayline` / `tray123`)
+- Clinical Dietitian (`dietitian` / `diet456`)
+
+**New data** (`kfmc-catering-v1`): operations with meal sessions and demand, production batches, trays, trolleys, selective-menu selections, stock lots and movements, and synthetic patients. Diets, recipes and the 7-day cycle menu are code samples, labelled "Sample — pending KFMC menu".
+
+**Forms filed by the operation:**
+- Meal Traceability (F&N-MT), when demand is finalized
+- Receiving of Chilled Products (OPRP-RF-01), when a delivery is recorded
+- Tray Set-up / Transportation (CCP-CF-04), when a trolley reaches the ward
+- Tray and Trolley Tracking (F&N-TTT), when trays are collected
+- Selective Menu exceptions (F&N-SMR), on request
+
+**Rules now enforced:**
+- Release plan creates every task of the day once per role. Releasing again creates 0 new tasks.
+- A batch is released only when every check its recipe needs has a reading on the official form, within the limit and signed by the Food Safety Specialist. A missing reading blocks release, and so does a failed one; a failed reading is fixed by a new record, never an edit.
+- Expired or quarantined lots can't be issued. A lot held by an NCR is released only after the NCR closes.
+- Chilled receiving above 5 °C quarantines the lot and raises an NCR. An expired delivery is rejected.
+- A cold-room failure on Chilled Products Storage (OPRP-RF-02) puts that room's stock on hold.
+- NPO patients get no oral tray. A tray can't be assembled until its dishes are released and its diet matches the current order.
+- Only the Clinical Dietitian or Diet Technician can change a diet. A change after release updates demand, the trays and the batch quantities, and alerts the kitchen and tray line.
+- Dispatching a trolley doesn't mark patients as served: each tray is recorded on the ward.
+- Collection overdue (90 minutes, sample) alerts Tray Line Staff and the Head of Food Distribution.
+- Form tasks covered by the released plan are no longer duplicated by the daily schedule.
+
+**Still open:**
+- Editing menus and recipes in the app (they are code samples until KFMC supplies them)
+- A selective-menu choice made after release doesn't change the tray (a diet change does)
+- Iftar / Sahoor variants of CCP-CF-04
+- Dry-goods receiving form (F&N-DRY-RC) is not filed automatically
+- Food evaluation "3 Not acceptable" raises an NCR through the existing form rule; it doesn't block anything

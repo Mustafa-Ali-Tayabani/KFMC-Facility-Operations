@@ -945,7 +945,7 @@ export const revLabel = (n?: number) => `Rev.${String(n || 1).padStart(2, "0")}`
 const todayIso = () => new Date().toISOString().slice(0, 10)
 /** Roles that can view every form of their department without being set in the matrix. */
 export const readOnlyRoles: Record<string, string[]> = {
-  food: ["Food Safety Section", "F&N Services Department", "Head of Food Distribution", "Contractor Management"],
+  food: ["Food Safety Section", "F&N Services Department", "Head of Food Distribution", "Contractor Management", "Kitchen Supervisor", "Clinical Dietitian"],
   housekeeping: ["Supervisor", "General Supervisor", "Housekeeping Section Head", "Operations Manager", "QBS Admin"],
 }
 export const defaultFormAdmins: Record<string, string[]> = { food: ["Food Safety Section"], housekeeping: ["Housekeeping Section Head"] }

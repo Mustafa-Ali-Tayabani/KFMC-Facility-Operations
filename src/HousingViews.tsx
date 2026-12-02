@@ -333,6 +333,87 @@ function ResidentCard({ r }: { r: Resident }) {
   )
 }
 
+/* ───────────── New-arrival resident form (shared by Residents page and Form 8.5 / 8.15) ───────────── */
+export type ResidentDraft = { name: string; kfmcId: string; gender: Resident["gender"]; marital: Resident["marital"]; nationality: string; position: string; department: string; mobile: string; email: string; contract: string; arrival: string; family: string }
+export const blankResident = (): ResidentDraft => ({ name: "", kfmcId: "", gender: "Female", marital: "Single", nationality: "", position: "", department: "", mobile: "", email: "", contract: "MOH direct", arrival: new Date().toISOString().slice(0, 10), family: "" })
+/** Returns the resident that already holds this KFMC ID, if any (fix #8). */
+export const idOwner = (db: HousingDb, kfmcId: string, exceptId?: string) => {
+  const id = kfmcId.trim()
+  return id ? db.residents.find((x) => x.kfmcId.trim() === id && x.id !== exceptId) : undefined
+}
+export function residentProblems(db: HousingDb, d: ResidentDraft): string[] {
+  const out: string[] = []
+  if (!d.name.trim()) out.push("Name is required")
+  if (!d.kfmcId.trim()) out.push("KFMC ID is required")
+  const owner = idOwner(db, d.kfmcId)
+  if (owner) out.push(`KFMC ID ${d.kfmcId.trim()} already belongs to ${owner.name}`)
+  if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())) out.push("Email address is not valid")
+  if (d.marital === "Married" && d.family && !(Number(d.family) >= 2)) out.push("A married resident's family must have at least 2 members")
+  return out
+}
+export const draftToResident = (d: ResidentDraft): Resident => ({
+  id: `R-${crypto.randomUUID().slice(0, 8)}`,
+  kfmcId: d.kfmcId.trim(),
+  name: d.name.trim(),
+  gender: d.gender,
+  marital: d.marital,
+  nationality: d.nationality.trim() || "—",
+  position: d.position.trim() || "—",
+  department: d.department.trim() || "—",
+  mobile: d.mobile.trim(),
+  email: d.email.trim(),
+  contract: d.contract,
+  arrival: d.arrival,
+  family: d.marital === "Married" ? Number(d.family) || 2 : undefined,
+})
+function ResidentFields({ db, d, onChange }: { db: HousingDb; d: ResidentDraft; onChange: (d: ResidentDraft) => void }) {
+  const owner = idOwner(db, d.kfmcId)
+  const set = (k: keyof ResidentDraft) => (e: { target: { value: string } }) => onChange({ ...d, [k]: e.target.value })
+  return (
+    <div className="hs-form-grid">
+      <label className="hs-field">Name<input value={d.name} onChange={set("name")} /></label>
+      <label className="hs-field">
+        KFMC ID
+        <input className={owner ? "hs-invalid" : ""} value={d.kfmcId} onChange={set("kfmcId")} aria-invalid={!!owner} />
+        {owner && <small className="hs-field-error">Already belongs to {owner.name}{owner.unitId ? ` (${unitName(db, owner.unitId)})` : ""}</small>}
+      </label>
+      <label className="hs-field">Gender<select value={d.gender} onChange={set("gender")}><option>Female</option><option>Male</option></select></label>
+      <label className="hs-field">Marital status<select value={d.marital} onChange={set("marital")}><option>Single</option><option>Married</option></select></label>
+      {d.marital === "Married" && <label className="hs-field">Number of family members<input type="number" min={2} value={d.family} onChange={set("family")} /></label>}
+      <label className="hs-field">Nationality<input value={d.nationality} onChange={set("nationality")} /></label>
+      <label className="hs-field">Position<input value={d.position} onChange={set("position")} /></label>
+      <label className="hs-field">Administration / department<input value={d.department} onChange={set("department")} /></label>
+      <label className="hs-field">Mobile no.<input value={d.mobile} onChange={set("mobile")} inputMode="tel" /></label>
+      <label className="hs-field">Email<input type="email" value={d.email} onChange={set("email")} placeholder="name@kfmc.med.sa" /></label>
+      <label className="hs-field">Type of contract<select value={d.contract} onChange={set("contract")}><option>MOH direct</option><option>Operation contract</option><option>Locum</option></select></label>
+      <label className="hs-field">Date of arrival<input type="date" value={d.arrival} onChange={set("arrival")} /></label>
+    </div>
+  )
+}
+function NewResidentPanel({ db, onClose, onSave, onStartRequest }: { db: HousingDb; onClose: () => void; onSave: (db: HousingDb, msg: string) => void; onStartRequest?: () => void }) {
+  const [d, setD] = useState<ResidentDraft>(blankResident)
+  const [error, setError] = useState<string[]>([])
+  const save = (thenRequest: boolean) => {
+    const problems = residentProblems(db, d)
+    if (problems.length) return setError(problems)
+    const r = draftToResident(d)
+    onSave({ ...db, residents: [...db.residents, r] }, `${r.name} added as a new arrival`)
+    onClose()
+    if (thenRequest) onStartRequest?.()
+  }
+  return (
+    <Panel title="New arrival" eyebrow="Resident master data" onClose={onClose}>
+      <p className="ops-muted">Adds the person to the residents list (not housed yet). Housing is then assigned through an accommodation request (Form 8.5 → 8.15).</p>
+      <ResidentFields db={db} d={d} onChange={(x) => { setD(x); setError([]) }} />
+      {error.length > 0 && <div className="form-error"><Icon name="alert" size={16} /> <div>{error.map((x) => <div key={x}>{x}</div>)}</div></div>}
+      <footer className="hs-foot">
+        <button onClick={onClose}>Cancel</button>
+        <button className="ops-primary" disabled={!!idOwner(db, d.kfmcId)} onClick={() => save(false)}>Save new arrival</button>
+      </footer>
+    </Panel>
+  )
+}
+
 /* ───────────── Resident details & history ───────────── */
 /** Clickable resident name that opens the resident's full history. */
 function ResidentLink({ r, onOpen, sub }: { r?: Resident; onOpen?: (id: string) => void; sub?: ReactNode }) {
@@ -446,19 +527,30 @@ export function ResidentPanel({ db, residentId, onClose }: { db: HousingDb; resi
 }
 
 /* ───────────── Residents ───────────── */
-export function ResidentsView({ db }: { db: HousingDb }) {
+export function ResidentsView({ db, role, onSave }: { db: HousingDb; role?: string; onSave?: (db: HousingDb, msg: string) => void }) {
   const [query, setQuery] = useState("")
   const [openId, setOpenId] = useState<string | null>(null)
-  const list = db.residents.filter((r) => `${r.name} ${r.kfmcId} ${r.position} ${r.nationality} ${r.department}`.toLowerCase().includes(query.toLowerCase()))
+  const [adding, setAdding] = useState(false)
+  const [scope, setScope] = useState<"all" | "housed" | "not-housed">("all")
+  const canAdd = onSave && role === "Housing Coordinator"
+  const list = db.residents
+    .filter((r) => (scope === "all" ? true : scope === "housed" ? !!r.unitId : !r.unitId))
+    .filter((r) => `${r.name} ${r.kfmcId} ${r.position} ${r.nationality} ${r.department} ${r.email}`.toLowerCase().includes(query.toLowerCase()))
   return (
     <div className="ops-panel hs-flush">
       <div className="forms-toolbar">
-        <span className="forms-search"><Icon name="search" size={15} /><input placeholder="Search name, KFMC ID, position…" value={query} onChange={(e) => setQuery(e.target.value)} /></span>
-        <span className="ops-muted">{list.length} residents · {db.residents.filter((r) => r.unitId).length} housed</span>
+        <span className="forms-search"><Icon name="search" size={15} /><input placeholder="Search name, KFMC ID, position, email…" value={query} onChange={(e) => setQuery(e.target.value)} /></span>
+        <select value={scope} onChange={(e) => setScope(e.target.value as "all")} aria-label="Housing status">
+          <option value="all">All residents</option>
+          <option value="housed">Housed</option>
+          <option value="not-housed">Not housed (new arrivals)</option>
+        </select>
+        <span className="ops-muted">{list.length} shown · {db.residents.filter((r) => r.unitId).length} housed</span>
+        {canAdd && <button className="ops-primary" onClick={() => setAdding(true)}>+ New arrival</button>}
       </div>
       <div className="forms-table-wrap">
         <table className="hs-table">
-          <thead><tr><th>Resident</th><th>KFMC ID</th><th>Position</th><th>Nationality</th><th>Unit</th><th>Arrival</th></tr></thead>
+          <thead><tr><th>Resident</th><th>KFMC ID</th><th>Position</th><th>Nationality</th><th>Status</th><th>Email</th><th>Unit</th><th>Arrival</th></tr></thead>
           <tbody>
             {list.slice(0, 150).map((r) => (
               <tr key={r.id} onClick={() => setOpenId(r.id)}>
@@ -466,6 +558,8 @@ export function ResidentsView({ db }: { db: HousingDb }) {
                 <td>{r.kfmcId}</td>
                 <td>{r.position}</td>
                 <td>{r.nationality}</td>
+                <td>{r.marital}{r.family ? ` · ${r.family}` : ""}</td>
+                <td className="hs-nowrap">{r.email || "—"}</td>
                 <td>{r.unitId ? unitName(db, r.unitId) : <b className="m-pill">Not housed</b>}</td>
                 <td>{day(r.arrival)}</td>
               </tr>
@@ -474,6 +568,7 @@ export function ResidentsView({ db }: { db: HousingDb }) {
         </table>
       </div>
       {openId && <ResidentPanel db={db} residentId={openId} onClose={() => setOpenId(null)} />}
+      {adding && onSave && <NewResidentPanel db={db} onClose={() => setAdding(false)} onSave={onSave} />}
     </div>
   )
 }
@@ -650,7 +745,9 @@ export function RequestsView({ db, role, person, mobile, onSave, initialCreate, 
 
 function NewRequest({ db, kind, role, me, person, onClose, onSave }: { db: HousingDb; kind: RequestKind; role: string; me?: Resident; person: string; mobile: boolean; onClose: () => void; onSave: (db: HousingDb, msg: string) => void }) {
   const [residentId, setResidentId] = useState(me?.id || "")
-  const [fresh, setFresh] = useState({ name: "", kfmcId: "", position: "", nationality: "", gender: "Female", mobile: "", department: "" })
+  const [fresh, setFresh] = useState<ResidentDraft>(blankResident)
+  const [reqGroup, setReqGroup] = useState(() => db.units.find((u) => u.id === me?.unitId)?.group || "")
+  const [reqUnit, setReqUnit] = useState("")
   const [form, setForm] = useState<Partial<HousingRequest>>({ workingHours: "Shifts", acceptOther: true, reasons: [], otherReason: "", requiredUnit: "", lastWorkingDay: "", flightDate: "", maximo: "" })
   const [error, setError] = useState("")
   const resident = residentOf(db, residentId)
@@ -659,14 +756,15 @@ function NewRequest({ db, kind, role, me, person, onClose, onSave }: { db: Housi
     let next = db
     let rid = residentId
     if (newArrival) {
-      if (!fresh.name || !fresh.kfmcId) return setError("Name and KFMC ID are required for a new arrival.")
-      const dup = db.residents.find((x) => x.kfmcId.trim() === fresh.kfmcId.trim())
-      if (dup) return setError(`KFMC ID ${fresh.kfmcId.trim()} already belongs to ${dup.name}. KFMC IDs must be unique.`)
-      const r: Resident = { id: `R${db.residents.length + 1}-${Date.now() % 10000}`, kfmcId: fresh.kfmcId, name: fresh.name, position: fresh.position || "—", department: fresh.department || "—", nationality: fresh.nationality || "—", gender: fresh.gender as Resident["gender"], marital: "Single", mobile: fresh.mobile, email: "", arrival: new Date().toISOString().slice(0, 10), contract: "MOH direct" }
+      const problems = residentProblems(db, fresh)
+      if (problems.length) return setError(problems.join(" · "))
+      const r = draftToResident(fresh)
       next = { ...next, residents: [...next.residents, r] }
       rid = r.id
     }
     if (!rid) return setError("Choose the resident.")
+    if (kind === "Relocation" && !residentOf(next, rid)?.unitId) return setError("A relocation needs a resident who is currently housed — use an accommodation request for someone outside housing.")
+    if (kind !== "Evacuation" && !reqGroup) return setError("Choose the required housing group (Form 8.5 · Required unit no.).")
     if (kind === "Evacuation" && (!form.lastWorkingDay || !form.maximo)) return setError("Last working day and MAXIMO number are required (Form 8.3).")
     if (kind !== "Evacuation" && !(form.reasons?.length || form.otherReason)) return setError("Give at least one reason for the request (Form 8.5).")
     if (kind !== "Evacuation" && form.reasons?.includes(otherReasons) && !form.otherReason?.trim()) return setError("Describe the other reason (Form 8.5).")
@@ -679,6 +777,14 @@ function NewRequest({ db, kind, role, me, person, onClose, onSave }: { db: Housi
       residentId: rid,
       ...form,
       currentUnit: r.unitId ? unitName(next, r.unitId) : "Outside housing",
+      currentUnitId: r.unitId,
+      ...(kind !== "Evacuation"
+        ? {
+            requiredGroup: reqGroup,
+            requiredUnitId: reqUnit || undefined,
+            requiredUnit: reqUnit ? unitName(next, reqUnit) : `Any vacant unit · ${next.groups.find((g) => g.id === reqGroup)?.code} · ${next.groups.find((g) => g.id === reqGroup)?.hospital}${form.requiredUnit ? ` · ${form.requiredUnit}` : ""}`,
+          }
+        : {}),
       status: "In progress",
       stage: 1,
       log: [{ stage: 0, label: stagesFor(kind)[0].label, by: person, role, at: new Date().toISOString(), decision: "Submitted" }],
@@ -693,20 +799,17 @@ function NewRequest({ db, kind, role, me, person, onClose, onSave }: { db: Housi
       {role !== "Resident" && (
         <label className="hs-field">
           Resident
-          <select value={residentId} onChange={(e) => setResidentId(e.target.value)}>
-            <option value="">{kind === "Accommodation" ? "New arrival (not yet in the system)" : "Select…"}</option>
-            {db.residents.filter((r) => (kind === "Accommodation" ? !r.unitId : r.unitId)).map((r) => <option key={r.id} value={r.id}>{r.name} · {r.kfmcId}</option>)}
+          <select value={residentId} onChange={(e) => {
+            setResidentId(e.target.value)
+            const u = db.units.find((x) => x.id === residentOf(db, e.target.value)?.unitId)
+            if (u) { setReqGroup(u.group); setReqUnit("") }
+          }}>
+            <option value="">{kind === "Accommodation" ? "New arrival (not yet in the system)" : "Select the resident…"}</option>
+            {db.residents.filter((r) => (kind === "Accommodation" ? !r.unitId : r.unitId)).sort((a, b) => a.name.localeCompare(b.name)).map((r) => <option key={r.id} value={r.id}>{r.name} · {r.kfmcId}{r.unitId ? ` · ${unitName(db, r.unitId)}` : ""}</option>)}
           </select>
         </label>
       )}
-      {newArrival && (
-        <div className="hs-form-grid">
-          {(["name", "kfmcId", "position", "department", "nationality", "mobile"] as const).map((k) => (
-            <label key={k} className="hs-field">{{ name: "Name", kfmcId: "KFMC ID", position: "Position", department: "Administration", nationality: "Nationality", mobile: "Mobile no." }[k]}<input value={fresh[k]} onChange={(e) => setFresh({ ...fresh, [k]: e.target.value })} /></label>
-          ))}
-          <label className="hs-field">Gender<select value={fresh.gender} onChange={(e) => setFresh({ ...fresh, gender: e.target.value })}><option>Female</option><option>Male</option></select></label>
-        </div>
-      )}
+      {newArrival && <ResidentFields db={db} d={fresh} onChange={(x) => { setFresh(x); setError("") }} />}
       {resident && <ResidentCard r={resident} />}
       {kind === "Evacuation" ? (
         <div className="hs-form-grid">
@@ -720,8 +823,21 @@ function NewRequest({ db, kind, role, me, person, onClose, onSave }: { db: Housi
         <>
           <div className="hs-form-grid">
             <label className="hs-field">Working hours<select value={form.workingHours} onChange={(e) => setForm({ ...form, workingHours: e.target.value as HousingRequest["workingHours"] })}><option>Shifts</option><option>Day shifts only</option><option>On-call</option></select></label>
-            <label className="hs-field">Current unit no.<input disabled value={resident?.unitId ? unitName(db, resident.unitId) : "Outside housing"} /></label>
-            <label className="hs-field">Required unit no.<input value={form.requiredUnit} onChange={(e) => setForm({ ...form, requiredUnit: e.target.value })} placeholder="Unit, floor or group" /></label>
+            <label className="hs-field">Current unit no.<input disabled value={resident?.unitId ? `${unitName(db, resident.unitId)} · ${db.units.find((u) => u.id === resident.unitId)?.floor} floor` : resident || newArrival ? "Outside housing" : kind === "Relocation" ? "Select the resident first" : "—"} /></label>
+            <label className="hs-field">Required housing group
+              <select value={reqGroup} onChange={(e) => { setReqGroup(e.target.value); setReqUnit("") }}>
+                <option value="">Select the group…</option>
+                {db.groups.map((g) => <option key={g.id} value={g.id}>{g.code} · {g.hospital}{db.units.find((u) => u.id === resident?.unitId)?.group === g.id ? " (current)" : ""}</option>)}
+              </select>
+            </label>
+            <label className="hs-field">Required unit no.
+              <select value={reqUnit} disabled={!reqGroup} onChange={(e) => setReqUnit(e.target.value)}>
+                <option value="">Any vacant unit in this group</option>
+                {db.units.filter((u) => u.group === reqGroup && u.status === "Vacant" && u.use === "Staff" && u.id !== resident?.unitId).map((u) => <option key={u.id} value={u.id}>{u.building} · {u.unit} · {u.floor} floor · {u.rooms} room(s) · {u.type}</option>)}
+              </select>
+              <small>{reqGroup ? `${db.units.filter((u) => u.group === reqGroup && u.status === "Vacant" && u.use === "Staff").length} vacant staff units` : "Choose a group to see its vacant units"}</small>
+            </label>
+            <label className="hs-field">Notes on the required unit (optional)<input value={form.requiredUnit} onChange={(e) => setForm({ ...form, requiredUnit: e.target.value })} placeholder="e.g. near the hospital entrance" /></label>
             <label className="hs-field">If not available, accept another?<select value={form.acceptOther ? "Yes" : "No"} onChange={(e) => setForm({ ...form, acceptOther: e.target.value === "Yes" })}><option>Yes</option><option>No</option></select></label>
           </div>
           <fieldset className="hs-reasons">
@@ -745,7 +861,7 @@ function RequestPanel({ db, q, role, person, canAct, onClose, onSave, onSwitch }
   const r = residentOf(db, q.residentId)!
   const [note, setNote] = useState("")
   const [choice, setChoice] = useState("")
-  const [unitId, setUnitId] = useState(q.planUnitId || "")
+  const [unitId, setUnitId] = useState(q.planUnitId || (q.requiredUnitId && db.units.find((u) => u.id === q.requiredUnitId)?.status === "Vacant" ? q.requiredUnitId : ""))
   const [lines, setLines] = useState({ maintenance: "", missing: "", damage: "" })
   const [assign, setAssign] = useState({ reference: q.ref.replace("HR", "ACC"), workOrder: "", housingType: "Inside", processType: q.kind === "Relocation" ? "Relocation" : "New Arrival", arrivalDate: new Date().toISOString().slice(0, 10), arrivalTime: "", contractType: r.contract || "", familyMembers: String(r.family || (r.marital === "Married" ? 2 : 1)), girls: "", boys: "", domestic: "None", emergencyName: "", emergencyMobile: "" })
   const [received, setReceived] = useState(new Date().toISOString().slice(0, 10))
@@ -759,7 +875,7 @@ function RequestPanel({ db, q, role, person, canAct, onClose, onSave, onSwitch }
   const wantsUpper = q.reasons?.includes("The need for a higher floor unit")
   const [matchFloor, setMatchFloor] = useState(true)
   const floorOk = (u: Unit) => !matchFloor || (wantsGround ? u.floor.startsWith("Ground") : wantsUpper ? !u.floor.startsWith("Ground") && (!curUnit || (parseInt(u.floor) || 0) > (parseInt(curUnit.floor) || 0)) : true)
-  const vacancies = db.units.filter((u) => (u.status === "Vacant" || u.id === q.planUnitId) && u.use === "Staff" && u.id !== r.unitId && floorOk(u))
+  const vacancies = db.units.filter((u) => (u.status === "Vacant" || u.id === q.planUnitId) && u.use === "Staff" && u.id !== r.unitId && (floorOk(u) || u.id === q.requiredUnitId))
 
   function advance(decision: string, patch: Partial<HousingRequest>, extra: (db: HousingDb) => HousingDb = (d) => d, message?: string) {
     const entry = { stage: q.stage, label: stages[q.stage].label, by: person, role, at: new Date().toISOString(), decision, note: note || undefined }
@@ -801,8 +917,8 @@ function RequestPanel({ db, q, role, person, canAct, onClose, onSave, onSwitch }
             <label className="hs-field">Unit
               <select value={unitId} onChange={(e) => setUnitId(e.target.value)}>
                 <option value="">Select a vacant unit…</option>
-                {db.groups.map((g) => (
-                  <optgroup key={g.id} label={`${g.code} · ${g.hospital}`}>
+                {[...db.groups].sort((a, b) => Number(b.id === q.requiredGroup) - Number(a.id === q.requiredGroup)).map((g) => (
+                  <optgroup key={g.id} label={`${g.code} · ${g.hospital}${g.id === q.requiredGroup ? " · requested" : ""}`}>
                     {vacancies.filter((u) => u.group === g.id).slice(0, 60).map((u) => <option key={u.id} value={u.id}>{u.building} · {u.unit} · {u.floor} floor · {u.rooms} room(s) · {u.type}{u.furnished ? "" : " · unfurnished"}</option>)}
                   </optgroup>
                 ))}

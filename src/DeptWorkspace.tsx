@@ -111,7 +111,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
   if (dept === "housing") {
     if (active === "Dashboard") content = role === "Resident" ? <ResidentHome db={housing} person={person} onNavigate={setActive} onCreate={(kind) => { setIntent(kind); setActive("Requests") }} /> : <HousingDashboard db={housing} onNavigate={setActive} />
     else if (active === "Units") content = <UnitsView db={housing} role={role} onSave={commitHousing} />
-    else if (active === "Residents") content = <ResidentsView db={housing} />
+    else if (active === "Residents") content = <ResidentsView db={housing} role={role} onSave={commitHousing} />
     else if (active === "Requests") content = <RequestsView key={intent || "list"} db={housing} role={role} person={person} mobile={mobile} onSave={commitHousing} initialCreate={intent} onSwitchRole={onRoleChange} />
     else if (active === "Waiting List") content = <WaitingListView db={housing} role={role} onSave={commitHousing} />
     else if (active === "Movements") content = <MovementsView db={housing} role={role} onSave={commitHousing} />

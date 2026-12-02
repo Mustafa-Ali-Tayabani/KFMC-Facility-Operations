@@ -1,23 +1,23 @@
 import Icon from "./Icon"
-import { issuesOf, templateById, templates, type FormsDb } from "./forms-data"
+import { allTemplates, defOf, issuesOf, isDisabled, templateOf, type FormsDb } from "./forms-data"
 
 const today = () => new Date().toISOString().slice(0, 10)
 const recDate = (r: { header: Record<string, string>; createdAt: string }) => r.header.date || r.createdAt.slice(0, 10)
 
 /** Compliance summary of a department's form records (used by Food, Housekeeping and Executive dashboards). */
 export function FormsSummary({ forms, dept, onNavigate, title, compact }: { forms: FormsDb; dept: "food" | "housekeeping"; onNavigate?: (m: string) => void; title?: string; compact?: boolean }) {
-  const list = templates.filter((t) => t.dept === dept)
+  const list = allTemplates().filter((t) => t.dept === dept && !isDisabled(t.id))
   const recs = forms.records.filter((r) => list.some((t) => t.id === r.templateId))
   const todays = recs.filter((r) => recDate(r) === today())
-  const flagged = recs.filter((r) => issuesOf(templateById(r.templateId)!, r).length).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const flagged = recs.filter((r) => issuesOf(templateOf(r)!, r).length).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   const review = recs.filter((r) => r.status === "In review")
   const byStep = new Map<string, number>()
   review.forEach((r) => {
-    const t = templateById(r.templateId)!
+    const t = templateOf(r)!
     const who = t.chain[r.step]?.title || "—"
     byStep.set(who, (byStep.get(who) || 0) + 1)
   })
-  const routine = list.filter((t) => ["Daily", "Per shift", "Per meal"].includes(t.frequency))
+  const routine = list.filter((t) => (defOf(t.id)?.dueTimes.length || 0) > 0)
   const done = routine.filter((t) => todays.some((r) => r.templateId === t.id))
   return (
     <div className="hs-dash">
@@ -59,7 +59,7 @@ export function FormsSummary({ forms, dept, onNavigate, title, compact }: { form
           <span className="eyebrow">Critical limits</span>
           <h2>Latest non-conformities</h2>
           {flagged.slice(0, 8).map((r) => {
-            const t = templateById(r.templateId)!
+            const t = templateOf(r)!
             const issues = issuesOf(t, r)
             return (
               <div key={r.id} className="fn-issue">

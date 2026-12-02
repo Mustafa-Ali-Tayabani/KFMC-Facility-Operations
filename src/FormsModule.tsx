@@ -1,17 +1,28 @@
-import { useEffect, useMemo, useState } from "react"
+import React, { useEffect, useMemo, useState } from "react"
 import Icon from "./Icon"
 import { accountFor, clearPendingOpen, rememberOpen, takePendingOpen } from "./departments"
 import { compressImage } from "./operations-data"
 import {
+  allTemplates,
   canFill,
+  canSee,
   canSign,
   cellIssue,
   cellKey,
   colsOf,
+  currentRevision,
+  defOf,
+  isDisabled,
+  isFormAdmin,
+  latestRevision,
   needsInspection,
   optionsOf,
   recheckKey,
   recheckOf,
+  revLabel,
+  signerSteps,
+  templateById,
+  templateOf,
   val,
   formsKey,
   issuesOf,
@@ -20,17 +31,16 @@ import {
   nextRef,
   rowsOf,
   saveForms,
-  templateById,
-  templates,
   validate,
   type Column,
+  type DueSlot,
   type FormRecord,
   type FormTemplate,
   type FormsDb,
 } from "./forms-data"
 import Select from "./Select"
 
-export type FormsTab = "signoffs" | "records" | "library" | "register"
+export type FormsTab = "today" | "signoffs" | "records" | "library" | "register"
 type Props = {
   dept: "housekeeping" | "food" | "all"
   role: string
@@ -67,49 +77,101 @@ export function useForms() {
   return [db, commit] as const
 }
 
+/** Meal from the clock (D4): breakfast until 10:30, lunch until 16:00, then dinner. */
+export const mealNow = (d = new Date()) => {
+  const m = d.getHours() * 60 + d.getMinutes()
+  return m < 630 ? "Breakfast" : m < 960 ? "Lunch" : "Dinner"
+}
+const dateOf = (r: FormRecord) => r.header.date || r.createdAt.slice(0, 10)
+const GRACE_MIN = 30
+type TodaySlot = { t: FormTemplate; time: string; label: string; header: Record<string, string>; rec?: FormRecord; state: "Not started" | "Draft" | "Submitted" | "Returned" | "Overdue" | "Late"; minutesLate: number }
+/** Due slots for today (D1): each form's due times, expanded per unit for daily forms grouped by a unit list. */
+export function todaySlots(db: FormsDb, forms: FormTemplate[], now = new Date()): TodaySlot[] {
+  const day = now.toISOString().slice(0, 10)
+  const nowMin = now.getHours() * 60 + now.getMinutes()
+  const out: TodaySlot[] = []
+  forms.forEach((t) => {
+    const def = defOf(t.id)
+    if (!def || isDisabled(t.id)) return
+    def.dueTimes.forEach((slot: DueSlot) => {
+      const unitField = t.registerKey ? t.header.find((h) => h.key === t.registerKey && h.type === "select" && h.options?.length) : undefined
+      const expand = t.frequency === "Daily" && unitField && !slot.header?.[unitField.key] ? unitField.options!.map((o) => ({ ...slot.header, [unitField.key]: o })) : [slot.header || {}]
+      expand.forEach((header) => {
+        const recs = db.records.filter((r) => r.templateId === t.id && dateOf(r) === day && Object.entries(header).every(([k, v]) => r.header[k] === v)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        const rec = recs.find((r) => r.status !== "Draft") || recs[0]
+        const [h, m] = slot.time.split(":").map(Number)
+        const late = nowMin - (h * 60 + m)
+        const submitted = rec && (rec.status === "In review" || rec.status === "Approved")
+        const state: TodaySlot["state"] = submitted ? "Submitted" : rec?.status === "Returned" ? "Returned" : late > GRACE_MIN ? "Late" : late > 0 ? "Overdue" : rec?.status === "Draft" ? "Draft" : "Not started"
+        out.push({ t, time: slot.time, label: [slot.label, ...Object.values(header).filter((v) => v !== slot.label)].filter(Boolean).join(" · "), header, rec, state, minutesLate: late })
+      })
+    })
+  })
+  return out.sort((a, b) => a.time.localeCompare(b.time) || a.t.title.localeCompare(b.t.title))
+}
+
 export default function FormsModule({ dept, role, person, mobile, tab: initialTab, onToast, onSwitchRole }: Props) {
   const [db, save] = useForms()
-  const mine = useMemo(() => templates.filter((t) => dept === "all" || t.dept === dept), [dept])
-  const fillable = mine.filter((t) => canFill(t, role))
+  const all = useMemo(() => allTemplates().filter((t) => dept === "all" || t.dept === dept), [dept, db])
+  const visible = all.filter((t) => canSee(t, role))
+  const fillable = visible.filter((t) => canFill(t, role))
+  const signer = visible.some((t) => signerSteps(t, role).length > 0)
+  const supervisor = signer || isFormAdmin(dept === "all" ? "food" : dept, role)
   const signQueue = db.records.filter((r) => {
-    const t = templateById(r.templateId)
-    return t && mine.includes(t) && canSign(t, r, role)
+    const t = templateOf(r)
+    return t && visible.some((v) => v.id === t.id) && canSign(t, r, role)
   })
-  const [tab, setTab] = useState<FormsTab>(initialTab || (signQueue.length ? "signoffs" : fillable.length ? "library" : "records"))
+  const defaultTab: FormsTab = signer ? "signoffs" : fillable.length ? "today" : "records"
+  const [tab, setTab] = useState<FormsTab>(initialTab || defaultTab)
   const [openId, setOpenId] = useState<string | null>(() => takePendingOpen("form"))
   useEffect(() => clearPendingOpen(), [])
   const [draft, setDraft] = useState<FormRecord | null>(null)
   const [query, setQuery] = useState("")
+  const [libQuery, setLibQuery] = useState("")
   const [status, setStatus] = useState("All")
+  const [formFilter, setFormFilter] = useState("All")
   const [category, setCategory] = useState("All")
+  const [showAll, setShowAll] = useState(false)
+  const [bulk, setBulk] = useState(false)
   const [error, setError] = useState<string[]>([])
   const toast = (m: string) => onToast?.(m)
+  const profile = accountFor(role)?.profile || {}
 
   const records = db.records
-    .filter((r) => mine.some((t) => t.id === r.templateId))
+    .filter((r) => visible.some((t) => t.id === r.templateId))
+    .filter((r) => formFilter === "All" || r.templateId === formFilter)
     .filter((r) => status === "All" || r.status === status)
     .filter((r) => {
-      const t = templateById(r.templateId)!
+      const t = templateOf(r)!
       const text = `${r.ref} ${t.title} ${t.code} ${Object.values(r.header).join(" ")} ${r.createdBy}`.toLowerCase()
       return text.includes(query.toLowerCase())
     })
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   const open = db.records.find((r) => r.id === openId) || null
 
-  function start(t: FormTemplate) {
+  /** Start a form pre-filled (D4): date = today, meal from the clock, site / hospital / ward from the user's profile, plus the Today slot. */
+  function start(t: FormTemplate, slotHeader: Record<string, string> = {}) {
     const header: Record<string, string> = {}
     t.header.forEach((h) => {
-      if (h.default) header[h.key] = h.default
+      if (slotHeader[h.key]) header[h.key] = slotHeader[h.key]
+      else if (h.default) header[h.key] = h.default
       else if (h.type === "date") header[h.key] = today()
       else if (h.type === "time") header[h.key] = new Date().toTimeString().slice(0, 5)
+      else if (h.key === "meal" && h.options?.includes(mealNow())) header[h.key] = mealNow()
+      else if (profile[h.key] && (!h.options || h.options.includes(profile[h.key]))) header[h.key] = profile[h.key]
     })
-    if (t.header.some((h) => h.key === "month")) header.month = new Date().toLocaleDateString("en", { month: "long", year: "numeric" })
+    if (t.header.some((h) => h.key === "month") && !header.month) header.month = new Date().toLocaleDateString("en", { month: "long", year: "numeric" })
+    const def = defOf(t.id)
     setError([])
-    setDraft({ id: crypto.randomUUID(), ref: "", templateId: t.id, header, values: {}, extraRows: {}, remarks: "", photos: [], status: "Draft", step: 0, signatures: [], createdBy: person, createdAt: new Date().toISOString() })
+    setDraft({ id: crypto.randomUUID(), ref: "", templateId: t.id, rev: def ? currentRevision(def).rev : 1, header, values: {}, extraRows: {}, remarks: "", photos: [], status: "Draft", step: 0, signatures: [], createdBy: person, createdAt: new Date().toISOString() })
   }
   function persist(record: FormRecord, submit: boolean) {
-    const t = templateById(record.templateId)!
+    const t = templateOf(record)!
     if (submit) {
+      if (isDisabled(t.id) && !record.ref) {
+        setError([`${t.title} has been disabled — new records can't be submitted.`])
+        return
+      }
       const problems = validate(t, record)
       if (problems.length) {
         setError(problems)
@@ -142,23 +204,41 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
     setOpenId(rec.id)
     toast(submit ? (t.chain.length === 1 ? `${rec.ref} signed and filed` : `${rec.ref} submitted to ${t.chain[1].title}`) : `${rec.ref} saved as draft`)
   }
-  function sign(record: FormRecord, approve: boolean, comment = "") {
-    const t = templateById(record.templateId)!
+  function signed(record: FormRecord, approve: boolean, comment = ""): FormRecord {
+    const t = templateOf(record)!
     const step = t.chain[record.step]
     const signature = { step: record.step, label: step.label, role, name: person, at: new Date().toISOString(), action: approve ? ("Signed" as const) : ("Returned" as const), comment }
     const done = approve && record.step + 1 >= t.chain.length
-    const rec: FormRecord = approve
+    return approve
       ? { ...record, step: record.step + 1, status: done ? "Approved" : "In review", signatures: [...record.signatures, signature] }
       : { ...record, step: 0, status: "Returned", signatures: [...record.signatures, signature] }
+  }
+  function sign(record: FormRecord, approve: boolean, comment = "") {
+    const t = templateOf(record)!
+    const rec = signed(record, approve, comment)
     save({ ...db, records: db.records.map((r) => (r.id === rec.id ? rec : r)) })
-    toast(approve ? (done ? `${rec.ref} approved` : `${rec.ref} signed · sent to ${t.chain[rec.step].title}`) : `${rec.ref} returned to ${record.createdBy}`)
+    toast(approve ? (rec.status === "Approved" ? `${rec.ref} approved` : `${rec.ref} signed · sent to ${t.chain[rec.step].title}`) : `${rec.ref} returned to ${record.createdBy}`)
+  }
+  const clean = signQueue.filter((r) => !issuesOf(templateOf(r)!, r).length)
+  function signAllClean() {
+    const ids = new Set(clean.map((r) => r.id))
+    save({ ...db, records: db.records.map((r) => (ids.has(r.id) ? signed(r, true) : r)) })
+    setBulk(false)
+    toast(`${clean.length} record${clean.length === 1 ? "" : "s"} signed`)
+  }
+  const openSlot = (slot: TodaySlot) => {
+    if (slot.rec && (slot.rec.status === "Draft" || slot.rec.status === "Returned") && canFill(slot.t, role)) {
+      setError([])
+      setDraft(slot.rec)
+    } else if (slot.rec) setOpenId(slot.rec.id)
+    else start(slot.t, { ...slot.header })
   }
 
   if (draft) {
     return <FormEditor record={draft} mobile={mobile} error={error} onChange={setDraft} onCancel={() => { setDraft(null); setError([]) }} onSave={(submit) => persist(draft, submit)} />
   }
   if (open) {
-    const t = templateById(open.templateId)!
+    const t = templateOf(open)!
     const editable = (open.status === "Draft" || open.status === "Returned") && canFill(t, role)
     return (
       <FormViewer
@@ -179,24 +259,37 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
     )
   }
 
-  const categories = ["All", ...new Set(mine.map((t) => t.category))]
+  const libraryForms = (showAll && supervisor ? visible : fillable).filter((t) => !isDisabled(t.id) || showAll)
+  const categories = ["All", ...new Set(libraryForms.map((t) => t.category))]
+  const slots = todaySlots(db, fillable)
+  const tabs: [FormsTab, string][] = [
+    ...(fillable.length ? ([["today", `Today${slots.filter((x) => x.state === "Overdue" || x.state === "Late").length ? ` · ${slots.filter((x) => x.state === "Overdue" || x.state === "Late").length} overdue` : ""}`]] as [FormsTab, string][]) : []),
+    ...(signer ? ([["signoffs", `My sign-offs${signQueue.length ? ` · ${signQueue.length}` : ""}`]] as [FormsTab, string][]) : []),
+    ...(fillable.length || supervisor ? ([["library", "Start a form"]] as [FormsTab, string][]) : []),
+    ["records", "All records"],
+    ["register", "Monthly register"],
+  ]
+  const activeTab = tabs.some(([k]) => k === tab) ? tab : tabs[0][0]
   return (
     <section className={`forms-module ${mobile ? "is-mobile" : ""}`}>
       <div className="forms-tabs" role="tablist">
-        {([
-          ["signoffs", `My sign-offs${signQueue.length ? ` · ${signQueue.length}` : ""}`],
-          ["library", "Start a form"],
-          ["records", "All records"],
-          ["register", "Monthly register"],
-        ] as [FormsTab, string][]).map(([key, label]) => (
-          <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>
+        {tabs.map(([key, label]) => (
+          <button key={key} role="tab" aria-selected={activeTab === key} className={activeTab === key ? "active" : ""} onClick={() => setTab(key)}>
             {label}
           </button>
         ))}
       </div>
 
-      {tab === "signoffs" && (
+      {activeTab === "today" && <TodayView slots={slots} onOpen={openSlot} />}
+
+      {activeTab === "signoffs" && (
         <div className="forms-list">
+          {signQueue.length > 0 && (
+            <div className="fx-bulk">
+              <span>{signQueue.length} waiting · {clean.length} without flags · {signQueue.length - clean.length} flagged (open one by one)</span>
+              <button className="ops-primary" disabled={!clean.length} onClick={() => setBulk(true)}><Icon name="check" size={14} /> Sign all without flags</button>
+            </div>
+          )}
           {signQueue.map((r) => <RecordRow key={r.id} record={r} onOpen={() => setOpenId(r.id)} highlight />)}
           {!signQueue.length && (
             <div className="forms-empty">
@@ -205,55 +298,70 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
               <p>Records reach you when the previous person in the sign-off chain signs.</p>
             </div>
           )}
+          {bulk && (
+            <div className="ops-modal-backdrop fx-confirm-backdrop" onClick={() => setBulk(false)}>
+              <section className="fx-confirm" role="dialog" aria-modal="true" aria-label="Sign all without flags" onClick={(e) => e.stopPropagation()}>
+                <h2>Sign {clean.length} record{clean.length === 1 ? "" : "s"}?</h2>
+                <p className="ops-muted">You sign each as {role}. Records with out-of-limit readings are not included — open those one by one.</p>
+                <ul>
+                  {clean.map((r) => {
+                    const t = templateOf(r)!
+                    return <li key={r.id}><strong>{r.ref}</strong> · {t.title} · {t.chain[r.step]?.label}<small>{Object.values(r.header).filter(Boolean).slice(0, 3).join(" · ")} · by {r.createdBy}</small></li>
+                  })}
+                </ul>
+                <footer><button onClick={() => setBulk(false)}>Cancel</button><button className="ops-primary" onClick={signAllClean}>Sign {clean.length}</button></footer>
+              </section>
+            </div>
+          )}
         </div>
       )}
 
-      {tab === "library" && (
+      {activeTab === "library" && (
         <>
+          <div className="forms-toolbar">
+            <span className="forms-search">
+              <Icon name="search" size={15} />
+              <input placeholder="Search forms by name or code…" value={libQuery} onChange={(e) => setLibQuery(e.target.value)} />
+            </span>
+            {supervisor && (
+              <label className="reg-toggle"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show all forms (view-only for forms you don't fill)</label>
+            )}
+          </div>
           <div className="forms-filter">
             {categories.map((c) => (
               <button key={c} className={category === c ? "active" : ""} onClick={() => setCategory(c)}>{c}</button>
             ))}
           </div>
           <div className="forms-library">
-            {mine
+            {libraryForms
               .filter((t) => category === "All" || t.category === category)
-              .map((t) => {
-                const allowed = canFill(t, role)
-                const count = db.records.filter((r) => r.templateId === t.id).length
-                return (
-                  <article key={t.id} className={allowed ? "" : "locked"}>
-                    <header>
-                      <span className="forms-code">{t.code}</span>
-                      <span className="m-pill">{t.frequency}</span>
-                    </header>
-                    <strong>{t.title}</strong>
-                    {t.titleAr && <small dir="rtl">{t.titleAr}</small>}
-                    <p>{t.chain.map((s) => s.title).join(" → ")}</p>
-                    <footer>
-                      <small>{count} record{count === 1 ? "" : "s"}</small>
-                      {allowed ? (
-                        <button onClick={() => start(t)}>
-                          <Icon name="plus" size={14} /> Start
-                        </button>
-                      ) : (
-                        <small>Filled by {t.chain[0].title}</small>
-                      )}
-                    </footer>
-                  </article>
-                )
-              })}
+              .filter((t) => `${t.title} ${t.code} ${t.titleAr || ""}`.toLowerCase().includes(libQuery.toLowerCase()))
+              .map((t) => (
+                <FormCard
+                  key={t.id}
+                  t={t}
+                  db={db}
+                  canStart={canFill(t, role)}
+                  onStart={() => start(t)}
+                  onView={() => { setFormFilter(t.id); setTab("records") }}
+                />
+              ))}
+            {!libraryForms.length && <p className="ops-muted">No forms to start for your role.</p>}
           </div>
         </>
       )}
 
-      {tab === "records" && (
+      {activeTab === "records" && (
         <>
           <div className="forms-toolbar">
             <span className="forms-search">
               <Icon name="search" size={15} />
               <input placeholder="Search ref, form, room, ward…" value={query} onChange={(e) => setQuery(e.target.value)} />
             </span>
+            <Select value={formFilter} onChange={(e) => setFormFilter(e.target.value)} aria-label="Form">
+              <option value="All">All forms</option>
+              {visible.map((t) => <option key={t.id} value={t.id}>{t.code} · {t.title}</option>)}
+            </Select>
             <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
               {["All", "Draft", "In review", "Returned", "Approved"].map((s) => <option key={s}>{s}</option>)}
             </Select>
@@ -265,13 +373,119 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
         </>
       )}
 
-      {tab === "register" && <Register db={db} templates={mine} onOpen={(id) => setOpenId(id)} />}
+      {activeTab === "register" && <Register db={db} templates={visible} onOpen={(id) => setOpenId(id)} />}
     </section>
   )
 }
 
+function TodayView({ slots, onOpen }: { slots: TodaySlot[]; onOpen: (s: TodaySlot) => void }) {
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
+  const times = [...new Set(slots.map((s) => s.time))]
+  const done = slots.filter((s) => s.state === "Submitted").length
+  const tone = (st: TodaySlot["state"]) => (st === "Submitted" ? "ok" : st === "Late" || st === "Returned" ? "bad" : st === "Overdue" ? "warn" : st === "Draft" ? "draft" : "")
+  const stateText = (s: TodaySlot) => (s.state === "Late" ? `Overdue · ${s.minutesLate} min` : s.state)
+  const worst = (list: TodaySlot[]) => (list.some((x) => x.state === "Late" || x.state === "Returned") ? "bad" : list.some((x) => x.state === "Overdue") ? "warn" : list.every((x) => x.state === "Submitted") ? "ok" : "")
+  if (!slots.length) return <div className="forms-empty"><Icon name="clock" size={22} /><strong>Nothing scheduled for today</strong><p>Forms with due times for your role appear here.</p></div>
+  const Row = ({ s, sub }: { s: TodaySlot; sub?: boolean }) => (
+    <button className={`fx-today-row ${tone(s.state)} ${sub ? "sub" : ""}`} onClick={() => onOpen(s)}>
+      <span className="fx-today-time">{sub ? "" : s.time}</span>
+      <span className="fx-today-main">
+        <strong>{sub ? s.label : s.t.title}</strong>
+        <small>{sub ? s.rec?.ref || s.t.code : `${s.t.code}${s.label ? ` · ${s.label}` : ""}${s.rec?.ref ? ` · ${s.rec.ref}` : ""}`}</small>
+      </span>
+      <b className={`fx-state ${tone(s.state)}`}>{stateText(s)}</b>
+      <Icon name="chevron" size={15} />
+    </button>
+  )
+  return (
+    <div className="fx-today">
+      <div className="fx-today-head">
+        <strong>{done} of {slots.length} done today</strong>
+        <span className="hs-bar"><i style={{ width: `${(done / slots.length) * 100}%` }} /></span>
+        <small>Overdue turns amber at the due time and red after {GRACE_MIN} minutes.</small>
+      </div>
+      {times.map((time) => {
+        const at = slots.filter((s) => s.time === time)
+        const byForm = [...new Set(at.map((s) => s.t.id))].map((id) => at.filter((s) => s.t.id === id))
+        return (
+          <section key={time} className="fx-today-group">
+            <h3>{time}</h3>
+            {byForm.map((group) => {
+              if (group.length === 1) return <Row key={group[0].t.id + group[0].label} s={group[0]} />
+              const key = `${time}-${group[0].t.id}`
+              const t = group[0].t
+              const n = (st: TodaySlot["state"][]) => group.filter((x) => st.includes(x.state)).length
+              const parts = [`${n(["Submitted"])} done`, n(["Overdue", "Late"]) && `${n(["Overdue", "Late"])} overdue`, n(["Returned"]) && `${n(["Returned"])} returned`, n(["Not started", "Draft"]) && `${n(["Not started", "Draft"])} to do`].filter(Boolean)
+              const unitLabel = t.header.find((h) => h.key === t.registerKey)?.label.toLowerCase() || "items"
+              return (
+                <div key={key} className="fx-today-bundle">
+                  <button className={`fx-today-row ${worst(group)}`} onClick={() => setOpenGroups({ ...openGroups, [key]: !openGroups[key] })} aria-expanded={!!openGroups[key]}>
+                    <span className="fx-today-time">{time}</span>
+                    <span className="fx-today-main">
+                      <strong>{t.title}</strong>
+                      <small>{t.code} · {group.length} {unitLabel.includes("no.") ? "units" : unitLabel.endsWith("s") ? unitLabel : `${unitLabel}s`} · {parts.join(" · ")}</small>
+                    </span>
+                    <b className={`fx-state ${worst(group)}`}>{n(["Submitted"])} / {group.length}</b>
+                    <span className={`fx-caret ${openGroups[key] ? "open" : ""}`}>›</span>
+                  </button>
+                  {openGroups[key] && <div className="fx-today-subs">{group.map((s) => <Row key={s.label} s={s} sub />)}</div>}
+                </div>
+              )
+            })}
+          </section>
+        )
+      })}
+    </div>
+  )
+}
+
+function FormCard({ t, db, canStart, onStart, onView }: { t: FormTemplate; db: FormsDb; canStart: boolean; onStart: () => void; onView: () => void }) {
+  const recs = db.records.filter((r) => r.templateId === t.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const last = recs[0]
+  const lastLabel = last ? `${[last.header.meal, last.header.shift, last.header.unit, last.header.area, last.header.room].filter(Boolean)[0] || when(last.createdAt).split(",")[0]}, ${new Date(last.createdAt).toTimeString().slice(0, 5)}` : "Never"
+  const def = defOf(t.id)
+  const pendingSlots = todaySlots(db, [t]).filter((x) => x.state !== "Submitted")
+  const nextSlot = pendingSlots[0]
+  const nextText = !def?.dueTimes.length
+    ? "When needed"
+    : !nextSlot
+      ? "Done for today"
+      : nextSlot.state === "Overdue" || nextSlot.state === "Late"
+        ? `Overdue since ${nextSlot.time}${pendingSlots.length > 1 ? ` · ${pendingSlots.length} open` : ""}`
+        : `${nextSlot.label ? `${nextSlot.label.split(" · ")[0]}, ` : ""}${nextSlot.time}`
+  const disabled = isDisabled(t.id)
+  return (
+    <article className={`${canStart ? "" : "locked"} ${disabled ? "disabled" : ""}`}>
+      <header>
+        <span className="forms-code">{t.code}</span>
+        <span className="m-pill">{t.frequency}</span>
+      </header>
+      <strong>{t.title}</strong>
+      {t.titleAr && <small dir="rtl">{t.titleAr}</small>}
+      <span className="fx-steps" aria-label={`Sign-off: ${t.chain.map((c) => c.title).join(", ")}`}>
+        {t.chain.map((c, i) => <i key={i} title={`${i + 1}. ${c.label} — ${c.title}`} />)}
+        <em>{t.chain.length} step{t.chain.length === 1 ? "" : "s"}</em>
+      </span>
+      <dl className="fx-meta">
+        <dt>Last done</dt><dd>{lastLabel}</dd>
+        <dt>Next due</dt><dd className={nextText.startsWith("Overdue") ? "fx-overdue" : ""}>{disabled ? "—" : nextText}</dd>
+      </dl>
+      <footer>
+        {disabled ? (
+          <b className="m-pill bad">Disabled since {new Date(defOf(t.id)!.disabled!.since).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</b>
+        ) : canStart ? (
+          <button onClick={onStart}><Icon name="plus" size={14} /> Start</button>
+        ) : (
+          <b className="m-pill">View only</b>
+        )}
+        <button className="fx-link" onClick={onView}>{recs.length} record{recs.length === 1 ? "" : "s"}</button>
+      </footer>
+    </article>
+  )
+}
+
 function RecordRow({ record, onOpen, highlight }: { record: FormRecord; onOpen: () => void; highlight?: boolean }) {
-  const t = templateById(record.templateId)!
+  const t = templateOf(record)!
   const issues = issuesOf(t, record).length
   const where = ["room", "ward", "area", "unit", "location", "fryer", "site", "meal"].map((k) => record.header[k]).filter(Boolean).slice(0, 2).join(" · ")
   const waiting = record.status === "In review" ? t.chain[record.step]?.title : record.status === "Returned" ? record.createdBy : ""
@@ -288,6 +502,7 @@ function RecordRow({ record, onOpen, highlight }: { record: FormRecord; onOpen: 
           {waiting && ` · waiting: ${waiting}`}
         </small>
       </div>
+      {isDisabled(t.id) && <b className="m-pill">Form disabled</b>}
       {needsInspection(t, record) && <b className="forms-flag">Inspection</b>}
       {issues > 0 && <b className="forms-flag">{issues} flag{issues === 1 ? "" : "s"}</b>}
       <b className={`m-pill ${statusTone(record.status)}`}>{record.status}</b>
@@ -357,23 +572,47 @@ function Recheck({ t, record, s, r, c, onChange }: { t: FormTemplate; record: Fo
   )
 }
 
-function FormEditor({ record, mobile, error, onChange, onCancel, onSave }: { record: FormRecord; mobile: boolean; error: string[]; onChange: (r: FormRecord) => void; onCancel: () => void; onSave: (submit: boolean) => void }) {
-  const t = templateById(record.templateId)!
+export function FormEditor({ record, mobile, error, onChange, onCancel, onSave, template, preview }: { record: FormRecord; mobile: boolean; error: string[]; onChange: (r: FormRecord) => void; onCancel: () => void; onSave: (submit: boolean) => void; template?: FormTemplate; preview?: boolean }) {
+  const t = template || templateOf(record)!
   const [newRow, setNewRow] = useState<Record<number, string>>({})
   const set = (key: string, v: string) => onChange({ ...record, values: { ...record.values, [key]: v } })
   const issues = issuesOf(t, record)
   const returned = [...record.signatures].reverse().find((s) => s.action === "Returned")
+  const def = defOf(record.templateId)
+  const newest = def ? latestRevision(def) : undefined
+  const outdated = newest && newest.rev > (record.rev || 1) && newest.effective <= today()
+  // progress for the bottom bar: a row counts as done when any of its readings is answered
+  let total = 0
+  let done = 0
+  t.sections.forEach((_, si) => {
+    const cols = colsOf(t, record, si)
+    rowsOf(t, record, si).forEach((__, ri) => {
+      total++
+      if (cols.some((c) => !c.default && val(record, si, ri, c).trim())) done++
+    })
+  })
+  /** Enter moves to the next field instead of submitting (D3). */
+  const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    const el = e.target as HTMLElement
+    if (e.key !== "Enter" || el.tagName !== "INPUT" || el.closest(".forms-addrow")) return
+    e.preventDefault()
+    const fields = [...(e.currentTarget.querySelectorAll<HTMLElement>(".fx-field input, .fx-field .ss-trigger, .fx-field .forms-seg button:first-child"))].filter((x) => !(x as HTMLInputElement).disabled)
+    const i = fields.indexOf(el)
+    fields[i + 1]?.focus()
+  }
   return (
-    <section className={`forms-editor ${mobile ? "is-mobile" : ""}`}>
+    <section className={`forms-editor fx-editor ${mobile ? "is-mobile" : ""}`} onKeyDown={onKeyDown}>
       <header className="forms-editor-head">
-        <button className="forms-back" onClick={onCancel}>← Back</button>
+        {!preview && <button className="forms-back" onClick={onCancel}>← Back</button>}
         <div>
-          <span className="eyebrow">{t.code} · {t.frequency}</span>
+          <span className="eyebrow">{t.code} · {revLabel(record.rev)} · {t.frequency}</span>
           <h2>{t.title}</h2>
           {t.titleAr && <small dir="rtl">{t.titleAr}</small>}
         </div>
-        {issues.length > 0 && <b className="forms-flag">{issues.length} out of limit</b>}
       </header>
+      {outdated && (
+        <div className="fx-rev-banner"><Icon name="alert" size={15} /> This form was updated to {revLabel(newest!.rev)} on {new Date(newest!.effective).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}; your draft uses {revLabel(record.rev)}.</div>
+      )}
       {record.status === "Returned" && returned && (
         <div className="forms-returned">
           <Icon name="alert" size={16} /> Returned by {returned.name} ({returned.label}): {returned.comment || "no comment"}
@@ -417,30 +656,34 @@ function FormEditor({ record, mobile, error, onChange, onCancel, onSave }: { rec
             <h3>{section.title}</h3>
             {section.note && <p className="ops-muted">{section.note}</p>}
             {mobile || cols.length === 1 ? (
-              <div className="forms-cards">
+              <div className="fx-rows">
                 {rows.map((row, r) => {
                   const rowIssue = cols.some((c) => cellIssue(t, record, s, r, c))
                   const na = cols.some((c) => val(record, s, r, c) === "N/A")
+                  const answered = cols.some((c) => !c.default && val(record, s, r, c).trim())
+                  const needs = (rowIssue && cols.some((c) => !c.noAction && cellIssue(t, record, s, r, c))) || na
                   return (
-                    <div key={`${row}-${r}`} className={`forms-card ${rowIssue ? "bad" : ""}`}>
-                      <strong>{r + 1}. {row}</strong>
-                      <div className="forms-card-cells">
+                    <div key={`${row}-${r}`} className={`fx-row ${rowIssue ? "bad" : answered ? "ok" : ""} ${cols.length > 1 ? "multi" : ""}`}>
+                      <span className="fx-item"><b>{r + 1}</b>{row}</span>
+                      <div className="fx-cells">
                         {cols.map((c) => {
                           const issue = cellIssue(t, record, s, r, c)
                           const limit = limitText(t, record, s, r, c)
                           return (
-                            <label key={c.key}>
-                              {cols.length > 1 && <span>{c.label}{limit && <em> {limit}</em>}</span>}
-                              {cols.length === 1 && limit && <span><em>{limit}</em></span>}
+                            <label key={c.key} className="fx-field" title={issue || limit}>
+                              {cols.length > 1 && <span className="fx-label">{c.label}</span>}
                               <Cell col={c} value={val(record, s, r, c)} issue={issue} limit={limit} onChange={(v) => set(cellKey(s, r, c.key), v)} />
-                              {issue && <small className="forms-issue">{issue}</small>}
                               <Recheck t={t} record={record} s={s} r={r} c={c} onChange={set} />
                             </label>
                           )
                         })}
                       </div>
-                      {(rowIssue || na) && (
-                        <input className="forms-action" placeholder={na ? "Reason for N/A (required)" : "Corrective action taken (required)"} value={record.values[cellKey(s, r, "__action")] || ""} onChange={(e) => set(cellKey(s, r, "__action"), e.target.value)} />
+                      <span className={`fx-mark ${rowIssue ? "bad" : answered ? "ok" : ""}`} aria-label={rowIssue ? "Out of limit" : answered ? "Done" : "Not answered"}>{rowIssue ? "✗" : answered ? "✓" : ""}</span>
+                      {(needs || (rowIssue && record.values[cellKey(s, r, "__action")])) && (
+                        <div className="fx-action">
+                          {rowIssue && <small className="forms-issue">{issuesOf(t, record).filter((x) => x.s === s && x.r === r).map((x) => `${x.col}: ${x.reason}`).join(" · ")}</small>}
+                          <input className={`forms-action ${needs && !(record.values[cellKey(s, r, "__action")] || "").trim() ? "required" : ""}`} placeholder={na && !rowIssue ? "Reason for N/A (required)" : "Corrective action taken (required)"} value={record.values[cellKey(s, r, "__action")] || ""} onChange={(e) => set(cellKey(s, r, "__action"), e.target.value)} />
+                        </div>
                       )}
                     </div>
                   )
@@ -468,8 +711,10 @@ function FormEditor({ record, mobile, error, onChange, onCancel, onSave }: { rec
                             const limit = limitText(t, record, s, r, c)
                             return (
                               <td key={c.key} title={issue || limit}>
-                                <Cell col={c} value={val(record, s, r, c)} issue={issue} limit={limit} onChange={(v) => set(cellKey(s, r, c.key), v)} />
-                                <Recheck t={t} record={record} s={s} r={r} c={c} onChange={set} />
+                                <span className="fx-field fx-field-cell">
+                                  <Cell col={c} value={val(record, s, r, c)} issue={issue} limit={limit} onChange={(v) => set(cellKey(s, r, c.key), v)} />
+                                  <Recheck t={t} record={record} s={s} r={r} c={c} onChange={set} />
+                                </span>
                               </td>
                             )
                           })}
@@ -530,10 +775,15 @@ function FormEditor({ record, mobile, error, onChange, onCancel, onSave }: { rec
           <div>{error.map((e) => <div key={e}>{e}</div>)}</div>
         </div>
       )}
-      <footer className="forms-editor-foot">
+      <footer className="fx-bar">
+        <span className="fx-bar-progress">
+          <b>{done} / {total}</b> done
+          {issues.length > 0 && <em> · {issues.length} flag{issues.length === 1 ? "" : "s"}</em>}
+          <i className="hs-bar"><i style={{ width: `${total ? (done / total) * 100 : 0}%` }} /></i>
+        </span>
         <button onClick={() => onSave(false)}>Save draft</button>
         <button className="ops-primary" onClick={() => onSave(true)}>
-          Sign as {t.chain[0].label} & submit <Icon name="arrow" size={15} />
+          Submit <Icon name="arrow" size={15} />
         </button>
       </footer>
     </section>
@@ -558,13 +808,20 @@ function FormViewer({ record, template: t, mobile, canSign, editable, onBack, on
       <header className="forms-editor-head">
         <button className="forms-back" onClick={onBack}>← Back</button>
         <div>
-          <span className="eyebrow">{record.ref} · {t.code}</span>
+          <span className="eyebrow">{record.ref} · {t.code} · {revLabel(record.rev)}</span>
+          {isDisabled(t.id) && <b className="m-pill bad fx-disabled-tag">Form disabled since {new Date(defOf(t.id)!.disabled!.since).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</b>}
           <h2>{t.title}</h2>
           <small>{t.header.map((h) => record.header[h.key] && `${h.label}: ${record.header[h.key]}`).filter(Boolean).join(" · ")}</small>
         </div>
         <b className={`m-pill ${statusTone(record.status)}`}>{record.status}</b>
         {!mobile && <button className="forms-print" onClick={() => window.print()}>Print</button>}
       </header>
+      {record.status === "Draft" && isDisabled(t.id) && <div className="fx-rev-banner"><Icon name="alert" size={15} /> This form was disabled on {new Date(defOf(t.id)!.disabled!.since).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} ({defOf(t.id)!.disabled!.reason}) — this draft can't be submitted.</div>}
+      {record.status === "Draft" && (() => {
+        const d = defOf(t.id)
+        const newest = d ? latestRevision(d) : undefined
+        return newest && newest.rev > (record.rev || 1) ? <div className="fx-rev-banner"><Icon name="alert" size={15} /> This form was updated to {revLabel(newest.rev)}; this draft uses {revLabel(record.rev)}.</div> : null
+      })()}
 
       <ol className="forms-chain">
         {t.chain.map((step, i) => {
@@ -655,60 +912,141 @@ function FormViewer({ record, template: t, mobile, canSign, editable, onBack, on
   )
 }
 
-/** Paper-style monthly sheet: one row per room / unit / area, one column per day. */
+/** Paper-style monthly sheet: one row per room / unit / area, one column per day, one tile per record. */
+const statusMeta: Record<FormRecord["status"], { icon: string; label: string; tone: string }> = {
+  Approved: { icon: "✓", label: "Approved — full chain signed", tone: "ok" },
+  "In review": { icon: "…", label: "In review — waiting for a signature", tone: "warn" },
+  Returned: { icon: "↩", label: "Returned for correction", tone: "bad" },
+  Draft: { icon: "✎", label: "Draft — not submitted", tone: "draft" },
+}
+const shiftTag = (shift?: string) => (!shift ? "" : shift.startsWith("6am") ? "D" : shift.startsWith("6pm") ? "N" : shift.replace(/[^0-9]/g, "") || shift[0])
 function Register({ db, templates: list, onOpen }: { db: FormsDb; templates: FormTemplate[]; onOpen: (id: string) => void }) {
   const [templateId, setTemplateId] = useState(list.find((t) => t.registerKey)?.id || list[0]?.id)
   const [month, setMonth] = useState(today().slice(0, 7))
+  const [allRows, setAllRows] = useState(true)
   const t = templateById(templateId)
   if (!t) return null
   const key = t.registerKey || "date"
+  const keyField = t.header.find((h) => h.key === key)
+  const keyLabel = keyField?.label || "Date"
   const [y, m] = month.split("-").map(Number)
   const days = new Date(y, m, 0).getDate()
-  const recs = db.records.filter((r) => r.templateId === t.id && (r.header.date || r.createdAt).slice(0, 7) === month)
-  const groups = [...new Set(recs.map((r) => r.header[key] || "—"))].sort()
+  const todayStr = today()
+  const dateOf = (r: FormRecord) => r.header.date || r.createdAt.slice(0, 10)
+  const recs = db.records.filter((r) => r.templateId === t.id && dateOf(r).slice(0, 7) === month)
+  const fixed = keyField?.type === "select" && keyField.options?.length ? keyField.options : []
+  const seen = [...new Set(recs.map((r) => r.header[key] || "—"))]
+  const groups = allRows && fixed.length ? [...fixed, ...seen.filter((g) => !fixed.includes(g))] : seen.sort()
+  const routine = ["Daily", "Per shift", "Per meal"].includes(t.frequency)
+  const isPast = (date: string) => date <= todayStr
+  const shiftBased = t.header.some((h) => h.key === "shift")
+  const count = (st: FormRecord["status"]) => recs.filter((r) => r.status === st).length
+  const flagged = recs.filter((r) => issuesOf(t, r).length).length
+  const pastDays = Array.from({ length: days }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`).filter(isPast)
+  const missing = routine ? groups.reduce((n, g) => n + pastDays.filter((d) => !recs.some((r) => (r.header[key] || "—") === g && dateOf(r) === d)).length, 0) : 0
+  const weekday = (d: number) => new Date(y, m - 1, d).getDay()
   return (
     <div className="forms-register">
       <div className="forms-toolbar">
         <Select value={templateId} onChange={(e) => setTemplateId(e.target.value)} aria-label="Form">
-          {list.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.title}</option>)}
+          {list.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.title}{isDisabled(x.id) ? " (disabled)" : ""}</option>)}
         </Select>
         <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month" />
-        <span className="ops-muted">{recs.length} records · grouped by {t.header.find((h) => h.key === key)?.label || "date"}</span>
+        {fixed.length > 0 && (
+          <label className="reg-toggle"><input type="checkbox" checked={allRows} onChange={(e) => setAllRows(e.target.checked)} /> Show every {keyLabel.toLowerCase()} ({fixed.length})</label>
+        )}
       </div>
+
+      {isDisabled(t.id) && <div className="fx-rev-banner"><Icon name="alert" size={15} /> {t.title} disabled since {new Date(defOf(t.id)!.disabled!.since).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} — {defOf(t.id)!.disabled!.reason}. Past records remain below.</div>}
+      <div className="reg-summary">
+        <div><b>{recs.length}</b><span>records this month</span></div>
+        <div className="ok"><b>{count("Approved")}</b><span>approved</span></div>
+        <div className="warn"><b>{count("In review")}</b><span>waiting for signature</span></div>
+        <div className="bad"><b>{count("Returned")}</b><span>returned</span></div>
+        <div className="flag"><b>{flagged}</b><span>with out-of-limit readings</span></div>
+        {routine && <div className="miss"><b>{missing}</b><span>past day{missing === 1 ? "" : "s"} with no record</span></div>}
+      </div>
+
+      <div className="reg-legend" aria-label="Legend">
+        {(["Approved", "In review", "Returned", "Draft"] as const).map((st) => (
+          <span key={st}><i className={`reg-tile ${statusMeta[st].tone}`}>{statusMeta[st].icon}</i>{st}</span>
+        ))}
+        <span><i className="reg-tile ok flagged">✓</i>Out-of-limit reading</span>
+        {routine && <span><i className="reg-tile missing" />No record (past day)</span>}
+        <span><i className="reg-tile future" />Upcoming day</span>
+        {shiftBased && <span className="reg-legend-note">Tiles show the shift: 1 / 2 / 3, or D / N on 2-shift wards</span>}
+      </div>
+
       <div className="forms-table-wrap">
-        <table className="forms-register-grid">
+        <table className="reg-grid">
           <thead>
             <tr>
-              <th>{t.header.find((h) => h.key === key)?.label || "—"}</th>
-              {Array.from({ length: days }, (_, i) => <th key={i}>{i + 1}</th>)}
+              <th className="reg-rowhead">{keyLabel}</th>
+              {Array.from({ length: days }, (_, i) => {
+                const date = `${month}-${String(i + 1).padStart(2, "0")}`
+                const wd = weekday(i + 1)
+                return (
+                  <th key={i} className={`${date === todayStr ? "today" : ""} ${wd === 5 || wd === 6 ? "weekend" : ""} ${!isPast(date) ? "future" : ""}`}>
+                    <small>{"SMTWTFS"[wd]}</small>
+                    {i + 1}
+                  </th>
+                )
+              })}
             </tr>
           </thead>
           <tbody>
-            {groups.map((g) => (
-              <tr key={g}>
-                <td>{g}</td>
-                {Array.from({ length: days }, (_, i) => {
-                  const date = `${month}-${String(i + 1).padStart(2, "0")}`
-                  const cell = recs.filter((r) => (r.header[key] || "—") === g && (r.header.date || r.createdAt.slice(0, 10)) === date).sort((a, b) => (a.header.shift || "").localeCompare(b.header.shift || ""))
-                  return (
-                    <td key={i}>
-                      {cell.map((r) => (
-                        <button key={r.id} className={`reg-dot ${statusTone(r.status)} ${issuesOf(t, r).length ? "flagged" : ""}`} title={`${r.ref} · ${r.status}${r.header.shift ? ` · ${r.header.shift}` : ""}`} onClick={() => onOpen(r.id)}>
-                          {!r.header.shift ? "●" : r.header.shift.startsWith("6am") ? "D" : r.header.shift.startsWith("6pm") ? "N" : r.header.shift.replace(/[^0-9]/g, "") || r.header.shift[0]}
-                        </button>
-                      ))}
-                    </td>
-                  )
-                })}
-              </tr>
-            ))}
+            {groups.map((g) => {
+              const rowRecs = recs.filter((r) => (r.header[key] || "—") === g)
+              const recorded = new Set(rowRecs.map(dateOf)).size
+              const rowFlags = rowRecs.filter((r) => issuesOf(t, r).length).length
+              return (
+                <tr key={g}>
+                  <th className="reg-rowhead" scope="row">
+                    <strong>{g}</strong>
+                    <small>
+                      {routine ? `${new Set(rowRecs.map(dateOf).filter(isPast)).size} of ${pastDays.length} days recorded` : `${recorded} day${recorded === 1 ? "" : "s"} recorded`}
+                      {rowFlags > 0 && <em> · {rowFlags} flagged</em>}
+                    </small>
+                  </th>
+                  {Array.from({ length: days }, (_, i) => {
+                    const date = `${month}-${String(i + 1).padStart(2, "0")}`
+                    const wd = weekday(i + 1)
+                    const cell = rowRecs.filter((r) => dateOf(r) === date).sort((a, b) => (a.header.shift || "").localeCompare(b.header.shift || ""))
+                    const future = !isPast(date)
+                    return (
+                      <td key={i} className={`${date === todayStr ? "today" : ""} ${wd === 5 || wd === 6 ? "weekend" : ""} ${future ? "future" : ""}`}>
+                        <div className="reg-cell">
+                          {cell.map((r) => {
+                            const meta = statusMeta[r.status]
+                            const issues = issuesOf(t, r).length
+                            const waiting = r.status === "In review" ? ` · waiting for ${t.chain[r.step]?.title}` : ""
+                            return (
+                              <button
+                                key={r.id}
+                                className={`reg-tile ${meta.tone} ${issues ? "flagged" : ""}`}
+                                title={`${r.ref} · ${meta.label}${waiting}${r.header.shift ? ` · ${r.header.shift} shift` : ""}${issues ? ` · ${issues} out-of-limit reading${issues === 1 ? "" : "s"}` : ""} · by ${r.createdBy}`}
+                                aria-label={`${r.ref}, ${r.status}${issues ? `, ${issues} flags` : ""}`}
+                                onClick={() => onOpen(r.id)}
+                              >
+                                {shiftBased && r.header.shift ? shiftTag(r.header.shift) : meta.icon}
+                              </button>
+                            )
+                          })}
+                          {!cell.length && routine && !future && <span className="reg-tile missing" title={`No ${t.title} record for ${g} on ${date}`} />}
+                        </div>
+                      </td>
+                    )
+                  })}
+                </tr>
+              )
+            })}
             {!groups.length && (
-              <tr><td colSpan={days + 1} className="ops-muted">No records for this form in {month}.</td></tr>
+              <tr><td colSpan={days + 1} className="reg-empty">No {t.title} records in {new Date(y, m - 1, 1).toLocaleDateString("en", { month: "long", year: "numeric" })}.</td></tr>
             )}
           </tbody>
         </table>
       </div>
-      <p className="ops-muted">Green = approved · amber = in review · red = returned · ring = has non-conformities. Numbers are the shift (1st / 2nd / 3rd); D / N are the 6am–6pm and 6pm–6am shifts on 2-shift wards.</p>
+      <p className="ops-muted reg-hint">Click any tile to open the record. Hover for its reference, status and who it is waiting for.</p>
     </div>
   )
 }

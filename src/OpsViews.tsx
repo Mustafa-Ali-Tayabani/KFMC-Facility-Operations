@@ -2,6 +2,7 @@ import { useState } from "react"
 import Icon from "./Icon"
 import { presenceOf } from "./Deployment"
 import { item, notify, withHistory, type Database, type RecordItem } from "./operations-data"
+import Select from "./Select"
 
 const SHIFT_MINUTES = 480
 const done = (task: RecordItem) => ["Completed", "Closed"].includes(task.status)
@@ -268,7 +269,7 @@ export function HandoverFlow({ db, role, me, worker, onCommit, onOpen }: Handove
                       <strong>{entry.label}</strong>
                       <small>{entry.meta}</small>
                     </span>
-                    <select
+                    <Select
                       aria-label={`Handover flag for ${entry.label}`}
                       value={flags[entry.key] || ""}
                       onChange={(e) => setFlags({ ...flags, [entry.key]: e.target.value })}
@@ -277,7 +278,7 @@ export function HandoverFlow({ db, role, me, worker, onCommit, onOpen }: Handove
                       <option>Priority</option>
                       <option>Needs follow-up</option>
                       <option>Blocked</option>
-                    </select>
+                    </Select>
                   </div>
                 ))}
                 {!lists[current].length && (
@@ -290,7 +291,7 @@ export function HandoverFlow({ db, role, me, worker, onCommit, onOpen }: Handove
               <>
                 <label className="handover-destination">
                   Handover to
-                  <select
+                  <Select
                     value={destination}
                     onChange={(event) => setDestination(event.target.value)}
                   >
@@ -306,7 +307,7 @@ export function HandoverFlow({ db, role, me, worker, onCommit, onOpen }: Handove
                         <option>Duty manager</option>
                       </>
                     )}
-                  </select>
+                  </Select>
                 </label>
                 <div className="handover-recap">
                   {steps.slice(0, 4).map((name) => (

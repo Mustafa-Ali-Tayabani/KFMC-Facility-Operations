@@ -2,6 +2,7 @@ import { useMemo, useState } from "react"
 import Icon from "./Icon"
 import Deployment from "./Deployment"
 import type { Database, RecordItem } from "./operations-data"
+import Select from "./Select"
 
 type Props = {
   db: Database
@@ -228,25 +229,25 @@ export default function ShiftPlanning({
         </label>
         <label>
           Hospital / site
-          <select defaultValue="KFMC Main Campus">
+          <Select defaultValue="KFMC Main Campus">
             <option>KFMC Main Campus</option>
             <option>Rehabilitation Hospital</option>
-          </select>
+          </Select>
         </label>
         <label>
           Shift template
-          <select defaultValue="Morning · 07:00–15:00">
+          <Select defaultValue="Morning · 07:00–15:00">
             <option>Morning · 07:00–15:00</option>
             <option>Afternoon · 15:00–23:00</option>
             <option>Night · 23:00–07:00</option>
-          </select>
+          </Select>
         </label>
         <label>
           Supervisor
-          <select defaultValue="Faisal Al-Harbi">
+          <Select defaultValue="Faisal Al-Harbi">
             <option>Faisal Al-Harbi</option>
             <option>Reem Al-Salem</option>
-          </select>
+          </Select>
         </label>
       </section>
 

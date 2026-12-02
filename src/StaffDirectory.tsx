@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type ChangeEvent } from "react"
 import Icon from "./Icon"
 import { item, type RecordItem } from "./operations-data"
+import Select from "./Select"
 
 type Props = {
   staff: RecordItem[]
@@ -196,7 +197,7 @@ export default function StaffDirectory({
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
-        <select
+        <Select
           aria-label="Staff category"
           value={category}
           onChange={(event) => setCategory(event.target.value)}
@@ -204,8 +205,8 @@ export default function StaffDirectory({
           {categories.map((option) => (
             <option key={option}>{option}</option>
           ))}
-        </select>
-        <select
+        </Select>
+        <Select
           aria-label="Staff status"
           value={status}
           onChange={(event) => setStatus(event.target.value)}
@@ -213,7 +214,7 @@ export default function StaffDirectory({
           {statuses.map((option) => (
             <option key={option}>{option}</option>
           ))}
-        </select>
+        </Select>
         <span>{visible.length} staff shown</span>
       </div>
 

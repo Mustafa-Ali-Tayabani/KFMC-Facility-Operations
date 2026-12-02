@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react"
 import Icon, { type IconName } from "./Icon"
+import Select from "./Select"
 
 const categoryOf = (event: string) => {
   if (/stock|supply|inventory|issue/i.test(event)) return "Inventory"
@@ -61,9 +62,9 @@ export default function ActivityLogView({ events }: { events: string[] }) {
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
-          <select value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Activity category">
+          <Select value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Activity category">
             {["All", "Tasks", "Inventory", "Workforce", "Handover"].map((option) => <option key={option}>{option}</option>)}
-          </select>
+          </Select>
         </div>
         <div className="activity-timeline">
           {visible.map((event, index) => {

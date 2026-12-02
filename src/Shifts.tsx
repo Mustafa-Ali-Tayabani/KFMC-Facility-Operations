@@ -8,6 +8,7 @@ import {
   type Database,
   type RecordItem,
 } from "./operations-data"
+import Select from "./Select"
 
 type Commit = (next: Database, message: string) => unknown
 type Confirm = (
@@ -297,14 +298,14 @@ export function ShiftManagement({
             </div>
             <label>
               Shift type
-              <select
+              <Select
                 value={draft.category}
                 onChange={(e) => setDraft({ ...draft, category: e.target.value })}
               >
                 {["Day", "Evening", "Night", "Office", "On-call"].map((type) => (
                   <option key={type}>{type}</option>
                 ))}
-              </select>
+              </Select>
             </label>
             <fieldset>
               <legend>Working days</legend>
@@ -534,11 +535,11 @@ export function ShiftAssignment({
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
-        <select aria-label="Staff category" value={category} onChange={(e) => setCategory(e.target.value)}>
+        <Select aria-label="Staff category" value={category} onChange={(e) => setCategory(e.target.value)}>
           {categories.map((c) => (
             <option key={c}>{c}</option>
           ))}
-        </select>
+        </Select>
         <button onClick={copyPreviousWeek}>
           <Icon name="arrow" size={15} /> Copy previous week
         </button>
@@ -550,7 +551,7 @@ export function ShiftAssignment({
           <strong>{picked.size} selected</strong>
           <label>
             Shift
-            <select value={bulkShift} onChange={(e) => setBulkShift(e.target.value)}>
+            <Select value={bulkShift} onChange={(e) => setBulkShift(e.target.value)}>
               {activeShifts.map((s) => (
                 <option key={s.id} value={s.title}>
                   {s.title} · {s.plannedStart}–{s.endTime}
@@ -558,7 +559,7 @@ export function ShiftAssignment({
               ))}
               <option value="Off">Rest day</option>
               <option value="Leave">Leave</option>
-            </select>
+            </Select>
           </label>
           <div className="shift-day-toggles">
             {weekdays.map((day, i) => (
@@ -640,7 +641,7 @@ export function ShiftAssignment({
                   const warn = restWarning(person.title, i)
                   return (
                     <td key={key} className={key === today ? "today" : ""}>
-                      <select
+                      <Select
                         aria-label={`${person.title} · ${weekdays[i]} ${dates[i].getDate()}`}
                         className={`roster-chip ${shift ? "shift" : v ? v.toLowerCase() : "empty"} ${warn ? "warn" : ""}`}
                         style={shift ? ({ "--shift": shift.color } as CSSProperties) : undefined}
@@ -662,7 +663,7 @@ export function ShiftAssignment({
                         {v && !shift && !["Off", "Leave"].includes(v) && <option value={v}>{v}</option>}
                         <option value="Off">Off</option>
                         <option value="Leave">Leave</option>
-                      </select>
+                      </Select>
                     </td>
                   )
                 })}

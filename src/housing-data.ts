@@ -140,7 +140,7 @@ export const relocationReasons = [
   "Share with specific partner",
 ]
 /** Stage 4 of Form 8.5, titled as on the paper form. */
-export const chairApproval = "Approval · Chairperson, Housing Planning and Residents Relations Department"
+export const chairApproval = "Planning & Residents Relations approval"
 export const otherReasons = "Other reasons"
 export const floorName = (n: number) => (n === 0 ? "Ground" : `${n}${n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th"}`)
 export const stagesFor = (kind: RequestKind): Stage[] =>
@@ -375,6 +375,14 @@ export function mapMovementType(raw: unknown): MovementType | null {
   if (has("انتقال", "تغير سكن", "تغيير سكن", "تغير السكن", "تغيير السكن", "relocation")) return "Relocation"
   if (has("تسكين جديد", "دخول السكن", "دخول سكن", "live-in", "live in", "livein")) return "Live-In"
   return null
+}
+
+/** Housing status of a person: housed, waiting for a unit, or no longer at KFMC (latest movement is a final Exit). */
+export type ResidentState = "Housed" | "Awaiting unit" | "Left KFMC"
+export function residentState(db: HousingDb, r: Resident): ResidentState {
+  if (r.unitId) return "Housed"
+  const last = db.movements.filter((m) => m.residentId === r.id).sort((a, b) => b.date.localeCompare(a.date))[0]
+  return last?.type === "Exit" ? "Left KFMC" : "Awaiting unit"
 }
 
 /** Units counted in occupancy: staff housing only (not guest, office or special-purpose units). */

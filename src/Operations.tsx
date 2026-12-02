@@ -35,6 +35,7 @@ import ActivityLogView from "./ActivityLogView"
 import { ShiftAssignment, ShiftManagement } from "./Shifts"
 import StockUtilization from "./StockUtilization"
 import FormsModule from "./FormsModule"
+import Select from "./Select"
 
 type Props = {
   role: string
@@ -190,7 +191,7 @@ function OptionSelect({
       />
     )
   return (
-    <select
+    <Select
       required
       value={value}
       onChange={(e) => {
@@ -207,7 +208,7 @@ function OptionSelect({
         </option>
       ))}
       <option value="__new">+ Add new…</option>
-    </select>
+    </Select>
   )
 }
 
@@ -1284,7 +1285,7 @@ export default function Operations({
                 </div>
               )}
             </span>
-            <select
+            <Select
               className="role-switcher"
               aria-label="Demonstration role"
               value={role}
@@ -1303,7 +1304,7 @@ export default function Operations({
               ].map((demoRole) => (
                 <option key={demoRole}>{demoRole}</option>
               ))}
-            </select>
+            </Select>
             {supervisor && (
               <button onClick={() => onSwitch(mobile ? "web" : "mobile")}>
                 {mobile ? "Web view" : "Mobile view"}
@@ -1679,7 +1680,7 @@ export default function Operations({
                     ))}
                   </div>
                 )}
-                <select
+                <Select
                   className="m-hide"
                   aria-label={
                     source === "Inventory" ? "Filter category" : "Filter status"
@@ -1697,7 +1698,7 @@ export default function Operations({
                   ].map((s) => (
                     <option key={s}>{s}</option>
                   ))}
-                </select>
+                </Select>
                 {active === "Tasks" && (
                   <div className="ops-view-switch" aria-label="Task view">
                     <button
@@ -2094,7 +2095,7 @@ export default function Operations({
                 <label>
                   <Icon name="people" size={18} />
                   <span>Demo role</span>
-                  <select
+                  <Select
                     value={role}
                     onChange={(event) => {
                       setMobileMenu(false)
@@ -2105,7 +2106,7 @@ export default function Operations({
                     {["Supervisor", "Operations Manager", "Storekeeper", "Cleaner", "Guard", "QBS Admin"].map((r) => (
                       <option key={r}>{r}</option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
                 <button
                   className="m-signout"
@@ -2224,7 +2225,7 @@ export default function Operations({
                               ? "Item requested"
                               : "Name / title"}
                   {source === "Supply Requests" ? (
-                    <select
+                    <Select
                       required
                       value={selected.title}
                       onChange={(e) => {
@@ -2239,7 +2240,7 @@ export default function Operations({
                           {stock.usageDays ? ` · ${stock.usageDays}-day usage` : ""}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   ) : (
                     <input
                       required
@@ -2286,7 +2287,7 @@ export default function Operations({
                 <div className="ops-form-grid">
                   <label>
                     Location
-                    <select
+                    <Select
                       value={selected.location}
                       onChange={(e) => {
                         const loc = db.records.Locations.find(
@@ -2302,11 +2303,11 @@ export default function Operations({
                       {db.records.Locations.map((l) => (
                         <option key={l.id}>{l.title}</option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                   <label>
                     Assigned to
-                    <select
+                    <Select
                       disabled={worker}
                       value={selected.assignee}
                       onChange={(e) => patch("assignee", e.target.value)}
@@ -2314,7 +2315,7 @@ export default function Operations({
                       {db.records["Staff & Roster"].map((s) => (
                         <option key={s.id}>{s.title}</option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                 </div>
                 )}
@@ -2331,7 +2332,7 @@ export default function Operations({
                       </label>
                       <label>
                         Staff category
-                        <select
+                        <Select
                           value={selected.category}
                           onChange={(e) => patch("category", e.target.value)}
                         >
@@ -2345,7 +2346,7 @@ export default function Operations({
                           ].map((category) => (
                             <option key={category}>{category}</option>
                           ))}
-                        </select>
+                        </Select>
                       </label>
                     </div>
                     <div className="ops-form-grid">
@@ -2359,7 +2360,7 @@ export default function Operations({
                       </label>
                       <label>
                         Default shift
-                        <select
+                        <Select
                           value={selected.location}
                           onChange={(e) => patch("location", e.target.value)}
                         >
@@ -2373,7 +2374,7 @@ export default function Operations({
                           ].map((shift) => (
                             <option key={shift}>{shift}</option>
                           ))}
-                        </select>
+                        </Select>
                       </label>
                     </div>
                     <div className="ops-form-grid">
@@ -2428,7 +2429,7 @@ export default function Operations({
                     </div>
                     <label>
                       Availability status
-                      <select
+                      <Select
                         value={selected.status}
                         onChange={(e) => patch("status", e.target.value)}
                       >
@@ -2443,7 +2444,7 @@ export default function Operations({
                         ].map((status) => (
                           <option key={status}>{status}</option>
                         ))}
-                      </select>
+                      </Select>
                     </label>
                   </>
                 )}
@@ -2459,7 +2460,7 @@ export default function Operations({
                     </label>
                     <label>
                       Request category
-                      <select
+                      <Select
                         value={selected.category}
                         onChange={(e) => patch("category", e.target.value)}
                       >
@@ -2473,7 +2474,7 @@ export default function Operations({
                         ].map((category) => (
                           <option key={category}>{category}</option>
                         ))}
-                      </select>
+                      </Select>
                     </label>
                     <label>
                       SLA target
@@ -2517,14 +2518,14 @@ export default function Operations({
                       </label>
                       <label>
                         Location type
-                        <select
+                        <Select
                           value={selected.category}
                           onChange={(e) => patch("category", e.target.value)}
                         >
                           {["Campus", "Building", "Floor", "Cleaning zone", "Store", "Service area"].map((type) => (
                             <option key={type}>{type}</option>
                           ))}
-                        </select>
+                        </Select>
                       </label>
                     </div>
                   </>
@@ -2533,14 +2534,14 @@ export default function Operations({
                   <div className="ops-form-grid">
                     <label>
                       Checklist category
-                      <select
+                      <Select
                         value={selected.category}
                         onChange={(e) => patch("category", e.target.value)}
                       >
                         {["Ward", "Washroom", "Terminal", "Public area", "Clinical corridor"].map((category) => (
                           <option key={category}>{category}</option>
                         ))}
-                      </select>
+                      </Select>
                     </label>
                     <label>
                       Estimated minutes
@@ -2559,14 +2560,14 @@ export default function Operations({
                   <div className="ops-form-grid">
                     <label>
                       Priority
-                      <select
+                      <Select
                         value={selected.priority}
                         onChange={(e) => patch("priority", e.target.value)}
                       >
                         {["Normal", "High", "Urgent"].map((s) => (
                           <option key={s}>{s}</option>
                         ))}
-                      </select>
+                      </Select>
                     </label>
                     <label>
                       Due time
@@ -2580,7 +2581,7 @@ export default function Operations({
                     {source === "Tasks" && (
                       <label>
                         Recurrence
-                        <select
+                        <Select
                           value={selected.recurrence || "One-time"}
                           onChange={(e) => patch("recurrence", e.target.value)}
                         >
@@ -2594,7 +2595,7 @@ export default function Operations({
                           ].map((s) => (
                             <option key={s}>{s}</option>
                           ))}
-                        </select>
+                        </Select>
                       </label>
                     )}
                   </div>
@@ -2644,14 +2645,14 @@ export default function Operations({
                   <div className="ops-form-grid">
                     <label>
                       Category
-                      <select
+                      <Select
                         value={selected.category}
                         onChange={(e) => patch("category", e.target.value)}
                       >
                         {inventoryCategories.map((category) => (
                           <option key={category}>{category}</option>
                         ))}
-                      </select>
+                      </Select>
                     </label>
                     <label>
                       Unit of measure
@@ -3097,18 +3098,18 @@ export default function Operations({
                           <div className="ops-form-grid">
                             <label>
                               Issue to
-                              <select value={assignTo} onChange={(e) => setAssignTo(e.target.value)}>
+                              <Select value={assignTo} onChange={(e) => setAssignTo(e.target.value)}>
                                 <option value="">Select staff member</option>
                                 {eligibleStaff.map((p2) => (
                                   <option key={p2.id} value={p2.title}>
                                     {p2.title} · {p2.notes.split("·")[1]?.trim() || p2.notes}
                                   </option>
                                 ))}
-                              </select>
+                              </Select>
                             </label>
                             <label>
                               Zone / task
-                              <select value={issueZone} onChange={(e) => setIssueZone(e.target.value)}>
+                              <Select value={issueZone} onChange={(e) => setIssueZone(e.target.value)}>
                                 <option value="">Select zone or task</option>
                                 {tasks
                                   .filter((t) => (!assignTo || t.assignee === assignTo) && !["Completed", "Closed"].includes(t.status))
@@ -3122,7 +3123,7 @@ export default function Operations({
                                     Zone · {l.title}
                                   </option>
                                 ))}
-                              </select>
+                              </Select>
                             </label>
                             <label>
                               Quantity ({selected.unit})
@@ -3155,14 +3156,14 @@ export default function Operations({
                 {source === "Tasks" && supervisor && !["Completed", "Closed"].includes(selected.status) && (
                   <div className="ops-reassign">
                     <h3>{selected.status === "Unassigned" ? "Assign worker" : "Reassign task"}</h3>
-                    <select value={assignTo} onChange={(e) => setAssignTo(e.target.value)} aria-label="Replacement worker">
+                    <Select value={assignTo} onChange={(e) => setAssignTo(e.target.value)} aria-label="Replacement worker">
                       <option value="">Select eligible worker</option>
                       {eligibleStaff.map((person) => (
                         <option key={person.id} value={person.title}>
                           {person.title} · {workload(person.title)} open tasks · {person.status}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                     <input placeholder="Reason (required)" value={reason} onChange={(e) => setReason(e.target.value)} />
                     <button onClick={reassign}>
                       <Icon name="people" size={15} /> Confirm & notify
@@ -3172,14 +3173,14 @@ export default function Operations({
                 {source === "Service Requests" && selected.status === "Open" && supervisor && (
                   <div className="ops-reassign">
                     <h3>Dispatch to available worker</h3>
-                    <select value={assignTo} onChange={(e) => setAssignTo(e.target.value)} aria-label="Dispatch worker">
+                    <Select value={assignTo} onChange={(e) => setAssignTo(e.target.value)} aria-label="Dispatch worker">
                       <option value="">Auto-select ({eligibleStaff[0]?.title || "none available"})</option>
                       {eligibleStaff.map((person) => (
                         <option key={person.id} value={person.title}>
                           {person.title} · {workload(person.title)} open tasks · {person.status}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                     <p className="ops-muted">
                       SLA target {new Date(selected.sla).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                       {new Date(selected.sla).getTime() < Date.now() ? " · breached" : new Date(selected.sla).getTime() - Date.now() < 30 * 60000 ? " · approaching" : ""}

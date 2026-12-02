@@ -18,6 +18,7 @@ import {
   useHousing,
 } from "./HousingViews"
 import { isLive, stagesFor, type RequestKind } from "./housing-data"
+import Select from "./Select"
 
 type Props = {
   dept: Exclude<DeptId, "housekeeping">
@@ -184,9 +185,9 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
               <strong>{nav.label}</strong>
             </div>
             <div>
-              <select className="role-switcher" aria-label="Demonstration role" value={role} onChange={(e) => onRoleChange(e.target.value)}>
+              <Select className="role-switcher" aria-label="Demonstration role" value={role} onChange={(e) => onRoleChange(e.target.value)}>
                 {accounts.map((a) => <option key={a.role}>{a.role}</option>)}
-              </select>
+              </Select>
               {accounts.find((a) => a.role === role)?.apps.includes("mobile") && <button onClick={() => onSwitch("mobile")}>Mobile view</button>}
               <span className="ops-avatar" title={person}>{person.replace(/^(Dr\.|Eng\.|Chef) /, "").split(" ").map((s) => s[0]).slice(0, 2).join("")}</span>
               <button onClick={onSignOut}>Sign out</button>

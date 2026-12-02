@@ -28,6 +28,7 @@ import {
   type FormTemplate,
   type FormsDb,
 } from "./forms-data"
+import Select from "./Select"
 
 export type FormsTab = "signoffs" | "records" | "library" | "register"
 type Props = {
@@ -252,9 +253,9 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
               <Icon name="search" size={15} />
               <input placeholder="Search ref, form, room, ward…" value={query} onChange={(e) => setQuery(e.target.value)} />
             </span>
-            <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
+            <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
               {["All", "Draft", "In review", "Returned", "Approved"].map((s) => <option key={s}>{s}</option>)}
-            </select>
+            </Select>
           </div>
           <div className="forms-list">
             {records.map((r) => <RecordRow key={r.id} record={r} onOpen={() => setOpenId(r.id)} />)}
@@ -321,10 +322,10 @@ function Cell({ col, value, issue, limit, onChange, disabled }: { col: Column; v
   }
   if (col.type === "select" || col.type === "rating")
     return (
-      <select className={issue ? "bad" : ""} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} aria-label={col.label}>
+      <Select className={issue ? "bad" : ""} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} aria-label={col.label}>
         <option value="">—</option>
         {col.options?.map((o) => <option key={o}>{o}</option>)}
-      </select>
+      </Select>
     )
   return (
     <span className={`forms-input ${issue ? "bad" : ""}`}>
@@ -387,10 +388,10 @@ function FormEditor({ record, mobile, error, onChange, onCancel, onSave }: { rec
           <label key={h.key}>
             {h.label}
             {h.type === "select" ? (
-              <select value={record.header[h.key] || ""} onChange={(e) => onChange({ ...record, header: { ...record.header, [h.key]: e.target.value } })}>
+              <Select value={record.header[h.key] || ""} onChange={(e) => onChange({ ...record, header: { ...record.header, [h.key]: e.target.value } })}>
                 <option value="">Select…</option>
                 {optionsOf(h, record.header).map((o) => <option key={o}>{o}</option>)}
-              </select>
+              </Select>
             ) : (
               <input type={h.type === "date" ? "date" : h.type === "time" ? "time" : h.type === "number" ? "number" : "text"} value={record.header[h.key] || ""} onChange={(e) => onChange({ ...record, header: { ...record.header, [h.key]: e.target.value } })} />
             )}
@@ -658,9 +659,9 @@ function Register({ db, templates: list, onOpen }: { db: FormsDb; templates: For
   return (
     <div className="forms-register">
       <div className="forms-toolbar">
-        <select value={templateId} onChange={(e) => setTemplateId(e.target.value)} aria-label="Form">
+        <Select value={templateId} onChange={(e) => setTemplateId(e.target.value)} aria-label="Form">
           {list.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.title}</option>)}
-        </select>
+        </Select>
         <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month" />
         <span className="ops-muted">{recs.length} records · grouped by {t.header.find((h) => h.key === key)?.label || "date"}</span>
       </div>

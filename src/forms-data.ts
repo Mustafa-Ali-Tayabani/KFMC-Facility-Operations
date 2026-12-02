@@ -785,7 +785,13 @@ export type FormRecord = {
   rev?: number
   /** Saved on this device while offline; sent when the connection returns (D7). */
   pendingSync?: boolean
+  /** Earlier versions, kept when the record is returned or an approved record is amended. Never edited. */
+  versions?: RecordVersion[]
+  /** Number of controlled amendments made after approval. */
+  amendments?: number
 }
+export type RecordVersion = { at: string; by: string; reason: string; kind: "Returned" | "Amendment"; status: FormRecord["status"]; header: Record<string, string>; values: Record<string, string>; extraRows: Record<number, string[]>; remarks: string; signatures: Signature[] }
+export const snapshot = (rec: FormRecord, by: string, reason: string, kind: RecordVersion["kind"]): RecordVersion => ({ at: new Date().toISOString(), by, reason, kind, status: rec.status, header: rec.header, values: rec.values, extraRows: rec.extraRows, remarks: rec.remarks, signatures: rec.signatures })
 
 export const cellKey = (s: number, r: number, c: string) => `${s}:${r}:${c}`
 type RecLike = Pick<FormRecord, "values" | "header" | "extraRows">

@@ -4,6 +4,7 @@ import Operations from "./Operations"
 import DeptWorkspace from "./DeptWorkspace"
 import Icon, { type IconName } from "./Icon"
 import DeviceFrame from "./DeviceFrame"
+import { bootEngine } from "./form-links"
 import { accountFor, accounts, departments, deptOf, type Account, type AppKind, type DeptId } from "./departments"
 
 type AppMode = "entry" | "login" | "web" | "mobile"
@@ -172,6 +173,12 @@ export default function App() {
   const person = account?.person || role
 
   const persist = (s: Session) => window.sessionStorage.setItem("qbs-session", JSON.stringify(s))
+  // Shared engine: raise findings for records submitted before it existed, escalate overdue items.
+  useEffect(() => {
+    bootEngine()
+    const timer = window.setInterval(bootEngine, 60000)
+    return () => window.clearInterval(timer)
+  }, [])
   useEffect(() => {
     const saved = window.sessionStorage.getItem("qbs-session")
     if (!saved) return

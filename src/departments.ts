@@ -50,7 +50,7 @@ export const departments: Department[] = [
     nameAr: "إدارة الخدمات المساندة",
     unit: "Executive Management · Facility Support Services",
     contractor: "KFMC",
-    tagline: "Cross-department compliance, approvals and occupancy",
+    tagline: "Cross-department compliance, approvals, service desk and occupancy",
     color: "#163e32",
   },
 ]
@@ -106,6 +106,9 @@ export const accounts: Account[] = [
   { username: "director", password: "dir123", role: "Support Services Director", dept: "executive", apps: ["web"], person: "Eng. Ahmed Al-Kathiri" },
   { username: "ssacct", password: "ssacct123", role: "Support Services Accountant", dept: "executive", apps: ["web"], person: "Abdullah Al-Zulfah" },
   { username: "execdir", password: "exec123", role: "Executive Director of Operations", dept: "executive", apps: ["web"], person: "Eng. Abdulaziz Al-Sudairi" },
+  // Support service desk — proposed roles (KFMC supplied no Support forms or job titles yet).
+  { username: "scoord", password: "scoord123", role: "Support Coordinator", dept: "executive", apps: ["web", "mobile"], person: "Noura Al-Faraj" },
+  { username: "stech", password: "stech123", role: "Support Technician", dept: "executive", apps: ["mobile", "web"], person: "Waleed Al-Enezi" },
 ]
 
 export const deptOf = (id: DeptId) => departments.find((d) => d.id === id) || departments[0]

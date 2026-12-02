@@ -1,8 +1,25 @@
 import type { ReactNode } from "react"
 
-export type IconName = "activity" | "alert" | "arrow" | "bell" | "box" | "building" | "calendar" | "camera" | "check" | "chevron" | "clipboard" | "clock" | "grid" | "home" | "logout" | "menu" | "monitor" | "people" | "phone" | "plus" | "report" | "scan" | "search" | "shield" | "sparkles" | "tasks" | "trend"
+export type IconName = "activity" | "alert" | "arrow" | "bell" | "box" | "building" | "calendar" | "camera" | "check" | "chevron" | "clipboard" | "clock" | "grid" | "home" | "logout" | "menu" | "monitor" | "people" | "phone" | "plus" | "report" | "scan" | "search" | "shield" | "sparkles" | "tasks" | "trend" | "link" | "wrench" | "inbox"
 
 const paths: Record<IconName, ReactNode> = {
+  link: (
+    <>
+      <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
+      <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+    </>
+  ),
+  wrench: (
+    <>
+      <path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.8-.7-.7-2.8Z" />
+    </>
+  ),
+  inbox: (
+    <>
+      <path d="M22 12h-6l-2 3h-4l-2-3H2" />
+      <path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6Z" />
+    </>
+  ),
   logout: (
     <>
       <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />

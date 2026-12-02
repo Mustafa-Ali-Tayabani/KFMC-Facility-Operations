@@ -385,6 +385,22 @@ export function residentState(db: HousingDb, r: Resident): ResidentState {
   return last?.type === "Exit" ? "Left KFMC" : "Awaiting unit"
 }
 
+/**
+ * Why a resident can't start another request of this kind: an Accommodation / Relocation (Form 8.5)
+ * still in progress, an active waiting-list entry, or — for evacuation — an open evacuation. Null when free.
+ */
+export function blockingRequest(db: HousingDb, residentId: string, kind: RequestKind): string | null {
+  const is85 = kind !== "Evacuation"
+  const open = db.requests.find((q) => q.residentId === residentId && q.status === "In progress" && (q.kind === "Evacuation") !== is85)
+  if (open) return `already has ${open.ref} in progress (stage ${open.stage + 1}/${stagesFor(open.kind).length})`
+  if (is85) {
+    const r = db.residents.find((x) => x.id === residentId)
+    const w = db.waiting.find((x) => (x.residentId === residentId || (r && x.empNo === r.kfmcId)) && (x.action === "Pending" || x.action === "Planned"))
+    if (w) return `already on the waiting list${w.requestRef ? ` (${w.requestRef})` : ""} — ${w.action.toLowerCase()}`
+  }
+  return null
+}
+
 /** Units counted in occupancy: staff housing only (not guest, office or special-purpose units). */
 export const isLive = (u: Unit) => u.use === "Staff"
 export const nextRegisterRef = (db: HousingDb) => {

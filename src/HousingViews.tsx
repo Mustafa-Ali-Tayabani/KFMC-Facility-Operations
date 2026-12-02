@@ -18,6 +18,7 @@ import {
   otherReasons,
   nextRegisterRef,
   residentState,
+  blockingRequest,
   mapMovementType,
   type UnitUse,
   type RegisterStatus,
@@ -803,6 +804,8 @@ function NewRequest({ db, kind, role, me, person, onClose, onSave }: { db: Housi
       rid = r.id
     }
     if (!rid) return setError("Choose the resident.")
+    const busy = blockingRequest(next, rid, kind)
+    if (busy) return setError(`${residentOf(next, rid)?.name} ${busy}. Finish or close it before starting a new ${kind.toLowerCase()} request.`)
     if (kind === "Relocation" && !residentOf(next, rid)?.unitId) return setError("A relocation needs a resident who is currently housed — use an accommodation request for someone outside housing.")
     if (kind !== "Evacuation" && !reqGroup) return setError("Choose the required housing group (Form 8.5 · Required unit no.).")
     if (kind === "Evacuation" && (!form.lastWorkingDay || !form.maximo)) return setError("Last working day and MAXIMO number are required (Form 8.3).")
@@ -845,12 +848,18 @@ function NewRequest({ db, kind, role, me, person, onClose, onSave }: { db: Housi
             if (u) { setReqGroup(u.group); setReqUnit("") }
           }}>
             <option value="">{kind === "Accommodation" ? "New arrival (not yet in the system)" : "Select the resident…"}</option>
-            {db.residents.filter((r) => (kind === "Accommodation" ? residentState(db, r) === "Awaiting unit" : r.unitId)).sort((a, b) => a.name.localeCompare(b.name)).map((r) => <option key={r.id} value={r.id}>{r.name} · {r.kfmcId}{r.unitId ? ` · ${unitName(db, r.unitId)}` : ""}</option>)}
+            {db.residents.filter((r) => (kind === "Accommodation" ? residentState(db, r) === "Awaiting unit" : r.unitId)).sort((a, b) => Number(!!blockingRequest(db, a.id, kind)) - Number(!!blockingRequest(db, b.id, kind)) || a.name.localeCompare(b.name)).map((r) => {
+              const busy = blockingRequest(db, r.id, kind)
+              return <option key={r.id} value={r.id} disabled={!!busy}>{r.name} · {r.kfmcId}{r.unitId ? ` · ${unitName(db, r.unitId)}` : ""}{busy ? ` — ${busy}` : ""}</option>
+            })}
           </Select>
         </label>
       )}
       {newArrival && <ResidentFields db={db} d={fresh} onChange={(x) => { setFresh(x); setError("") }} />}
       {resident && <ResidentCard r={resident} />}
+      {resident && blockingRequest(db, resident.id, kind) && (
+        <div className="form-error"><Icon name="alert" size={16} /> {resident.name} {blockingRequest(db, resident.id, kind)}. A new {kind.toLowerCase()} request can't be started until it is finished or closed.</div>
+      )}
       {kind === "Evacuation" ? (
         <div className="hs-form-grid">
           <label className="hs-field">Housing unit no.<input disabled value={unitName(db, resident?.unitId)} /></label>
@@ -891,7 +900,7 @@ function NewRequest({ db, kind, role, me, person, onClose, onSave }: { db: Housi
         </>
       )}
       {error && <div className="form-error"><Icon name="alert" size={16} /> {error}</div>}
-      <footer className="hs-foot"><button onClick={onClose}>Cancel</button><button className="ops-primary" onClick={submit}>Sign & submit</button></footer>
+      <footer className="hs-foot"><button onClick={onClose}>Cancel</button><button className="ops-primary" disabled={!!(resident && blockingRequest(db, resident.id, kind))} onClick={submit}>Sign & submit</button></footer>
     </Panel>
   )
 }

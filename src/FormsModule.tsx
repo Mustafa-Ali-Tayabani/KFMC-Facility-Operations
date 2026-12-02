@@ -39,6 +39,8 @@ import {
   type FormsDb,
 } from "./forms-data"
 import Select from "./Select"
+import { isAr, t as tr, tf } from "./i18n"
+import { isOnline, useOnline } from "./net"
 
 export type FormsTab = "today" | "signoffs" | "records" | "library" | "register"
 type Props = {
@@ -57,6 +59,18 @@ const when = (iso: string) =>
 const today = () => new Date().toISOString().slice(0, 10)
 const statusTone = (s: FormRecord["status"]) => (s === "Approved" ? "ok" : s === "Returned" ? "bad" : s === "Draft" ? "" : "warn")
 
+const UNSAVED_KEY = "kfmc-form-unsaved"
+/** The form that was being filled on this device, if this role may still fill it. */
+function keptDraft(role: string): FormRecord | null {
+  try {
+    const kept = JSON.parse(localStorage.getItem(UNSAVED_KEY) || "null") as FormRecord | null
+    const t = kept && templateOf(kept)
+    return kept && t && canFill(t, role) ? kept : null
+  } catch {
+    return null
+  }
+}
+
 /** Shared hook so dashboards read the same form records the module writes. */
 export function useForms() {
   const [db, setDb] = useState<FormsDb>(loadForms)
@@ -65,7 +79,13 @@ export function useForms() {
     window.addEventListener("storage", sync)
     return () => window.removeEventListener("storage", sync)
   }, [])
-  const commit = (next: FormsDb) => {
+  const commit = (input: FormsDb) => {
+    // Offline (D7): every record this write changes stays on the device, flagged to sync later.
+    let next = input
+    if (!isOnline()) {
+      const before = new Map(loadForms().records.map((r) => [r.id, r]))
+      next = { ...input, records: input.records.map((r) => (before.get(r.id) === r || JSON.stringify(before.get(r.id)) === JSON.stringify(r) ? r : { ...r, pendingSync: true })) }
+    }
     try {
       saveForms(next)
       setDb(next)
@@ -75,6 +95,23 @@ export function useForms() {
     }
   }
   return [db, commit] as const
+}
+
+/** Sends records kept on the device while offline. Returns how many were sent. */
+export function syncPending(): number {
+  const db = loadForms()
+  const waiting = db.records.filter((r) => r.pendingSync).length
+  if (!waiting || !isOnline()) return 0
+  saveForms({ ...db, records: db.records.map((r) => (r.pendingSync ? { ...r, pendingSync: false } : r)) })
+  window.dispatchEvent(new StorageEvent("storage", { key: formsKey }))
+  return waiting
+}
+
+/** Small "Offline – will sync" badge (D7). */
+export function SyncBadge({ record }: { record?: FormRecord }) {
+  const online = useOnline()
+  if (record ? !record.pendingSync : online) return null
+  return <b className="sync-badge" title={tr("Saved on this device. It will be sent when the connection returns.")}><i /> {online ? tr("Sending…") : tr("Offline – will sync")}</b>
 }
 
 /** Meal from the clock (D4): breakfast until 10:30, lunch until 16:00, then dinner. */
@@ -125,7 +162,8 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
   const [tab, setTab] = useState<FormsTab>(initialTab || defaultTab)
   const [openId, setOpenId] = useState<string | null>(() => takePendingOpen("form"))
   useEffect(() => clearPendingOpen(), [])
-  const [draft, setDraft] = useState<FormRecord | null>(null)
+  const [restored] = useState(() => (openId ? null : keptDraft(role)))
+  const [draft, setDraft] = useState<FormRecord | null>(restored)
   const [query, setQuery] = useState("")
   const [libQuery, setLibQuery] = useState("")
   const [status, setStatus] = useState("All")
@@ -135,6 +173,21 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
   const [bulk, setBulk] = useState(false)
   const [error, setError] = useState<string[]>([])
   const toast = (m: string) => onToast?.(m)
+  const online = useOnline()
+  useEffect(() => {
+    if (!online) return
+    const sent = syncPending()
+    if (sent) toast(tr(sent === 1 ? "Back online · 1 record synced" : "Back online · {n} records synced", { n: sent }))
+  }, [online])
+  // D7: the form being filled is kept on the device after every change, so a dropped connection,
+  // a closed tab or a crash never loses it. It is restored the next time Forms opens.
+  useEffect(() => {
+    if (draft) localStorage.setItem(UNSAVED_KEY, JSON.stringify(draft))
+    else localStorage.removeItem(UNSAVED_KEY)
+  }, [draft])
+  useEffect(() => {
+    if (restored) toast(tr("Unsent form restored from this device"))
+  }, [])
   const profile = accountFor(role)?.profile || {}
 
   const records = db.records
@@ -287,15 +340,15 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
           {signQueue.length > 0 && (
             <div className="fx-bulk">
               <span>{signQueue.length} waiting · {clean.length} without flags · {signQueue.length - clean.length} flagged (open one by one)</span>
-              <button className="ops-primary" disabled={!clean.length} onClick={() => setBulk(true)}><Icon name="check" size={14} /> Sign all without flags</button>
+              <button className="ops-primary" disabled={!clean.length} onClick={() => setBulk(true)}><Icon name="check" size={14} /> {tr("Sign all without flags")}</button>
             </div>
           )}
           {signQueue.map((r) => <RecordRow key={r.id} record={r} onOpen={() => setOpenId(r.id)} highlight />)}
           {!signQueue.length && (
             <div className="forms-empty">
               <Icon name="check" size={22} />
-              <strong>Nothing waiting for your signature</strong>
-              <p>Records reach you when the previous person in the sign-off chain signs.</p>
+              <strong>{tr("Nothing waiting for your signature")}</strong>
+              <p>{tr("Records reach you when the previous person in the sign-off chain signs.")}</p>
             </div>
           )}
           {bulk && (
@@ -309,7 +362,7 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
                     return <li key={r.id}><strong>{r.ref}</strong> · {t.title} · {t.chain[r.step]?.label}<small>{Object.values(r.header).filter(Boolean).slice(0, 3).join(" · ")} · by {r.createdBy}</small></li>
                   })}
                 </ul>
-                <footer><button onClick={() => setBulk(false)}>Cancel</button><button className="ops-primary" onClick={signAllClean}>Sign {clean.length}</button></footer>
+                <footer><button onClick={() => setBulk(false)}>{tr("Cancel")}</button><button className="ops-primary" onClick={signAllClean}>Sign {clean.length}</button></footer>
               </section>
             </div>
           )}
@@ -321,7 +374,7 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
           <div className="forms-toolbar">
             <span className="forms-search">
               <Icon name="search" size={15} />
-              <input placeholder="Search forms by name or code…" value={libQuery} onChange={(e) => setLibQuery(e.target.value)} />
+              <input placeholder={tr("Search forms by name or code…")} value={libQuery} onChange={(e) => setLibQuery(e.target.value)} />
             </span>
             {supervisor && (
               <label className="reg-toggle"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show all forms (view-only for forms you don't fill)</label>
@@ -346,7 +399,7 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
                   onView={() => { setFormFilter(t.id); setTab("records") }}
                 />
               ))}
-            {!libraryForms.length && <p className="ops-muted">No forms to start for your role.</p>}
+            {!libraryForms.length && <p className="ops-muted">{tr("No forms to start for your role.")}</p>}
           </div>
         </>
       )}
@@ -356,10 +409,10 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
           <div className="forms-toolbar">
             <span className="forms-search">
               <Icon name="search" size={15} />
-              <input placeholder="Search ref, form, room, ward…" value={query} onChange={(e) => setQuery(e.target.value)} />
+              <input placeholder={tr("Search ref, form, room, ward…")} value={query} onChange={(e) => setQuery(e.target.value)} />
             </span>
             <Select value={formFilter} onChange={(e) => setFormFilter(e.target.value)} aria-label="Form">
-              <option value="All">All forms</option>
+              <option value="All">{tr("All forms")}</option>
               {visible.map((t) => <option key={t.id} value={t.id}>{t.code} · {t.title}</option>)}
             </Select>
             <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
@@ -368,7 +421,7 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
           </div>
           <div className="forms-list">
             {records.map((r) => <RecordRow key={r.id} record={r} onOpen={() => setOpenId(r.id)} />)}
-            {!records.length && <p className="ops-muted">No records match.</p>}
+            {!records.length && <p className="ops-muted">{tr("No records match.")}</p>}
           </div>
         </>
       )}
@@ -385,7 +438,7 @@ function TodayView({ slots, onOpen }: { slots: TodaySlot[]; onOpen: (s: TodaySlo
   const tone = (st: TodaySlot["state"]) => (st === "Submitted" ? "ok" : st === "Late" || st === "Returned" ? "bad" : st === "Overdue" ? "warn" : st === "Draft" ? "draft" : "")
   const stateText = (s: TodaySlot) => (s.state === "Late" ? `Overdue · ${s.minutesLate} min` : s.state)
   const worst = (list: TodaySlot[]) => (list.some((x) => x.state === "Late" || x.state === "Returned") ? "bad" : list.some((x) => x.state === "Overdue") ? "warn" : list.every((x) => x.state === "Submitted") ? "ok" : "")
-  if (!slots.length) return <div className="forms-empty"><Icon name="clock" size={22} /><strong>Nothing scheduled for today</strong><p>Forms with due times for your role appear here.</p></div>
+  if (!slots.length) return <div className="forms-empty"><Icon name="clock" size={22} /><strong>{tr("Nothing scheduled for today")}</strong><p>{tr("Forms with due times for your role appear here.")}</p></div>
   const Row = ({ s, sub }: { s: TodaySlot; sub?: boolean }) => (
     <button className={`fx-today-row ${tone(s.state)} ${sub ? "sub" : ""}`} onClick={() => onOpen(s)}>
       <span className="fx-today-time">{sub ? "" : s.time}</span>
@@ -467,16 +520,16 @@ function FormCard({ t, db, canStart, onStart, onView }: { t: FormTemplate; db: F
         <em>{t.chain.length} step{t.chain.length === 1 ? "" : "s"}</em>
       </span>
       <dl className="fx-meta">
-        <dt>Last done</dt><dd>{lastLabel}</dd>
-        <dt>Next due</dt><dd className={nextText.startsWith("Overdue") ? "fx-overdue" : ""}>{disabled ? "—" : nextText}</dd>
+        <dt>{tr("Last done")}</dt><dd>{lastLabel}</dd>
+        <dt>{tr("Next due")}</dt><dd className={nextText.startsWith("Overdue") ? "fx-overdue" : ""}>{disabled ? "—" : nextText}</dd>
       </dl>
       <footer>
         {disabled ? (
           <b className="m-pill bad">Disabled since {new Date(defOf(t.id)!.disabled!.since).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</b>
         ) : canStart ? (
-          <button onClick={onStart}><Icon name="plus" size={14} /> Start</button>
+          <button onClick={onStart}><Icon name="plus" size={14} /> {tr("Start")}</button>
         ) : (
-          <b className="m-pill">View only</b>
+          <b className="m-pill">{tr("View only")}</b>
         )}
         <button className="fx-link" onClick={onView}>{recs.length} record{recs.length === 1 ? "" : "s"}</button>
       </footer>
@@ -502,8 +555,9 @@ function RecordRow({ record, onOpen, highlight }: { record: FormRecord; onOpen: 
           {waiting && ` · waiting: ${waiting}`}
         </small>
       </div>
-      {isDisabled(t.id) && <b className="m-pill">Form disabled</b>}
-      {needsInspection(t, record) && <b className="forms-flag">Inspection</b>}
+      <SyncBadge record={record} />
+      {isDisabled(t.id) && <b className="m-pill">{tr("Form disabled")}</b>}
+      {needsInspection(t, record) && <b className="forms-flag">{tr("Inspection")}</b>}
       {issues > 0 && <b className="forms-flag">{issues} flag{issues === 1 ? "" : "s"}</b>}
       <b className={`m-pill ${statusTone(record.status)}`}>{record.status}</b>
       <Icon name="chevron" size={15} />
@@ -603,11 +657,11 @@ export function FormEditor({ record, mobile, error, onChange, onCancel, onSave, 
   return (
     <section className={`forms-editor fx-editor ${mobile ? "is-mobile" : ""}`} onKeyDown={onKeyDown}>
       <header className="forms-editor-head">
-        {!preview && <button className="forms-back" onClick={onCancel}>← Back</button>}
+        {!preview && <button className="forms-back" onClick={onCancel}>{tr("← Back")}</button>}
         <div>
           <span className="eyebrow">{t.code} · {revLabel(record.rev)} · {t.frequency}</span>
           <h2>{t.title}</h2>
-          {t.titleAr && <small dir="rtl">{t.titleAr}</small>}
+          {t.titleAr && !isAr() && <small dir="rtl">{t.titleAr}</small>}
         </div>
       </header>
       {outdated && (
@@ -638,7 +692,7 @@ export function FormEditor({ record, mobile, error, onChange, onCancel, onSave, 
                 })
                 onChange({ ...record, header })
               }}>
-                <option value="">Select…</option>
+                <option value="">{tr("Select…")}</option>
                 {optionsOf(h, record.header).map((o) => <option key={o}>{o}</option>)}
               </Select>
             ) : (
@@ -696,7 +750,7 @@ export function FormEditor({ record, mobile, error, onChange, onCancel, onSave, 
                     <tr>
                       <th>{section.addRows || "Item"}</th>
                       {cols.map((c) => <th key={c.key}>{c.label}</th>)}
-                      <th>Corrective action / remark</th>
+                      <th>{tr("Corrective action / remark")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -740,7 +794,7 @@ export function FormEditor({ record, mobile, error, onChange, onCancel, onSave, 
                 }}
               >
                 <input placeholder={`Add ${section.addRows.toLowerCase()}`} value={newRow[s] || ""} onChange={(e) => setNewRow({ ...newRow, [s]: e.target.value })} />
-                <button type="submit"><Icon name="plus" size={14} /> Add row</button>
+                <button type="submit"><Icon name="plus" size={14} /> {tr("Add row")}</button>
               </form>
             )}
           </div>
@@ -748,7 +802,7 @@ export function FormEditor({ record, mobile, error, onChange, onCancel, onSave, 
       })}
       <div className="forms-section">
         <h3>Remarks & evidence</h3>
-        <textarea placeholder="General remarks" value={record.remarks} onChange={(e) => onChange({ ...record, remarks: e.target.value })} />
+        <textarea placeholder={tr("General remarks")} value={record.remarks} onChange={(e) => onChange({ ...record, remarks: e.target.value })} />
         <div className="forms-photos">
           {record.photos.map((p, i) => (
             <span key={i}>
@@ -781,9 +835,10 @@ export function FormEditor({ record, mobile, error, onChange, onCancel, onSave, 
           {issues.length > 0 && <em> · {issues.length} flag{issues.length === 1 ? "" : "s"}</em>}
           <i className="hs-bar"><i style={{ width: `${total ? (done / total) * 100 : 0}%` }} /></i>
         </span>
-        <button onClick={() => onSave(false)}>Save draft</button>
+        {!preview && <SyncBadge />}
+        <button onClick={() => onSave(false)}>{tr("Save draft")}</button>
         <button className="ops-primary" onClick={() => onSave(true)}>
-          Submit <Icon name="arrow" size={15} />
+          {tr("Submit")} <Icon name="arrow" size={15} />
         </button>
       </footer>
     </section>
@@ -806,15 +861,16 @@ function FormViewer({ record, template: t, mobile, canSign, editable, onBack, on
   return (
     <section className={`forms-editor forms-view ${mobile ? "is-mobile" : ""}`}>
       <header className="forms-editor-head">
-        <button className="forms-back" onClick={onBack}>← Back</button>
+        <button className="forms-back" onClick={onBack}>{tr("← Back")}</button>
         <div>
           <span className="eyebrow">{record.ref} · {t.code} · {revLabel(record.rev)}</span>
           {isDisabled(t.id) && <b className="m-pill bad fx-disabled-tag">Form disabled since {new Date(defOf(t.id)!.disabled!.since).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</b>}
           <h2>{t.title}</h2>
           <small>{t.header.map((h) => record.header[h.key] && `${h.label}: ${record.header[h.key]}`).filter(Boolean).join(" · ")}</small>
         </div>
+        <SyncBadge record={record} />
         <b className={`m-pill ${statusTone(record.status)}`}>{record.status}</b>
-        {!mobile && <button className="forms-print" onClick={() => window.print()}>Print</button>}
+        {!mobile && <button className="forms-print" onClick={() => window.print()}>{tr("Print")}</button>}
       </header>
       {record.status === "Draft" && isDisabled(t.id) && <div className="fx-rev-banner"><Icon name="alert" size={15} /> This form was disabled on {new Date(defOf(t.id)!.disabled!.since).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} ({defOf(t.id)!.disabled!.reason}) — this draft can't be submitted.</div>}
       {record.status === "Draft" && (() => {
@@ -833,7 +889,7 @@ function FormViewer({ record, template: t, mobile, canSign, editable, onBack, on
               <div>
                 <strong>{step.label}</strong>
                 <small>{step.title} · {step.org}</small>
-                {sig ? <em>{sig.name} · {when(sig.at)}</em> : current ? <em>Waiting for signature</em> : null}
+                {sig ? <em>{sig.name} · {when(sig.at)}</em> : current ? <em>{tr("Waiting for signature")}</em> : null}
                 {current && switchBtn(step.roles, "sign")}
                 {record.status === "Returned" && i === 0 && switchBtn(step.roles, "correct")}
               </div>
@@ -866,7 +922,7 @@ function FormViewer({ record, template: t, mobile, canSign, editable, onBack, on
                 <tr>
                   <th>{section.addRows || "Item"}</th>
                   {cols.map((c) => <th key={c.key}>{c.label}</th>)}
-                  <th>Corrective action / remark</th>
+                  <th>{tr("Corrective action / remark")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -896,8 +952,8 @@ function FormViewer({ record, template: t, mobile, canSign, editable, onBack, on
       )}
       {canSign && (
         <footer className="forms-editor-foot forms-sign">
-          <input placeholder="Comment (required to return)" value={comment} onChange={(e) => setComment(e.target.value)} />
-          <button disabled={!comment.trim()} onClick={() => onSign(false, comment)}>Return</button>
+          <input placeholder={tr("Comment (required to return)")} value={comment} onChange={(e) => setComment(e.target.value)} />
+          <button disabled={!comment.trim()} onClick={() => onSign(false, comment)}>{tr("Return")}</button>
           <button className="ops-primary" onClick={() => onSign(true, comment)}>
             <Icon name="check" size={15} /> Sign · {t.chain[record.step].label}
           </button>
@@ -959,11 +1015,11 @@ function Register({ db, templates: list, onOpen }: { db: FormsDb; templates: For
 
       {isDisabled(t.id) && <div className="fx-rev-banner"><Icon name="alert" size={15} /> {t.title} disabled since {new Date(defOf(t.id)!.disabled!.since).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} — {defOf(t.id)!.disabled!.reason}. Past records remain below.</div>}
       <div className="reg-summary">
-        <div><b>{recs.length}</b><span>records this month</span></div>
-        <div className="ok"><b>{count("Approved")}</b><span>approved</span></div>
-        <div className="warn"><b>{count("In review")}</b><span>waiting for signature</span></div>
-        <div className="bad"><b>{count("Returned")}</b><span>returned</span></div>
-        <div className="flag"><b>{flagged}</b><span>with out-of-limit readings</span></div>
+        <div><b>{recs.length}</b><span>{tr("records this month")}</span></div>
+        <div className="ok"><b>{count("Approved")}</b><span>{tr("approved")}</span></div>
+        <div className="warn"><b>{count("In review")}</b><span>{tr("waiting for signature")}</span></div>
+        <div className="bad"><b>{count("Returned")}</b><span>{tr("returned")}</span></div>
+        <div className="flag"><b>{flagged}</b><span>{tr("with out-of-limit readings")}</span></div>
         {routine && <div className="miss"><b>{missing}</b><span>past day{missing === 1 ? "" : "s"} with no record</span></div>}
       </div>
 
@@ -971,10 +1027,10 @@ function Register({ db, templates: list, onOpen }: { db: FormsDb; templates: For
         {(["Approved", "In review", "Returned", "Draft"] as const).map((st) => (
           <span key={st}><i className={`reg-tile ${statusMeta[st].tone}`}>{statusMeta[st].icon}</i>{st}</span>
         ))}
-        <span><i className="reg-tile ok flagged">✓</i>Out-of-limit reading</span>
+        <span><i className="reg-tile ok flagged">✓</i>{tr("Out-of-limit reading")}</span>
         {routine && <span><i className="reg-tile missing" />No record (past day)</span>}
-        <span><i className="reg-tile future" />Upcoming day</span>
-        {shiftBased && <span className="reg-legend-note">Tiles show the shift: 1 / 2 / 3, or D / N on 2-shift wards</span>}
+        <span><i className="reg-tile future" />{tr("Upcoming day")}</span>
+        {shiftBased && <span className="reg-legend-note">{tr("Tiles show the shift: 1 / 2 / 3, or D / N on 2-shift wards")}</span>}
       </div>
 
       <div className="forms-table-wrap">
@@ -1046,7 +1102,7 @@ function Register({ db, templates: list, onOpen }: { db: FormsDb; templates: For
           </tbody>
         </table>
       </div>
-      <p className="ops-muted reg-hint">Click any tile to open the record. Hover for its reference, status and who it is waiting for.</p>
+      <p className="ops-muted reg-hint">{tr("Click any tile to open the record. Hover for its reference, status and who it is waiting for.")}</p>
     </div>
   )
 }

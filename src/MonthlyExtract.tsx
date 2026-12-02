@@ -7,6 +7,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import Icon from "./Icon"
 import { accountFor } from "./departments"
+import { t as tr, tf } from "./i18n"
 
 export const mealCategories = [
   { key: "duty", label: "On-duty staff", ar: "مناوبين", prices: [12, 23, 27] },
@@ -273,8 +274,8 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
           <Panel title="Monthly completion & payment certificate" ar="شهادة الإنجاز والاستحقاق الشهري">
             <table className="hs-table compact ex-cert">
               <tbody>
-                <tr className="fn-total"><td>a</td><td>Cost of meals supplied (attached statement)</td><td>{sar(t.cost)}</td></tr>
-                <tr><td>b</td><td><strong>Deductions, withholdings and fines</strong></td><td /></tr>
+                <tr className="fn-total"><td>{tr("a")}</td><td>Cost of meals supplied (attached statement)</td><td>{sar(t.cost)}</td></tr>
+                <tr><td>{tr("b")}</td><td><strong>{tr("Deductions, withholdings and fines")}</strong></td><td /></tr>
                 {[
                   ["Water & electricity consumption (attached record)", t.utilities],
                   ["Staff fines & deductions (attendance sheet)", t.staff],
@@ -285,8 +286,8 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                 ].map(([l, v]) => <tr key={String(l)}><td /><td>{l}{l === "Staff fines & deductions (attendance sheet)" && <small>Not built yet — waiting for the client to confirm scope (FN-06, contains salaries)</small>}</td><td>{sar(Number(v))}</td></tr>)}
                 <tr className="fn-total"><td /><td>Total deductions (b)</td><td>{sar(t.fines)}</td></tr>
                 <tr><td /><td>Due to contractor after deductions (a − b)</td><td>{sar(t.due)}</td></tr>
-                <tr><td /><td>VAT 15%</td><td>{sar(t.vat)}</td></tr>
-                <tr className="fn-total"><td /><td>Net payable after VAT</td><td>{sar(t.net)}</td></tr>
+                <tr><td /><td>{tr("VAT 15%")}</td><td>{sar(t.vat)}</td></tr>
+                <tr className="fn-total"><td /><td>{tr("Net payable after VAT")}</td><td>{sar(t.net)}</td></tr>
               </tbody>
             </table>
             {can(PRICE_EDITORS) && (
@@ -294,7 +295,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
             )}
           </Panel>
           <article className="ops-panel">
-            <h2>Sign-off · الاعتماد</h2>
+            <h2>{tr("Sign-off · الاعتماد")}</h2>
             <p className="ops-muted">Signed on the payment certificate and the maintenance sheet. Every step after the contractor accountant reviews; any signer can return the extract to the contractor with a comment.</p>
             <ol className="forms-chain horizontal">
               {extractChain.map((s, i) => {
@@ -309,8 +310,8 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
             </ol>
             {canSign ? (
               <div className="forms-editor-foot forms-sign">
-                {e.step > 0 && <input placeholder="Comment (required to return)" value={comment} onChange={(ev) => setComment(ev.target.value)} />}
-                {e.step > 0 && <button disabled={!comment.trim()} onClick={sendBack}>Return to contractor</button>}
+                {e.step > 0 && <input placeholder={tr("Comment (required to return)")} value={comment} onChange={(ev) => setComment(ev.target.value)} />}
+                {e.step > 0 && <button disabled={!comment.trim()} onClick={sendBack}>{tr("Return to contractor")}</button>}
                 <button className="ops-primary" onClick={sign}><Icon name="check" size={15} /> Sign as {extractChain[e.step].label}</button>
               </div>
             ) : e.status !== "Approved" ? (
@@ -336,7 +337,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
             <div className="forms-table-wrap">
               <table className="hs-table compact fn-grid ex-daily">
                 <thead>
-                  <tr><th rowSpan={2}>Day</th>{mealCategories.map((c) => <th key={c.key} colSpan={3}>{c.label}<small dir="rtl">{c.ar}</small></th>)}</tr>
+                  <tr><th rowSpan={2}>{tr("Day")}</th>{mealCategories.map((c) => <th key={c.key} colSpan={3}>{c.label}<small dir="rtl">{c.ar}</small></th>)}</tr>
                   <tr>{mealCategories.flatMap((c) => meals.map((m) => <th key={c.key + m}>{m[0]}</th>))}</tr>
                 </thead>
                 <tbody>
@@ -357,7 +358,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                     </tr>
                   ))}
                   <tr className="fn-total">
-                    <td>Total</td>
+                    <td>{tr("Total")}</td>
                     {mealCategories.flatMap((c) => [0, 1, 2].map((m) => <td key={c.key + m}>{int(hospitalTotals(e, hospital)[c.key][m])}</td>))}
                   </tr>
                 </tbody>
@@ -368,16 +369,16 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
             <div className="forms-table-wrap">
               <table className="hs-table compact fn-grid">
                 <thead>
-                  <tr><th rowSpan={2}>Site</th>{mealCategories.map((c) => <th key={c.key} colSpan={3}>{c.label}</th>)}</tr>
+                  <tr><th rowSpan={2}>{tr("Site")}</th>{mealCategories.map((c) => <th key={c.key} colSpan={3}>{c.label}</th>)}</tr>
                   <tr>{mealCategories.flatMap((c) => meals.map((m) => <th key={c.key + m}>{m[0]}</th>))}</tr>
                 </thead>
                 <tbody>
                   {extractHospitals.map((h) => (
                     <tr key={h.key}><td><strong>{h.label}</strong></td>{mealCategories.flatMap((c) => [0, 1, 2].map((m) => <td key={c.key + m}>{int(hospitalTotals(e, h.key)[c.key][m])}</td>))}</tr>
                   ))}
-                  <tr className="fn-total"><td>Total meals</td>{mealCategories.flatMap((c) => [0, 1, 2].map((m) => <td key={c.key + m}>{int(categoryTotals(e)[c.key][m])}</td>))}</tr>
-                  <tr><td>Meal price</td>{mealCategories.flatMap((c) => [0, 1, 2].map((m) => <td key={c.key + m}>{e.prices[c.key][m]}</td>))}</tr>
-                  <tr className="fn-total"><td>Cost</td>{mealCategories.flatMap((c) => [0, 1, 2].map((m) => <td key={c.key + m}>{int(Math.round(categoryTotals(e)[c.key][m] * e.prices[c.key][m]))}</td>))}</tr>
+                  <tr className="fn-total"><td>{tr("Total meals")}</td>{mealCategories.flatMap((c) => [0, 1, 2].map((m) => <td key={c.key + m}>{int(categoryTotals(e)[c.key][m])}</td>))}</tr>
+                  <tr><td>{tr("Meal price")}</td>{mealCategories.flatMap((c) => [0, 1, 2].map((m) => <td key={c.key + m}>{e.prices[c.key][m]}</td>))}</tr>
+                  <tr className="fn-total"><td>{tr("Cost")}</td>{mealCategories.flatMap((c) => [0, 1, 2].map((m) => <td key={c.key + m}>{int(Math.round(categoryTotals(e)[c.key][m] * e.prices[c.key][m]))}</td>))}</tr>
                 </tbody>
               </table>
             </div>
@@ -388,7 +389,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
       {tab === "prices" && (
         <Panel title="Contract meal prices" ar="أسعار الوجبات" note="From the client's extract workbook. The currency is not labelled in the file; SAR is assumed. Editable by the Food Safety Section and Support Services while the extract is a draft.">
           <table className="hs-table compact ex-prices">
-            <thead><tr><th>Category</th>{meals.map((m) => <th key={m}>{m}</th>)}</tr></thead>
+            <thead><tr><th>{tr("Category")}</th>{meals.map((m) => <th key={m}>{m}</th>)}</tr></thead>
             <tbody>
               {mealCategories.map((c) => (
                 <tr key={c.key}>
@@ -407,7 +408,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
         <>
           <Panel title="Water meter record (monthly) · Main kitchen" note="Total = (cold water meter + hot water supply meter) − hot water return meter.">
             <table className="hs-table compact">
-              <thead><tr><th>Meter</th><th>Previous</th><th>Current</th><th>Consumption (m³)</th></tr></thead>
+              <thead><tr><th>{tr("Meter")}</th><th>{tr("Previous")}</th><th>{tr("Current")}</th><th>Consumption (m³)</th></tr></thead>
               <tbody>
                 {e.water.map((w, i) => (
                   <tr key={i}>
@@ -417,13 +418,13 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                     <td>{int(Math.max(0, w.curr - w.prev))}</td>
                   </tr>
                 ))}
-                <tr className="fn-total"><td>Total consumption</td><td /><td /><td>{int(waterConsumption(e))} m³</td></tr>
+                <tr className="fn-total"><td>{tr("Total consumption")}</td><td /><td /><td>{int(waterConsumption(e))} m³</td></tr>
               </tbody>
             </table>
           </Panel>
           <Panel title="kWh meter record (monthly) · Main kitchen">
             <table className="hs-table compact">
-              <thead><tr><th>Meter</th><th>Previous reading</th><th>Current reading</th><th>Factor</th><th>Consumed (kWh)</th></tr></thead>
+              <thead><tr><th>{tr("Meter")}</th><th>{tr("Previous reading")}</th><th>{tr("Current reading")}</th><th>{tr("Factor")}</th><th>Consumed (kWh)</th></tr></thead>
               <tbody>
                 {e.kwh.map((k, i) => (
                   <tr key={i}>
@@ -434,17 +435,17 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                     <td>{int(Math.max(0, k.curr - k.prev) * (k.factor || 1))}</td>
                   </tr>
                 ))}
-                <tr className="fn-total"><td>Total</td><td /><td /><td /><td>{int(kwhConsumption(e))} kWh</td></tr>
+                <tr className="fn-total"><td>{tr("Total")}</td><td /><td /><td /><td>{int(kwhConsumption(e))} kWh</td></tr>
               </tbody>
             </table>
           </Panel>
           <Panel title="Consumption deduction" ar="بيان باستهلاك المياه والكهرباء" note="Tariffs are not in the client file; the defaults below are assumptions — confirm the contract rates.">
             <table className="hs-table compact">
-              <thead><tr><th /><th>Consumption</th><th>Rate (SAR)</th><th>Value</th></tr></thead>
+              <thead><tr><th /><th>{tr("Consumption")}</th><th>Rate (SAR)</th><th>{tr("Value")}</th></tr></thead>
               <tbody>
-                <tr><td>a · Water</td><td>{int(waterConsumption(e))} m³</td><td><Num value={e.rates.water} disabled={!can(PRICE_EDITORS)} onChange={(n) => update({ ...e, rates: { ...e.rates, water: n } })} /> / m³</td><td>{sar(waterConsumption(e) * e.rates.water)}</td></tr>
-                <tr><td>b · Electricity</td><td>{int(kwhConsumption(e))} kWh</td><td><Num value={e.rates.kwh} disabled={!can(PRICE_EDITORS)} onChange={(n) => update({ ...e, rates: { ...e.rates, kwh: n } })} /> / kWh</td><td>{sar(kwhConsumption(e) * e.rates.kwh)}</td></tr>
-                <tr className="fn-total"><td>Total deduction</td><td /><td /><td>{sar(t.utilities)}</td></tr>
+                <tr><td>{tr("a · Water")}</td><td>{int(waterConsumption(e))} m³</td><td><Num value={e.rates.water} disabled={!can(PRICE_EDITORS)} onChange={(n) => update({ ...e, rates: { ...e.rates, water: n } })} /> {tr("/ m³")}</td><td>{sar(waterConsumption(e) * e.rates.water)}</td></tr>
+                <tr><td>{tr("b · Electricity")}</td><td>{int(kwhConsumption(e))} kWh</td><td><Num value={e.rates.kwh} disabled={!can(PRICE_EDITORS)} onChange={(n) => update({ ...e, rates: { ...e.rates, kwh: n } })} /> {tr("/ kWh")}</td><td>{sar(kwhConsumption(e) * e.rates.kwh)}</td></tr>
+                <tr className="fn-total"><td>{tr("Total deduction")}</td><td /><td /><td>{sar(t.utilities)}</td></tr>
               </tbody>
             </table>
           </Panel>
@@ -455,7 +456,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
         <Panel title="Performance level fines" ar="جدول الغرامات الخاص بمستوى الأداء" note={`Amount per activity = maximum score × SAR ${int(e.amountPerPoint)}. Performance % = score ÷ maximum; deduction % = 100% − performance %; fine = amount × deduction %. Scored by the Food Safety Section while the extract is a draft; leave blank for criteria not evaluated.`}>
           <div className="forms-table-wrap">
             <table className="hs-table compact ex-perf">
-              <thead><tr><th>#</th><th>Activity</th><th>Max</th><th>Score</th><th>Performance</th><th>Deduction</th><th>Amount per activity</th><th>Fine</th></tr></thead>
+              <thead><tr><th>#</th><th>{tr("Activity")}</th><th>{tr("Max")}</th><th>{tr("Score")}</th><th>{tr("Performance")}</th><th>{tr("Deduction")}</th><th>{tr("Amount per activity")}</th><th>{tr("Fine")}</th></tr></thead>
               <tbody>
                 {criteria.map((c, i) => {
                   const f = criterionFine(e, i)
@@ -476,7 +477,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                     </tr>
                   )
                 })}
-                <tr className="fn-total"><td /><td>Total performance fine</td><td>{criteria.reduce((a, c) => a + c.max, 0)}</td><td>{e.scores.reduce<number>((a, s) => a + (s || 0), 0)}</td><td /><td /><td /><td>{sar(t.performance)}</td></tr>
+                <tr className="fn-total"><td /><td>{tr("Total performance fine")}</td><td>{criteria.reduce((a, c) => a + c.max, 0)}</td><td>{e.scores.reduce<number>((a, s) => a + (s || 0), 0)}</td><td /><td /><td /><td>{sar(t.performance)}</td></tr>
               </tbody>
             </table>
           </div>
@@ -536,7 +537,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
           </Panel>
           <Panel title="No-housing certificate" ar="مشهد">
             <p dir="rtl" className="ex-cert-text">يشهد قسم التغذية بمدينة الملك فهد الطبية بأن عمالة متعهد الإعاشة شركة دار المعدات الطبية والعلمية لا تسكن بداخل مدينة الملك فهد الطبية ولا يصرف لهم وجبات مطهية على حساب مدينة الملك فهد الطبية.</p>
-            <p>The Nutrition Department certifies that the catering contractor's workforce does not live inside KFMC and receives no cooked meals at KFMC's expense.</p>
+            <p>{tr("The Nutrition Department certifies that the catering contractor's workforce does not live inside KFMC and receives no cooked meals at KFMC's expense.")}</p>
             <label className="hs-check">
               <input type="checkbox" checked={e.noHousingCertificate} disabled={!can(KFMC_FOOD)} onChange={(ev) => update({ ...e, noHousingCertificate: ev.target.checked }, ev.target.checked ? "No-housing certificate confirmed" : undefined)} />
               Certified by the Head of Nutrition for {month}
@@ -565,14 +566,14 @@ function RowsTable<T extends { id: string } & Record<string, unknown>>({ rows, e
                   ) : type === "number" ? int(Number(row[k]) || 0) : String(row[k] ?? "")}
                 </td>
               ))}
-              {editable && <td><button className="hs-link" onClick={() => onChange(rows.filter((r) => r.id !== row.id))}>Remove</button></td>}
+              {editable && <td><button className="hs-link" onClick={() => onChange(rows.filter((r) => r.id !== row.id))}>{tr("Remove")}</button></td>}
             </tr>
           ))}
-          {!rows.length && <tr><td colSpan={columns.length + 2} className="ops-muted">No entries this month.</td></tr>}
+          {!rows.length && <tr><td colSpan={columns.length + 2} className="ops-muted">{tr("No entries this month.")}</td></tr>}
           {total && <tr className="fn-total"><td /><td colSpan={columns.length + (editable ? 1 : 0)}>{total[1]}: SAR {int(rows.reduce((a, r) => a + (Number(r[total[0]]) || 0), 0))}</td></tr>}
         </tbody>
       </table>
-      {editable && <button className="forms-addrow-btn" onClick={() => onChange([...rows, blank()])}><Icon name="plus" size={14} /> Add row</button>}
+      {editable && <button className="forms-addrow-btn" onClick={() => onChange([...rows, blank()])}><Icon name="plus" size={14} /> {tr("Add row")}</button>}
     </div>
   )
 }

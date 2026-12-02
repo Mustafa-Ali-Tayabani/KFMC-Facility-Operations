@@ -1,10 +1,24 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import { applyLang, getLang } from './i18n'
 import './index.css'
+import './rtl.css'
+
+/** Re-renders the whole app when the language changes (English ↔ Arabic, LTR ↔ RTL). */
+function Root() {
+  const [lang, setLang] = useState(getLang)
+  useEffect(() => {
+    applyLang()
+    const change = () => setLang(getLang())
+    window.addEventListener('kfmc-lang', change)
+    return () => window.removeEventListener('kfmc-lang', change)
+  }, [])
+  return <App key={lang} />
+}
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App />
+    <Root />
   </React.StrictMode>,
 )

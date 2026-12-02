@@ -170,6 +170,7 @@ export default function Icon({ name, size = 20 }: { name: IconName; size?: numbe
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
+      data-icon={name}
     >
       {paths[name]}
     </svg>

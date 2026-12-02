@@ -1,5 +1,6 @@
 import Icon from "./Icon"
 import { allTemplates, defOf, issuesOf, isDisabled, templateOf, type FormsDb } from "./forms-data"
+import { t as tr, tf } from "./i18n"
 
 const today = () => new Date().toISOString().slice(0, 10)
 const recDate = (r: { header: Record<string, string>; createdAt: string }) => r.header.date || r.createdAt.slice(0, 10)
@@ -39,7 +40,7 @@ export function FormsSummary({ forms, dept, onNavigate, title, compact }: { form
       <div className="hs-grid-2">
         <article className="ops-panel">
           <span className="eyebrow">{title || "Today"}</span>
-          <h2>Routine forms due today</h2>
+          <h2>{tr("Routine forms due today")}</h2>
           <div className="fn-due">
             {(compact ? [...routine].sort((a, b) => Number(todays.some((r) => r.templateId === b.id)) - Number(todays.some((r) => r.templateId === a.id))).slice(0, 6) : routine).map((t) => {
               const rs = todays.filter((r) => r.templateId === t.id)
@@ -56,8 +57,8 @@ export function FormsSummary({ forms, dept, onNavigate, title, compact }: { form
           </div>
         </article>
         <article className="ops-panel">
-          <span className="eyebrow">Critical limits</span>
-          <h2>Latest non-conformities</h2>
+          <span className="eyebrow">{tr("Critical limits")}</span>
+          <h2>{tr("Latest non-conformities")}</h2>
           {flagged.slice(0, 8).map((r) => {
             const t = templateOf(r)!
             const issues = issuesOf(t, r)
@@ -70,7 +71,7 @@ export function FormsSummary({ forms, dept, onNavigate, title, compact }: { form
               </div>
             )
           })}
-          {!flagged.length && <p className="ops-muted">No out-of-limit readings recorded.</p>}
+          {!flagged.length && <p className="ops-muted">{tr("No out-of-limit readings recorded.")}</p>}
         </article>
       </div>
     </div>

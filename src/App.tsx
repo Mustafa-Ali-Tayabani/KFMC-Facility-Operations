@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useState } from "react"
+import { LangSwitch } from "./TopbarTools"
 import Operations from "./Operations"
 import DeptWorkspace from "./DeptWorkspace"
 import Icon, { type IconName } from "./Icon"
@@ -27,6 +28,7 @@ function Entry({ onOpen }: { onOpen: (dept: DeptId) => void }) {
   return (
     <main className="entry page-enter">
       <div className="watermark" aria-hidden="true">QBS</div>
+      <div className="corner-tools"><LangSwitch /></div>
       <section className="entry-inner">
         <Logo />
         <div className="entry-copy">
@@ -86,6 +88,7 @@ function Login({ dept, kind, onKind, onDept, onBack, onSuccess }: { dept: DeptId
   return (
     <main className={`login-page ${kind} page-enter`} style={{ ["--dept" as string]: info.color }}>
       <button className="back-button" onClick={onBack}><span>←</span> Back</button>
+      <div className="corner-tools"><LangSwitch /></div>
       {kind === "web" && (
         <section className="login-brand">
           <div className="brand-pattern" />

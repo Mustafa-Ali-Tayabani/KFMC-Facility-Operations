@@ -21,6 +21,8 @@ import {
 } from "./HousingViews"
 import { isLive, stagesFor, type RequestKind } from "./housing-data"
 import Select from "./Select"
+import { LangSwitch, NetSwitch } from "./TopbarTools"
+import { t as tr, tf } from "./i18n"
 
 type Props = {
   dept: Exclude<DeptId, "housekeeping">
@@ -144,7 +146,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
           <div className="ops-brand">
             <img src="/kfmc-logo.png" alt="King Fahad Medical City" />
             <div>
-              <strong>KFMC</strong>
+              <strong>{tr("KFMC")}</strong>
               <small>{info.name}</small>
             </div>
           </div>
@@ -176,6 +178,8 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
               <small>{info.name} · {role}</small>
               <strong>{title}</strong>
             </div>
+            <NetSwitch compact />
+            <LangSwitch compact />
             <button className="m-avatar" aria-label="Sign out" onClick={onSignOut} title="Sign out">
               <Icon name="logout" size={16} />
             </button>
@@ -183,19 +187,21 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
         ) : (
           <header className="ops-topbar">
             <div>
-              <span>King Fahad Medical City</span>
+              <span>{tr("King Fahad Medical City")}</span>
               <b>/</b>
               <span>{info.name}</span>
               <b>/</b>
               <strong>{nav.label}</strong>
             </div>
             <div>
+              <NetSwitch />
+              <LangSwitch />
               <Select className="role-switcher" aria-label="Demonstration role" value={role} onChange={(e) => onRoleChange(e.target.value)}>
                 {accounts.map((a) => <option key={a.role}>{a.role}</option>)}
               </Select>
-              {accounts.find((a) => a.role === role)?.apps.includes("mobile") && <button onClick={() => onSwitch("mobile")}>Mobile view</button>}
+              {accounts.find((a) => a.role === role)?.apps.includes("mobile") && <button onClick={() => onSwitch("mobile")}>{tr("Mobile view")}</button>}
               <span className="ops-avatar" title={person}>{person.replace(/^(Dr\.|Eng\.|Chef) /, "").split(" ").map((s) => s[0]).slice(0, 2).join("")}</span>
-              <button onClick={onSignOut}>Sign out</button>
+              <button onClick={onSignOut}>{tr("Sign out")}</button>
             </div>
           </header>
         )}
@@ -222,7 +228,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
             {accounts.find((a) => a.role === role)?.apps.includes("web") && (
               <button className="m-tab" onClick={() => onSwitch("web")}>
                 <span><Icon name="monitor" size={21} /></span>
-                <b>Web</b>
+                <b>{tr("Web")}</b>
               </button>
             )}
           </nav>
@@ -272,7 +278,7 @@ function ExecutiveOverview({ housing, forms, onNavigate }: { housing: ReturnType
           <span className="hs-bar"><i style={{ width: `${(extract.step / extractChain.length) * 100}%` }} /></span>
         </button>
       </div>
-      <h2 className="exec-h">Housekeeping · Zahran Company</h2>
+      <h2 className="exec-h">{tr("Housekeeping · Zahran Company")}</h2>
       <FormsSummary compact forms={forms} dept="housekeeping" title="Housekeeping · today" onNavigate={() => onNavigate("HK Forms")} />
       <h2 className="exec-h">Food & Nutrition · SMEH</h2>
       <FormsSummary compact forms={forms} dept="food" title="Food & Nutrition · today" onNavigate={() => onNavigate("Food Forms")} />

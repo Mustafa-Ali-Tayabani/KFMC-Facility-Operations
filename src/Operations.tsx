@@ -37,6 +37,8 @@ import StockUtilization from "./StockUtilization"
 import FormsModule from "./FormsModule"
 import FormAdmin from "./FormAdmin"
 import Select from "./Select"
+import { LangSwitch, NetSwitch } from "./TopbarTools"
+import { setSimulatedOffline } from "./net"
 
 type Props = {
   role: string
@@ -1199,6 +1201,7 @@ export default function Operations({
               </small>
               <strong>{mobileMenu || profileOpen ? "More" : active === "Dashboard" ? (role === "Storekeeper" ? "Inventory" : worker ? "My shift" : "Overview") : moduleLabels[active] || active}</strong>
             </div>
+            <LangSwitch compact />
             <span className="ops-bell-wrap">
               <button
                 className="m-icon-btn"
@@ -1288,6 +1291,8 @@ export default function Operations({
                 </div>
               )}
             </span>
+            <NetSwitch />
+            <LangSwitch />
             <Select
               className="role-switcher"
               aria-label="Demonstration role"
@@ -1534,7 +1539,8 @@ export default function Operations({
                   </span>
                   <b>{db.sync.pending} pending entries</b>
                   <button
-                    onClick={() =>
+                    onClick={() => {
+                      setSimulatedOffline(db.sync.online)
                       commit(
                         {
                           ...db,
@@ -1544,7 +1550,7 @@ export default function Operations({
                           ? "Offline mode enabled"
                           : "Connection restored · pending work synchronized",
                       )
-                    }
+                    }}
                   >
                     {db.sync.online ? "Simulate offline" : "Reconnect & retry"}
                   </button>

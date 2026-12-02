@@ -27,6 +27,7 @@ import {
   type Section,
   type Step,
 } from "./forms-data"
+import { formArDefault, hasFormAr, t as tr, tf } from "./i18n"
 
 const fmtDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—")
 const todayIso = () => new Date().toISOString().slice(0, 10)
@@ -81,8 +82,8 @@ export default function FormAdmin({ dept, role, person, onToast }: Props) {
   return (
     <section className="fa">
       <div className="forms-tabs">
-        <button className={tab === "forms" ? "active" : ""} onClick={() => setTab("forms")}>Form templates</button>
-        <button className={tab === "access" ? "active" : ""} onClick={() => setTab("access")}>Access</button>
+        <button className={tab === "forms" ? "active" : ""} onClick={() => setTab("forms")}>{tr("Form templates")}</button>
+        <button className={tab === "access" ? "active" : ""} onClick={() => setTab("access")}>{tr("Access")}</button>
       </div>
       {tab === "forms" ? (
         <TemplateList db={db} defs={defs} onOpen={(d) => setEditing({ def: d, isNew: false })} onNew={() => setPicking(true)} />
@@ -116,18 +117,18 @@ function TemplateList({ db, defs, onOpen, onNew }: { db: FormsDb; defs: FormDef[
   return (
     <div className="ops-panel hs-flush">
       <div className="forms-toolbar">
-        <span className="forms-search"><Icon name="search" size={15} /><input placeholder="Search code, title, category…" value={q} onChange={(e) => setQ(e.target.value)} /></span>
+        <span className="forms-search"><Icon name="search" size={15} /><input placeholder={tr("Search code, title, category…")} value={q} onChange={(e) => setQ(e.target.value)} /></span>
         <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
-          <option>All</option>
-          <option>Active</option>
-          <option>Disabled</option>
+          <option>{tr("All")}</option>
+          <option>{tr("Active")}</option>
+          <option>{tr("Disabled")}</option>
         </Select>
         <span className="ops-muted">{rows.length} of {defs.length} forms</span>
-        <button className="ops-primary" onClick={onNew}>+ New form</button>
+        <button className="ops-primary" onClick={onNew}>{tr("+ New form")}</button>
       </div>
       <div className="forms-table-wrap">
         <table className="hs-table fa-table">
-          <thead><tr><th>Code</th><th>Title</th><th>Category</th><th>Frequency</th><th>Status</th><th>Revision</th><th>Last changed</th><th>Open records</th></tr></thead>
+          <thead><tr><th>{tr("Code")}</th><th>{tr("Title")}</th><th>{tr("Category")}</th><th>{tr("Frequency")}</th><th>{tr("Status")}</th><th>{tr("Revision")}</th><th>{tr("Last changed")}</th><th>{tr("Open records")}</th></tr></thead>
           <tbody>
             {rows.map(({ d, t, last, open, disabled }) => {
               const lc = lastChange(d)
@@ -137,14 +138,14 @@ function TemplateList({ db, defs, onOpen, onNew }: { db: FormsDb; defs: FormDef[
                   <td><strong>{t.title}</strong>{t.titleAr && <small dir="rtl">{t.titleAr}</small>}</td>
                   <td>{t.category}</td>
                   <td>{t.frequency}</td>
-                  <td>{disabled ? <b className="m-pill bad">Disabled</b> : d.disabled ? <b className="m-pill warn">Disables {fmtDate(d.disabled.since)}</b> : <b className="m-pill ok">Active</b>}</td>
+                  <td>{disabled ? <b className="m-pill bad">{tr("Disabled")}</b> : d.disabled ? <b className="m-pill warn">Disables {fmtDate(d.disabled.since)}</b> : <b className="m-pill ok">{tr("Active")}</b>}</td>
                   <td className="hs-nowrap">{revLabel(currentRevision(d).rev)}{last.rev > currentRevision(d).rev && <small>{revLabel(last.rev)} from {fmtDate(last.effective)}</small>}</td>
                   <td className="hs-nowrap">{fmtDate(lc?.at)}<small>{lc?.by}</small></td>
                   <td>{open || "—"}</td>
                 </tr>
               )
             })}
-            {!rows.length && <tr><td colSpan={8} className="ops-muted">No forms match.</td></tr>}
+            {!rows.length && <tr><td colSpan={8} className="ops-muted">{tr("No forms match.")}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -202,8 +203,8 @@ function PatternPicker({ dept, onClose, onPick }: { dept: "food" | "housekeeping
   return (
     <div className="ops-modal-backdrop" onClick={onClose}>
       <section className="ops-modal fa-picker" role="dialog" aria-modal="true" aria-label="New form" onClick={(e) => e.stopPropagation()}>
-        <header><div><span className="eyebrow">New form</span><h2>Pick a pattern</h2></div><button onClick={onClose} aria-label="Close">×</button></header>
-        <p className="ops-muted">You can change everything in the editor afterwards.</p>
+        <header><div><span className="eyebrow">{tr("New form")}</span><h2>{tr("Pick a pattern")}</h2></div><button onClick={onClose} aria-label="Close">×</button></header>
+        <p className="ops-muted">{tr("You can change everything in the editor afterwards.")}</p>
         <div className="fa-patterns">
           {patterns.map((p) => (
             <button key={p.key} onClick={() => onPick({ id: `custom-${crypto.randomUUID().slice(0, 8)}`, code: "", title: "", dept, chain: defaultChain(dept), source: "Created in the app", limits: [], ...p.build() })}>
@@ -218,12 +219,15 @@ function PatternPicker({ dept, onClose, onPick }: { dept: "food" | "housekeeping
 }
 
 /* ───────────── B3 / B5 / C2: form editor ───────────── */
-type EdTab = "details" | "fields" | "limits" | "chain" | "preview" | "history"
+type EdTab = "details" | "fields" | "limits" | "chain" | "arabic" | "preview" | "history"
 function diff(a: FormTemplate, b: FormTemplate, dueA: DueSlot[], dueB: DueSlot[]): string[] {
   const out: string[] = []
   ;(["code", "title", "titleAr", "category", "frequency"] as const).forEach((k) => {
     if ((a[k] || "") !== (b[k] || "")) out.push(`${k === "titleAr" ? "Arabic title" : k[0].toUpperCase() + k.slice(1)}: "${a[k] || ""}" → "${b[k] || ""}"`)
   })
+  const arA = a.ar || {}, arB = b.ar || {}
+  const arChanged = [...new Set([...Object.keys(arA), ...Object.keys(arB)])].filter((k) => (arA[k] || "") !== (arB[k] || "")).length
+  if (arChanged) out.push(`Arabic labels: ${arChanged} changed`)
   if (JSON.stringify(dueA) !== JSON.stringify(dueB)) out.push(`Due times: ${dueA.map((d) => d.time).join(", ") || "none"} → ${dueB.map((d) => d.time).join(", ") || "none"}`)
   const ha = a.header.map((h) => h.label), hb = b.header.map((h) => h.label)
   hb.filter((x) => !ha.includes(x)).forEach((x) => out.push(`Header field added: ${x}`))
@@ -337,16 +341,16 @@ function DefEditor({ db, dept, def, isNew, person, onClose, onCommit }: { db: Fo
   return (
     <section className="fa-editor">
       <header className="fa-editor-head">
-        <button className="forms-back" onClick={onClose}>← Forms</button>
+        <button className="forms-back" onClick={onClose}>{tr("← Forms")}</button>
         <div>
           <span className="eyebrow">{isNew ? "New form" : `${t.code} · ${revLabel(currentRevision(def).rev)} in force`}</span>
           <h2>{t.title || "Untitled form"}</h2>
-          {!isNew && (disabledNow ? <b className="m-pill bad">Disabled since {fmtDate(def.disabled!.since)} — {def.disabled!.reason}</b> : def.disabled ? <b className="m-pill warn">Disables on {fmtDate(def.disabled.since)}</b> : <b className="m-pill ok">Active</b>)}
+          {!isNew && (disabledNow ? <b className="m-pill bad">Disabled since {fmtDate(def.disabled!.since)} — {def.disabled!.reason}</b> : def.disabled ? <b className="m-pill warn">Disables on {fmtDate(def.disabled.since)}</b> : <b className="m-pill ok">{tr("Active")}</b>)}
         </div>
-        {!isNew && (def.disabled ? <button onClick={enable}>Enable form</button> : <button className="fa-danger" onClick={() => setDisableOpen(true)}>Disable form…</button>)}
+        {!isNew && (def.disabled ? <button onClick={enable}>{tr("Enable form")}</button> : <button className="fa-danger" onClick={() => setDisableOpen(true)}>{tr("Disable form…")}</button>)}
       </header>
       <div className="forms-tabs">
-        {([["details", "Details"], ["fields", "Fields"], ["limits", "Limits text"], ["chain", "Sign-off chain"], ["preview", "Preview"], ...(isNew ? [] : [["history", "History"]])] as [EdTab, string][]).map(([k, l]) => (
+        {([["details", "Details"], ["fields", "Fields"], ["limits", "Limits text"], ["chain", "Sign-off chain"], ["arabic", "Arabic labels"], ["preview", "Preview"], ...(isNew ? [] : [["history", "History"]])] as [EdTab, string][]).map(([k, l]) => (
           <button key={k} className={tab === k ? "active" : ""} onClick={() => { setTab(k); if (k === "preview") setPreviewRec(previewRecord) }}>{l}</button>
         ))}
       </div>
@@ -355,7 +359,7 @@ function DefEditor({ db, dept, def, isNew, person, onClose, onCommit }: { db: Fo
       {tab === "fields" && <FieldsTab t={t} setT={setT} />}
       {tab === "limits" && (
         <div className="ops-panel">
-          <h3 className="fa-h">Guidance box shown at the top of the form</h3>
+          <h3 className="fa-h">{tr("Guidance box shown at the top of the form")}</h3>
           <p className="ops-muted">One line per point (critical limits, method, notes).</p>
           <textarea className="fa-textarea" rows={8} value={(t.limits || []).join("\n")} onChange={(e) => setT({ ...t, limits: e.target.value.split("\n").filter((x, i, a) => x.trim() || i < a.length - 1) })} />
         </div>
@@ -367,6 +371,7 @@ function DefEditor({ db, dept, def, isNew, person, onClose, onCommit }: { db: Fo
           <FormEditor record={previewRec} template={{ ...t, chain: t.chain.map((s, i) => (i === 0 ? { ...s, roles: fills } : s)) }} preview mobile={false} error={[]} onChange={setPreviewRec} onCancel={() => setTab("details")} onSave={() => undefined} />
         </div>
       )}
+      {tab === "arabic" && <ArabicTab t={t} setT={setT} />}
       {tab === "history" && <HistoryTab def={def} />}
 
       {stranded.length > 0 && (
@@ -388,8 +393,8 @@ function DefEditor({ db, dept, def, isNew, person, onClose, onCommit }: { db: Fo
             {!isNew && changes.length > 0 && <small>{changes.slice(0, 3).join(" · ")}{changes.length > 3 ? ` · +${changes.length - 3} more` : ""}</small>}
             <small>New records use the new revision from the effective date; submitted records keep the revision they were filled on.</small>
           </div>
-          <label className="hs-field">Effective date<input type="date" min={todayIso()} value={effective} onChange={(e) => setEffective(e.target.value)} /></label>
-          <button onClick={onClose}>Cancel</button>
+          <label className="hs-field">{tr("Effective date")}<input type="date" min={todayIso()} value={effective} onChange={(e) => setEffective(e.target.value)} /></label>
+          <button onClick={onClose}>{tr("Cancel")}</button>
           <button className="ops-primary" disabled={!isNew && !changes.length} onClick={saveRevision}>{isNew ? "Create form" : `Save as ${revLabel(base.rev + 1)}`}</button>
         </footer>
       )}
@@ -407,13 +412,13 @@ function DisableDialog({ title, openCount, onClose, onConfirm }: { title: string
         <h2>Disable {title}?</h2>
         <ul className="fa-bullets">
           <li>It disappears from Start a form, Today and the dashboard's "due today".</li>
-          <li>Nobody can start new records.</li>
+          <li>{tr("Nobody can start new records.")}</li>
           <li>{openCount ? `${openCount} record${openCount === 1 ? "" : "s"} in progress can still be signed to the end.` : "Records in progress can still be signed to the end."}</li>
           <li>Old records stay in All records and the Monthly register, labelled "Disabled since …".</li>
         </ul>
-        <label className="hs-field">Reason (required)<input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Replaced by the new combined holding form" /></label>
-        <label className="hs-field">Effective date<input type="date" value={since} onChange={(e) => setSince(e.target.value)} /></label>
-        <footer><button onClick={onClose}>Cancel</button><button className="ops-primary fa-danger-btn" disabled={!reason.trim()} onClick={() => onConfirm(reason.trim(), since)}>Disable form</button></footer>
+        <label className="hs-field">Reason (required)<input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={tr("e.g. Replaced by the new combined holding form")} /></label>
+        <label className="hs-field">{tr("Effective date")}<input type="date" value={since} onChange={(e) => setSince(e.target.value)} /></label>
+        <footer><button onClick={onClose}>{tr("Cancel")}</button><button className="ops-primary fa-danger-btn" disabled={!reason.trim()} onClick={() => onConfirm(reason.trim(), since)}>{tr("Disable form")}</button></footer>
       </section>
     </div>
   )
@@ -424,36 +429,36 @@ function DetailsTab({ t, setT, due, setDue }: { t: FormTemplate; setT: (t: FormT
   return (
     <div className="ops-panel">
       <div className="hs-form-grid">
-        <label className="hs-field">Code<input value={t.code} onChange={(e) => setT({ ...t, code: e.target.value })} placeholder="e.g. CCP-RF-05" /></label>
-        <label className="hs-field">Category<input value={t.category} onChange={(e) => setT({ ...t, category: e.target.value })} /></label>
-        <label className="hs-field">English title<input value={t.title} onChange={(e) => setT({ ...t, title: e.target.value })} /></label>
-        <label className="hs-field">Arabic title<input dir="rtl" value={t.titleAr || ""} onChange={(e) => setT({ ...t, titleAr: e.target.value })} /></label>
-        <label className="hs-field">Frequency
+        <label className="hs-field">{tr("Code")}<input value={t.code} onChange={(e) => setT({ ...t, code: e.target.value })} placeholder={tr("e.g. CCP-RF-05")} /></label>
+        <label className="hs-field">{tr("Category")}<input value={t.category} onChange={(e) => setT({ ...t, category: e.target.value })} /></label>
+        <label className="hs-field">{tr("English title")}<input value={t.title} onChange={(e) => setT({ ...t, title: e.target.value })} /></label>
+        <label className="hs-field">{tr("Arabic title")}<input dir="rtl" value={t.titleAr || ""} onChange={(e) => setT({ ...t, titleAr: e.target.value })} /></label>
+        <label className="hs-field">{tr("Frequency")}
           <Select value={t.frequency} onChange={(e) => setT({ ...t, frequency: e.target.value as FormTemplate["frequency"] })}>
             {frequencies.map((f) => <option key={f}>{f}</option>)}
           </Select>
         </label>
-        <label className="hs-field">Photo evidence
-          <Select value={t.photoRequired ? "Required" : "Optional"} onChange={(e) => setT({ ...t, photoRequired: e.target.value === "Required" })}><option>Optional</option><option>Required</option></Select>
+        <label className="hs-field">{tr("Photo evidence")}
+          <Select value={t.photoRequired ? "Required" : "Optional"} onChange={(e) => setT({ ...t, photoRequired: e.target.value === "Required" })}><option>{tr("Optional")}</option><option>{tr("Required")}</option></Select>
         </label>
       </div>
-      <h3 className="fa-h">Due times <small>feed the Today view</small></h3>
+      <h3 className="fa-h">{tr("Due times")} <small>{tr("feed the Today view")}</small></h3>
       <div className="fa-due">
         {due.map((d, i) => (
           <div key={i} className="fa-due-row">
             <input type="time" value={d.time} onChange={(e) => setDue(due.map((x, j) => (j === i ? { ...x, time: e.target.value } : x)))} aria-label="Time" />
-            <input value={d.label || ""} placeholder="Label (e.g. Lunch)" onChange={(e) => setDue(due.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+            <input value={d.label || ""} placeholder={tr("Label (e.g. Lunch)")} onChange={(e) => setDue(due.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
             {slotFields.map((h) => (
               <Select key={h.key} value={d.header?.[h.key] || ""} aria-label={h.label} onChange={(e) => setDue(due.map((x, j) => (j === i ? { ...x, header: { ...(x.header || {}), [h.key]: e.target.value }, label: x.label || e.target.value } : x)))}>
                 <option value="">{h.label}: any</option>
                 {h.options!.map((o) => <option key={o}>{o}</option>)}
               </Select>
             ))}
-            <button className="hs-link" onClick={() => setDue(due.filter((_, j) => j !== i))}>Remove</button>
+            <button className="hs-link" onClick={() => setDue(due.filter((_, j) => j !== i))}>{tr("Remove")}</button>
           </div>
         ))}
-        {!due.length && <p className="ops-muted">No due times — the form is started when needed and does not appear in Today.</p>}
-        <button className="forms-addrow-btn" onClick={() => setDue([...due, { time: "09:00" }])}><Icon name="plus" size={14} /> Add due time</button>
+        {!due.length && <p className="ops-muted">{tr("No due times — the form is started when needed and does not appear in Today.")}</p>}
+        <button className="forms-addrow-btn" onClick={() => setDue([...due, { time: "09:00" }])}><Icon name="plus" size={14} /> {tr("Add due time")}</button>
       </div>
     </div>
   )
@@ -482,16 +487,16 @@ function FieldsTab({ t, setT }: { t: FormTemplate; setT: (t: FormTemplate) => vo
   return (
     <div className="fa-fields">
       <div className="ops-panel">
-        <h3 className="fa-h">Header fields <small>asked once per record (date, meal, site, unit…)</small></h3>
+        <h3 className="fa-h">{tr("Header fields")} <small>asked once per record (date, meal, site, unit…)</small></h3>
         <table className="hs-table compact fa-grid">
-          <thead><tr><th>Label</th><th>Type</th><th>Choices (comma-separated)</th><th>Default</th><th /></tr></thead>
+          <thead><tr><th>{tr("Label")}</th><th>{tr("Type")}</th><th>Choices (comma-separated)</th><th>{tr("Default")}</th><th /></tr></thead>
           <tbody>
             {t.header.map((h, i) => (
               <tr key={i}>
                 <td><input value={h.label} onChange={(e) => setHeader(t.header.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} /></td>
                 <td>
                   <Select value={h.type || "text"} onChange={(e) => setHeader(t.header.map((x, j) => (j === i ? { ...x, type: e.target.value as HeaderField["type"] } : x)))}>
-                    <option value="text">Text</option><option value="select">Choice list</option><option value="date">Date</option><option value="time">Time</option><option value="number">Number</option>
+                    <option value="text">{tr("Text")}</option><option value="select">{tr("Choice list")}</option><option value="date">{tr("Date")}</option><option value="time">{tr("Time")}</option><option value="number">{tr("Number")}</option>
                   </Select>
                 </td>
                 <td>{h.type === "select" ? <input value={(h.options || []).join(", ")} onChange={(e) => setHeader(t.header.map((x, j) => (j === i ? { ...x, options: e.target.value.split(",").map((o) => o.trim()).filter(Boolean) } : x)))} /> : <span className="ops-muted">—</span>}</td>
@@ -501,13 +506,13 @@ function FieldsTab({ t, setT }: { t: FormTemplate; setT: (t: FormTemplate) => vo
             ))}
           </tbody>
         </table>
-        <button className="forms-addrow-btn" onClick={() => setHeader([...t.header, { key: `${slug("field")}_${t.header.length + 1}`, label: "New field", type: "text" }])}><Icon name="plus" size={14} /> Add header field</button>
+        <button className="forms-addrow-btn" onClick={() => setHeader([...t.header, { key: `${slug("field")}_${t.header.length + 1}`, label: "New field", type: "text" }])}><Icon name="plus" size={14} /> {tr("Add header field")}</button>
       </div>
 
       {t.sections.map((s, si) => (
         <div key={si} className="ops-panel fa-section">
           <div className="fa-section-head">
-            <label className="hs-field">Section title<input value={s.title} onChange={(e) => setSection(si, { ...s, title: e.target.value })} /></label>
+            <label className="hs-field">{tr("Section title")}<input value={s.title} onChange={(e) => setSection(si, { ...s, title: e.target.value })} /></label>
             <Mover upDisabled={si === 0} downDisabled={si === t.sections.length - 1} onUp={() => setT({ ...t, sections: move(t.sections, si, -1) })} onDown={() => setT({ ...t, sections: move(t.sections, si, 1) })} onRemove={() => setT({ ...t, sections: t.sections.filter((_, j) => j !== si) })} />
           </div>
           <div className="fa-two">
@@ -526,14 +531,14 @@ function FieldsTab({ t, setT }: { t: FormTemplate; setT: (t: FormTemplate) => vo
                     ))}
                   </ol>
                   <form className="forms-addrow" onSubmit={(e) => { e.preventDefault(); const v = (newRows[si] || "").trim(); if (!v) return; setSection(si, { ...s, rows: [...s.rows, v] }); setNewRows({ ...newRows, [si]: "" }) }}>
-                    <input placeholder="Add an item" value={newRows[si] || ""} onChange={(e) => setNewRows({ ...newRows, [si]: e.target.value })} />
-                    <button type="submit"><Icon name="plus" size={14} /> Add</button>
+                    <input placeholder={tr("Add an item")} value={newRows[si] || ""} onChange={(e) => setNewRows({ ...newRows, [si]: e.target.value })} />
+                    <button type="submit"><Icon name="plus" size={14} /> {tr("Add")}</button>
                   </form>
                 </>
               )}
-              <label className="hs-check fa-check"><input type="checkbox" checked={!!s.addRows} onChange={(e) => setSection(si, { ...s, addRows: e.target.checked ? s.addRows || "Item" : undefined })} /> Fillers may + Add row</label>
-              {s.addRows && <label className="hs-field">Name of an added row<input value={s.addRows} onChange={(e) => setSection(si, { ...s, addRows: e.target.value })} /></label>}
-              <label className="hs-field">Re-check out-of-limit readings after (minutes)<input type="number" min={0} value={s.recheck || ""} placeholder="no re-check" onChange={(e) => setSection(si, { ...s, recheck: Number(e.target.value) || undefined })} /></label>
+              <label className="hs-check fa-check"><input type="checkbox" checked={!!s.addRows} onChange={(e) => setSection(si, { ...s, addRows: e.target.checked ? s.addRows || "Item" : undefined })} /> {tr("Fillers may + Add row")}</label>
+              {s.addRows && <label className="hs-field">{tr("Name of an added row")}<input value={s.addRows} onChange={(e) => setSection(si, { ...s, addRows: e.target.value })} /></label>}
+              <label className="hs-field">Re-check out-of-limit readings after (minutes)<input type="number" min={0} value={s.recheck || ""} placeholder={tr("no re-check")} onChange={(e) => setSection(si, { ...s, recheck: Number(e.target.value) || undefined })} /></label>
             </div>
             <div>
               <h4>Readings (columns)</h4>
@@ -541,7 +546,7 @@ function FieldsTab({ t, setT }: { t: FormTemplate; setT: (t: FormTemplate) => vo
                 <p className="ops-muted">Readings come from the "{t.header.find((h) => h.key === s.columnsBy!.key)?.label}" list and are kept as they are.</p>
               ) : (
                 <table className="hs-table compact fa-grid">
-                  <thead><tr><th>Name</th><th>Type</th><th>Unit</th><th>Min</th><th>Max</th><th title="An out-of-limit value requires a corrective action">Action req.</th><th /></tr></thead>
+                  <thead><tr><th>{tr("Name")}</th><th>{tr("Type")}</th><th>{tr("Unit")}</th><th>{tr("Min")}</th><th>{tr("Max")}</th><th title="An out-of-limit value requires a corrective action">{tr("Action req.")}</th><th /></tr></thead>
                   <tbody>
                     {s.columns.map((c, ci) => {
                       const setCol = (patch: Partial<Column>) => setSection(si, { ...s, columns: s.columns.map((x, j) => (j === ci ? { ...x, ...patch } : x)) })
@@ -550,7 +555,7 @@ function FieldsTab({ t, setT }: { t: FormTemplate; setT: (t: FormTemplate) => vo
                         <tr key={ci}>
                           <td>
                             <input value={c.label} onChange={(e) => setCol({ label: e.target.value })} />
-                            {(c.type === "select" || c.type === "multi") && <input className="fa-options" placeholder="Choices, comma-separated" value={(c.options || []).join(", ")} onChange={(e) => setCol({ options: e.target.value.split(",").map((o) => o.trim()).filter(Boolean) })} />}
+                            {(c.type === "select" || c.type === "multi") && <input className="fa-options" placeholder={tr("Choices, comma-separated")} value={(c.options || []).join(", ")} onChange={(e) => setCol({ options: e.target.value.split(",").map((o) => o.trim()).filter(Boolean) })} />}
                             {(c.limitsBy || c.within || s.rowLimits) && <small className="ops-muted">Has an advanced rule (kept)</small>}
                           </td>
                           <td>
@@ -572,12 +577,12 @@ function FieldsTab({ t, setT }: { t: FormTemplate; setT: (t: FormTemplate) => vo
                   </tbody>
                 </table>
               )}
-              {!s.columnsBy && <button className="forms-addrow-btn" onClick={() => setSection(si, { ...s, columns: [...s.columns, { key: `r${Date.now().toString(36)}`, label: "New reading", type: "number" }] })}><Icon name="plus" size={14} /> Add reading</button>}
+              {!s.columnsBy && <button className="forms-addrow-btn" onClick={() => setSection(si, { ...s, columns: [...s.columns, { key: `r${Date.now().toString(36)}`, label: "New reading", type: "number" }] })}><Icon name="plus" size={14} /> {tr("Add reading")}</button>}
             </div>
           </div>
         </div>
       ))}
-      <button className="forms-addrow-btn" onClick={() => setT({ ...t, sections: [...t.sections, { title: `Section ${t.sections.length + 1}`, rows: ["Item 1"], columns: [{ key: "ok", label: "Done", type: "yesno" }] }] })}><Icon name="plus" size={14} /> Add section</button>
+      <button className="forms-addrow-btn" onClick={() => setT({ ...t, sections: [...t.sections, { title: `Section ${t.sections.length + 1}`, rows: ["Item 1"], columns: [{ key: "ok", label: "Done", type: "yesno" }] }] })}><Icon name="plus" size={14} /> {tr("Add section")}</button>
     </div>
   )
 }
@@ -587,22 +592,22 @@ function ChainTab({ t, setT, roles, fills, waiting }: { t: FormTemplate; setT: (
   const waitingAt = (i: number) => waiting.filter((r) => r.step === i)
   return (
     <div className="ops-panel">
-      <h3 className="fa-h">Sign-off chain <small>roles are picked from the role list; who fills the form is set in Access</small></h3>
+      <h3 className="fa-h">{tr("Sign-off chain")} <small>roles are picked from the role list; who fills the form is set in Access</small></h3>
       <ol className="fa-chain">
         {t.chain.map((s, i) => (
           <li key={i}>
             <span className="fa-chain-n">{i + 1}</span>
             <div className="fa-chain-body">
               <div className="hs-form-grid">
-                <label className="hs-field">Label
+                <label className="hs-field">{tr("Label")}
                   <Select value={s.label} onChange={(e) => setStep(i, { ...s, label: e.target.value })}>
                     {[...new Set([...stepLabels, s.label])].map((l) => <option key={l}>{l}</option>)}
                   </Select>
                 </label>
-                <label className="hs-field">Title printed on the form<input value={s.title} onChange={(e) => setStep(i, { ...s, title: e.target.value })} /></label>
+                <label className="hs-field">{tr("Title printed on the form")}<input value={s.title} onChange={(e) => setStep(i, { ...s, title: e.target.value })} /></label>
               </div>
               {i === 0 ? (
-                <p className="fa-fillers">Filled and signed by the roles with <b>Fill</b> access: {fills.length ? fills.map((r) => <b key={r} className="m-pill ok">{r}</b>) : <b className="m-pill bad">none yet — set in Access</b>}</p>
+                <p className="fa-fillers">{tr("Filled and signed by the roles with")} <b>{tr("Fill")}</b> access: {fills.length ? fills.map((r) => <b key={r} className="m-pill ok">{r}</b>) : <b className="m-pill bad">{tr("none yet — set in Access")}</b>}</p>
               ) : (
                 <div className="fa-roles" role="group" aria-label={`Roles for ${s.label}`}>
                   {roles.map((r) => {
@@ -620,7 +625,56 @@ function ChainTab({ t, setT, roles, fills, waiting }: { t: FormTemplate; setT: (
           </li>
         ))}
       </ol>
-      <button className="forms-addrow-btn" onClick={() => setT({ ...t, chain: [...t.chain, { label: "Approved by", title: "", org: "", roles: [] }] })}><Icon name="plus" size={14} /> Add step</button>
+      <button className="forms-addrow-btn" onClick={() => setT({ ...t, chain: [...t.chain, { label: "Approved by", title: "", org: "", roles: [] }] })}><Icon name="plus" size={14} /> {tr("Add step")}</button>
+    </div>
+  )
+}
+
+/** Every piece of English text on the form, in the order it is printed. */
+function formTexts(t: FormTemplate): string[] {
+  const out: string[] = [t.title]
+  t.header.forEach((h) => out.push(h.label, ...(h.options || [])))
+  t.sections.forEach((sec) => {
+    out.push(sec.title, ...(sec.note ? [sec.note] : []), ...sec.rows, ...Object.values(sec.rowsBy?.map || {}).flat())
+    const cols = [...sec.columns, ...Object.values(sec.columnsBy?.map || {}).flat()]
+    cols.forEach((c) => out.push(c.label, ...(c.options || [])))
+  })
+  out.push(...(t.limits || []))
+  t.chain.forEach((st) => out.push(st.label, st.title))
+  return [...new Set(out.map((x) => x.trim()).filter((x) => /[A-Za-z]/.test(x)))]
+}
+
+/** D6: Arabic for this form's own text. Blank uses the shared translation; missing ones are listed first. */
+function ArabicTab({ t, setT }: { t: FormTemplate; setT: (t: FormTemplate) => void }) {
+  const [onlyMissing, setOnlyMissing] = useState(false)
+  const texts = formTexts(t).filter((x) => x !== t.title)
+  const own = t.ar || {}
+  const missing = texts.filter((x) => !hasFormAr(x, own))
+  const list = onlyMissing ? missing : [...missing, ...texts.filter((x) => hasFormAr(x, own))]
+  const set = (en: string, ar: string) => {
+    const next = { ...own }
+    if (ar.trim()) next[en] = ar
+    else delete next[en]
+    setT({ ...t, ar: next })
+  }
+  return (
+    <div className="fa-panel fa-arabic">
+      <p className="fa-hint">{tr("Arabic shown on screen when the app is switched to العربية. Leave blank to use the shared translation.")}</p>
+      <div className="fa-ar-head">
+        <span className={`m-pill ${missing.length ? "warn" : "ok"}`}>{missing.length ? `${missing.length} · ${tr("Missing Arabic")}` : tr("All labels have Arabic")}</span>
+        <label className="fa-check"><input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} /> {tr("Missing Arabic")}</label>
+      </div>
+      <table className="hs-table compact fa-ar-table">
+        <thead><tr><th>{tr("English")}</th><th>{tr("Arabic")}</th></tr></thead>
+        <tbody>
+          {list.map((en) => (
+            <tr key={en} className={hasFormAr(en, own) ? "" : "fa-ar-missing"}>
+              <td translate="no" dir="ltr">{en}</td>
+              <td><input dir="rtl" value={own[en] || ""} placeholder={formArDefault(en) || "—"} onChange={(e) => set(en, e.target.value)} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }
@@ -630,16 +684,16 @@ function HistoryTab({ def }: { def: FormDef }) {
   return (
     <div className="fa-history">
       <div className="ops-panel">
-        <h3 className="fa-h">Revisions</h3>
+        <h3 className="fa-h">{tr("Revisions")}</h3>
         {[...def.revisions].reverse().map((r) => (
           <article key={r.rev} className="fa-rev">
-            <header><strong>{revLabel(r.rev)}</strong>{r.rev === cur && <b className="m-pill ok">In force</b>}{r.effective > todayIso() && <b className="m-pill warn">From {fmtDate(r.effective)}</b>}<small>effective {fmtDate(r.effective)} · saved {fmtDate(r.at)} by {r.by}</small></header>
+            <header><strong>{revLabel(r.rev)}</strong>{r.rev === cur && <b className="m-pill ok">{tr("In force")}</b>}{r.effective > todayIso() && <b className="m-pill warn">From {fmtDate(r.effective)}</b>}<small>effective {fmtDate(r.effective)} · saved {fmtDate(r.at)} by {r.by}</small></header>
             <ul>{r.changes.map((c, i) => <li key={i}>{c}</li>)}</ul>
           </article>
         ))}
       </div>
       <div className="ops-panel">
-        <h3 className="fa-h">Activity</h3>
+        <h3 className="fa-h">{tr("Activity")}</h3>
         {[...def.history].reverse().map((h, i) => (
           <div key={i} className="hs-rp-line"><span><strong>{h.action}</strong><small>{h.detail}</small></span><span className="hs-rp-right"><small>{fmtDate(h.at)}</small><small>{h.by}</small></span></div>
         ))}
@@ -690,8 +744,8 @@ function AccessMatrix({ db, dept, defs, person, onCommit }: { db: FormsDb; dept:
     return (
       <td className={`fa-cell ${v === "Fill" ? "fill" : v === "View" ? "view" : st.length ? "view" : ""} ${dirty ? "dirty" : ""}`}>
         <Select value={v || (st.length ? "View" : "")} aria-label={`${r} on ${currentRevision(d).template.code}`} onChange={(e) => setCell(d, r, (e.target.value || null) as Access | null)}>
-          <option value="Fill">Fill</option>
-          <option value="View">View</option>
+          <option value="Fill">{tr("Fill")}</option>
+          <option value="View">{tr("View")}</option>
           {!st.length && <option value="">—</option>}
         </Select>
         {st.length > 0 && <small className="fa-sign" title="Set by the sign-off chain">Signs step {st.join(", ")}</small>}
@@ -702,23 +756,23 @@ function AccessMatrix({ db, dept, defs, person, onCommit }: { db: FormsDb; dept:
     <div className="ops-panel hs-flush">
       <div className="forms-toolbar">
         <div className="forms-filter">
-          <button className={view === "matrix" ? "active" : ""} onClick={() => setView("matrix")}>Forms × roles</button>
-          <button className={view === "role" ? "active" : ""} onClick={() => setView("role")}>By role</button>
+          <button className={view === "matrix" ? "active" : ""} onClick={() => setView("matrix")}>{tr("Forms × roles")}</button>
+          <button className={view === "role" ? "active" : ""} onClick={() => setView("role")}>{tr("By role")}</button>
         </div>
         {view === "role" && (
           <Select value={roleSel} onChange={(e) => setRoleSel(e.target.value)} aria-label="Role">
             {roles.map((r) => <option key={r}>{r}</option>)}
           </Select>
         )}
-        <span className="forms-search"><Icon name="search" size={15} /><input placeholder="Search forms…" value={q} onChange={(e) => setQ(e.target.value)} /></span>
+        <span className="forms-search"><Icon name="search" size={15} /><input placeholder={tr("Search forms…")} value={q} onChange={(e) => setQ(e.target.value)} /></span>
         <button className="ops-primary" disabled={!changedCount} onClick={saveAccess}>Save access{changedCount ? ` (${changedCount})` : ""}</button>
       </div>
-      <p className="ops-muted fa-legend"><b className="fa-key fill">Fill</b> can start and submit · <b className="fa-key view">View</b> sees records, can't start · <b className="fa-key">—</b> doesn't see the form · <b>Signs step n</b> comes from the sign-off chain (edit it in the form's Sign-off tab)</p>
+      <p className="ops-muted fa-legend"><b className="fa-key fill">{tr("Fill")}</b> {tr("can start and submit ·")} <b className="fa-key view">{tr("View")}</b> {tr("sees records, can't start ·")} <b className="fa-key">—</b> {tr("doesn't see the form ·")} <b>{tr("Signs step n")}</b> comes from the sign-off chain (edit it in the form's Sign-off tab)</p>
       {errors.length > 0 && <div className="form-error forms-errors"><Icon name="alert" size={16} /><div>{errors.map((x) => <div key={x}>{x}</div>)}</div></div>}
       {view === "matrix" ? (
         <div className="forms-table-wrap">
           <table className="hs-table compact fa-matrix">
-            <thead><tr><th>Form</th>{roles.map((r) => <th key={r}><span>{r}</span></th>)}</tr></thead>
+            <thead><tr><th>{tr("Form")}</th>{roles.map((r) => <th key={r}><span>{r}</span></th>)}</tr></thead>
             <tbody>
               {list.map((d) => {
                 const t = currentRevision(d).template
@@ -744,7 +798,7 @@ function RoleView({ list, role, value, signs, setCell }: { list: FormDef[]; role
     <div>
       <p className="fa-role-sum"><b>{role}</b> fills {counts.Fill} · views {counts.View} · signs {counts.Sign} form{counts.Sign === 1 ? "" : "s"}</p>
       <table className="hs-table compact">
-        <thead><tr><th>Form</th><th>Access</th><th>Signs</th></tr></thead>
+        <thead><tr><th>{tr("Form")}</th><th>{tr("Access")}</th><th>{tr("Signs")}</th></tr></thead>
         <tbody>
           {list.map((d) => {
             const t = currentRevision(d).template

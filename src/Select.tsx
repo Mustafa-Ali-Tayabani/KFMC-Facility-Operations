@@ -8,6 +8,10 @@
  */
 import { Children, Fragment, isValidElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
+import { arOf, isAr, t } from "./i18n"
+
+/** Option text as shown: Arabic when the app is in Arabic and a translation exists (values stay English). */
+const shown = (label: string) => (isAr() && arOf(label)) || label
 
 type Opt = { value: string; label: string; group?: string; disabled?: boolean; index: number }
 type ChangeEventLike = { target: { value: string; name?: string }; currentTarget: { value: string; name?: string } }
@@ -65,7 +69,7 @@ export function rank(options: Opt[], query: string): Opt[] {
   return options
     .map((o) => {
       const label = normalize(o.label)
-      const hay = `${label} ${normalize(o.group || "")} ${normalize(o.value)}`
+      const hay = `${label} ${normalize(arOf(o.label) || "")} ${normalize(o.group || "")} ${normalize(o.value)}`
       if (!tokens.every((t) => hay.includes(t))) return null
       const words = label.split(" ")
       const score = label.startsWith(q) ? 0 : words.some((w) => w.startsWith(tokens[0])) ? 1 : tokens.every((t) => label.includes(t)) ? 2 : 3
@@ -223,7 +227,7 @@ export default function Select({ value, defaultValue, onChange, children, disabl
         onClick={() => (open ? close() : openList())}
         onKeyDown={onTriggerKey}
       >
-        <span className="ss-value">{selected?.label ?? ""}</span>
+        <span className="ss-value">{shown(selected?.label ?? "")}</span>
       </button>
       {name && <input type="hidden" name={name} value={current} />}
       {open &&
@@ -236,12 +240,12 @@ export default function Select({ value, defaultValue, onChange, children, disabl
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={onSearchKey}
-                placeholder={`Search ${options.length} option${options.length === 1 ? "" : "s"}…`}
-                aria-label={`Search ${aria["aria-label"] || "options"}`}
+                placeholder={t(options.length === 1 ? "Search 1 option…" : "Search {n} options…", { n: options.length })}
+                aria-label={t("Search options")}
                 aria-controls={listId}
                 aria-activedescendant={results[active] ? `${listId}-${active}` : undefined}
               />
-              {query && <button type="button" className="ss-clear" onClick={() => { setQuery(""); search.current?.focus() }} aria-label="Clear search">×</button>}
+              {query && <button type="button" className="ss-clear" onClick={() => { setQuery(""); search.current?.focus() }} aria-label={t("Clear search")}>×</button>}
             </div>
             <ul className="ss-list" id={listId} role="listbox">
               {results.map((o, i) => {
@@ -260,14 +264,14 @@ export default function Select({ value, defaultValue, onChange, children, disabl
                       onMouseEnter={() => setActive(i)}
                       onClick={() => choose(o)}
                     >
-                      <span><Highlight text={o.label || " "} query={query} /></span>
+                      <span><Highlight text={shown(o.label) || " "} query={query} /></span>
                       {query && o.group && <small>{o.group}</small>}
                       {o.value === current && <b aria-hidden="true">✓</b>}
                     </div>
                   </li>
                 )
               })}
-              {!results.length && <li className="ss-empty">No match for “{query}”</li>}
+              {!results.length && <li className="ss-empty">{t("No match for “{q}”", { q: query })}</li>}
             </ul>
           </div>,
           document.body,

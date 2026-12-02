@@ -4,6 +4,7 @@
  * critical limits and the sign-off chain printed at the foot of the paper form.
  */
 import { accounts, type DeptId } from "./departments"
+import { refreshAr, setArProvider } from "./i18n"
 import { ppmAreas } from "./ppm-data"
 
 export type ColType = "yesno" | "sumna" | "temp" | "number" | "text" | "time" | "date" | "select" | "multi" | "rating"
@@ -56,6 +57,8 @@ export type FormTemplate = {
   code: string
   title: string
   titleAr?: string
+  /** Arabic labels set by the form administrator for this form's own text (English → Arabic). */
+  ar?: Record<string, string>
   dept: Exclude<DeptId, "executive">
   category: string
   frequency: "Per shift" | "Daily" | "Per meal" | "Per delivery" | "Per event" | "Weekly" | "Monthly"
@@ -780,6 +783,8 @@ export type FormRecord = {
   createdAt: string
   /** Revision of the form this record was filled on (Rev.01 when absent). */
   rev?: number
+  /** Saved on this device while offline; sent when the connection returns (D7). */
+  pendingSync?: boolean
 }
 
 export const cellKey = (s: number, r: number, c: string) => `${s}:${r}:${c}`
@@ -979,6 +984,7 @@ let registry: Record<string, FormDef> = {}
 let admins: Record<string, string[]> = { ...defaultFormAdmins }
 export const setRegistry = (db: FormsDb) => {
   registry = db.defs || {}
+  refreshAr()
   admins = db.formAdmins || { ...defaultFormAdmins }
 }
 export const defOf = (id: string) => registry[id]
@@ -997,6 +1003,15 @@ export function templateById(id: string, rev?: number): FormTemplate | undefined
 }
 /** Template a record was filled on. */
 export const templateOf = (rec: Pick<FormRecord, "templateId" | "rev">) => templateById(rec.templateId, rec.rev || 1)
+/** Arabic for every form's title and own labels, used by the screen translation (D6). */
+setArProvider(() => {
+  const out: Record<string, string> = {}
+  for (const t of allTemplates()) {
+    Object.assign(out, t.ar || {})
+    if (t.titleAr) out[t.title] = t.titleAr
+  }
+  return out
+})
 /** Every form in its current revision (built-in order first, then new forms). */
 export function allTemplates(): FormTemplate[] {
   const ids = [...baseTemplates.map((t) => t.id), ...Object.keys(registry).filter((id) => !baseTemplates.some((t) => t.id === id))]

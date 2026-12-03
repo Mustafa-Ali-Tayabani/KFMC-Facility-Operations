@@ -291,7 +291,8 @@ const housekeeping: FormTemplate[] = [
         ],
       },
     ],
-    chain: HK_CHAIN,
+    // UV / fumigation only by an authorized disinfection technician (brief rule; who is authorized is Pending KFMC).
+    chain: [{ ...HK_CHAIN[0], label: "Initiated by", title: "Authorized Disinfection Technician", roles: ["Disinfection Technician"] }, ...HK_CHAIN.slice(1)],
     photoRequired: true,
     registerKey: "location",
   },
@@ -1075,7 +1076,7 @@ function seedForms(): FormsDb {
     const t = templateById(templateId)!
     const ref = t.dept === "housekeeping" ? `HK-${++hk}` : `FN-${++fn}`
     const signatures: Signature[] = []
-    const signers: Record<string, string> = { "Team Leader": "Khalid Al-Otaibi", Supervisor: "Faisal Al-Harbi", "General Supervisor": "Tariq Al-Zahrani", "Housekeeping Section Head": "Madeah Al-Shehri", Chef: "Chef Ramesh Kumar", "Food Safety Team": "Joy Santos", "Food Safety Specialist": "Hanan Al-Buraidi", "Contractor Management": "Ahmed Azab", "Food Safety Section": "Ahlam Al-Qahtani", "Food Storekeeper": "Imran Sheikh", "Nutrition Supervisor": "Aisha Al-Qarni", "F&N Services Department": "Dr. Nawal Al-Harbi", "Maintenance Technician": "Sanjay Pillai", "Diet Technician": "Mariam Al-Juhani", "Pest Control Contractor": "Rashid Pest Control", "Head of Food Distribution": "Fahad Al-Mutlaq", "Food Safety Officer": "Sameer Qureshi", "Asst. Project Manager": "Rami Khoury" }
+    const signers: Record<string, string> = { "Team Leader": "Khalid Al-Otaibi", "Disinfection Technician": "Ibrahim Yusuf", Supervisor: "Faisal Al-Harbi", "General Supervisor": "Tariq Al-Zahrani", "Housekeeping Section Head": "Madeah Al-Shehri", Chef: "Chef Ramesh Kumar", "Food Safety Team": "Joy Santos", "Food Safety Specialist": "Hanan Al-Buraidi", "Contractor Management": "Ahmed Azab", "Food Safety Section": "Ahlam Al-Qahtani", "Food Storekeeper": "Imran Sheikh", "Nutrition Supervisor": "Aisha Al-Qarni", "F&N Services Department": "Dr. Nawal Al-Harbi", "Maintenance Technician": "Sanjay Pillai", "Diet Technician": "Mariam Al-Juhani", "Pest Control Contractor": "Rashid Pest Control", "Head of Food Distribution": "Fahad Al-Mutlaq", "Food Safety Officer": "Sameer Qureshi", "Asst. Project Manager": "Rami Khoury" }
     const signedUpTo = status === "Approved" ? t.chain.length : status === "Draft" ? 0 : step
     for (let i = 0; i < signedUpTo; i++) {
       const role = t.chain[i].roles[0]

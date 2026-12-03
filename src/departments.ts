@@ -78,6 +78,10 @@ export const accounts: Account[] = [
   { username: "cleaner", password: "clean123", role: "Cleaner", dept: "housekeeping", apps: ["mobile"], person: "Sara Ahmed" },
   { username: "guard", password: "guard123", role: "Guard", dept: "housekeeping", apps: ["mobile"], person: "Omar Hassan" },
   { username: "admin", password: "admin123", role: "QBS Admin", dept: "housekeeping", apps: ["web"], person: "Nasser Al-Qahtani" },
+  // Discharge and room readiness (package 5) — proposed roles, authorization Pending KFMC.
+  { username: "uvtech", password: "uv123", role: "Disinfection Technician", dept: "housekeeping", apps: ["web"], person: "Ibrahim Yusuf" },
+  { username: "nurse", password: "nurse123", role: "Charge Nurse", dept: "housekeeping", apps: ["web"], person: "Grace Mendoza" },
+  { username: "ipc", password: "ipc123", role: "Infection Control Practitioner", dept: "housekeeping", apps: ["web"], person: "Dr. Salma Al-Rashidi" },
   // Housing
   { username: "hcoord", password: "coord123", role: "Housing Coordinator", dept: "housing", apps: ["web"], person: "Hessa Al-Dossary" },
   { username: "hsup", password: "hsup123", role: "Housing Supervisor", dept: "housing", apps: ["web", "mobile"], person: "Mansour Al-Ghamdi" },

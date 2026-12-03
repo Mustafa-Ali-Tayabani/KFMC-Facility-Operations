@@ -41,6 +41,8 @@ import { LangSwitch, NetSwitch } from "./TopbarTools"
 import { setSimulatedOffline } from "./net"
 import { CorrectiveActionsView, DemoBanner, EngineNotices, MyApprovalsView, MyTasksView, ServiceDeskView, hasApprovals, hasTasks, unreadCount, type Ctx } from "./SharedViews"
 import { OPEN_EVENT, useEngine, type OpenTarget } from "./engine"
+import RoomsView from "./RoomsView"
+import { ROOM_ROLES, UV_TECH } from "./rooms-data"
 
 type Props = {
   role: string
@@ -70,6 +72,7 @@ const symbols: Record<string, IconName> = {
   "My Approvals": "inbox",
   "Corrective Actions": "alert",
   "Service Desk": "wrench",
+  "Room Readiness": "building",
   "Form Settings": "menu",
   Checklists: "clipboard",
   "Service Requests": "bell",
@@ -116,6 +119,10 @@ const navGroups = [
       "Checklist Assignment",
       "Photo Review",
     ],
+  },
+  {
+    label: "Patient rooms",
+    items: ["Room Readiness"],
   },
   {
     label: "Service & quality",
@@ -167,6 +174,7 @@ const recordNames: Record<string, string> = {
   "Staff & Roster": "person",
 }
 const moduleIntros: Record<string, string> = {
+  "Room Readiness": "Patient rooms by ward: simulated discharge, terminal cleaning (and UV when Infection Control asks), Supervisor verification and the nurse's room-ready confirmation; plus the area register.",
   "My Tasks": "Everything you must do, from the checklist schedule, returned checklists, findings and events. Every task links to its source record.",
   "My Approvals": "Everything waiting for your decision: checklist sign-offs, NCR verifications and work verifications.",
   "Corrective Actions": "Non-conformities raised automatically when a checklist step is not done or an inspection fails: correction, re-check and KFMC verification.",
@@ -302,7 +310,7 @@ export default function Operations({
   useEffect(() => {
     const go = (e: Event) => {
       const t = (e as CustomEvent<OpenTarget>).detail
-      const screen = t.type === "ncr" ? "Corrective Actions" : t.type === "request" ? "Service Desk" : t.type === "task" ? (visibleModules.includes("My Tasks") ? "My Tasks" : "My Approvals") : t.type === "form" || t.type === "start" ? "Official Checklists" : ""
+      const screen = t.type === "operation" ? "Room Readiness" : t.type === "ncr" ? "Corrective Actions" : t.type === "request" ? "Service Desk" : t.type === "task" ? (visibleModules.includes("My Tasks") ? "My Tasks" : "My Approvals") : t.type === "form" || t.type === "start" ? "Official Checklists" : ""
       if (screen && visibleModules.includes(screen)) {
         setActive(screen)
         setBellOpen(false)
@@ -328,7 +336,11 @@ export default function Operations({
     (role === "Storekeeper" &&
       ["Inventory", "Supply Requests", "Equipment"].includes(source))
   const visibleModules =
-    role === "Storekeeper"
+    ROOM_ROLES.includes(role)
+      ? ["Room Readiness"]
+      : role === UV_TECH
+        ? ["Official Checklists", "My Tasks", "Room Readiness"]
+        : role === "Storekeeper"
       ? [
           "Inventory",
           "Stock Transactions",
@@ -336,7 +348,7 @@ export default function Operations({
         ]
       : worker
         ? [
-            ...(role === "Team Leader" ? ["Official Checklists", "My Tasks", "Service Desk"] : []),
+            ...(role === "Team Leader" ? ["Official Checklists", "My Tasks", "Room Readiness", "Service Desk"] : []),
             "Tasks",
             ...(role === "Guard"
               ? ["Patrols", "Incidents"]
@@ -351,6 +363,7 @@ export default function Operations({
             ...(hasApprovals(role) ? ["My Approvals"] : []),
             "Corrective Actions",
             "Service Desk",
+            "Room Readiness",
             ...modules.filter(
               (module) =>
                 !["Issuance & Returns", "Replenishment", "Equipment"].includes(
@@ -1190,7 +1203,7 @@ export default function Operations({
             {navGroups.map((group) => {
               const items = group.items.filter(
                 (module) =>
-                  module === "Dashboard" || visibleModules.includes(module),
+                  (module === "Dashboard" && !ROOM_ROLES.includes(role) && role !== UV_TECH) || visibleModules.includes(module),
               )
               if (!items.length) return null
               return (
@@ -1417,7 +1430,11 @@ export default function Operations({
                 <Icon name="plus" size={24} />
               </button>
             )}
-          {active === "My Tasks" && visibleModules.includes(active) ? (
+          {active === "Room Readiness" && visibleModules.includes(active) ? (
+            <RoomsView key={role} {...sharedCtx} />
+          ) : (ROOM_ROLES.includes(role) || role === UV_TECH) && !visibleModules.includes(active) ? (
+            <div className="forms-empty"><strong>{role === UV_TECH ? "Open My Tasks" : "Open Room Readiness"}</strong><p><button className="ops-primary" onClick={() => setActive(role === UV_TECH ? "My Tasks" : "Room Readiness")}>Go</button></p></div>
+          ) : active === "My Tasks" && visibleModules.includes(active) ? (
             <MyTasksView key={role} {...sharedCtx} />
           ) : active === "My Approvals" && visibleModules.includes(active) ? (
             <MyApprovalsView key={role} {...sharedCtx} />
@@ -2122,7 +2139,7 @@ export default function Operations({
               </div>
               <nav className="m-drawer-nav">
                 {(supervisor
-                  ? navGroups.map((g) => ({ label: g.label, items: g.items.filter((m) => visibleModules.includes(m) || m === "Dashboard") }))
+                  ? navGroups.map((g) => ({ label: g.label, items: g.items.filter((m) => visibleModules.includes(m) || (m === "Dashboard" && !ROOM_ROLES.includes(role) && role !== UV_TECH)) }))
                   : [{ label: "My work", items: ["Dashboard", ...visibleModules] }]
                 )
                   .filter((g) => g.items.length)

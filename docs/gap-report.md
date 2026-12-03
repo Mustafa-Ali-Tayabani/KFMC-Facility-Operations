@@ -154,3 +154,31 @@ The routing table is a sample — **Pending KFMC confirmation**.
 **Still open:**
 - Re-routing a finding to another owner after submission
 - Routing for the Patient Meals Inspection (F&N-PMI) and the Daily Inspection Summary (F&N-DIS): these still raise one NCR per failing row
+
+## Package 5 — patient discharge and room readiness (delivered)
+
+**New screen:** Room Readiness in the Housekeeping workspace, with three tabs:
+- Rooms: a board by ward
+- Area register: risk level, shift pattern, frequency, daily and discharge checklist
+- Discharges: a log with discharge-to-ready time
+
+**New roles** (proposed; authorization Pending KFMC):
+- Charge Nurse (`nurse` / `nurse123`): discharges, confirms rooms ready, admits
+- Infection Control Practitioner (`ipc` / `ipc123`): requests UV disinfection
+- Disinfection Technician (`uvtech` / `uv123`): the only role that can fill HK-UV-01
+
+**New data** (`kfmc-rooms-v1`): rooms with their state and the discharge events. The area register is a code sample.
+
+**Flow:** "Simulate discharge" is labelled as a simulation, with no HIS integration. It does four things:
+- **Catering:** meals not yet dispatched are cancelled. A delivered tray still in the room is flagged, and Tray Line Staff get a collection task. The task closes itself when the tray is collected.
+- **Housekeeping:** a terminal-cleaning task for the Team Leader, pre-filled. HK-TC-01 for critical areas (ICU), HK-TC-02 for the rest.
+- **Infection Control** is notified for isolation rooms. Only that role can request UV, and only for isolation rooms. The request creates an HK-UV-01 task for the Disinfection Technician; no other role can fill the form.
+- **Readiness gate:** the room goes Discharged → Cleaning in progress → Cleaned (awaiting verification) → Verified (awaiting nurse) → Ready. A cleaning task counts as verified once the Supervisor signs its checklist. The Charge Nurse's "Confirm room ready" stays blocked, with the reason shown, until every cleaning task is verified.
+
+Damage found during the turnover can be reported as a work order to Support. "Simulate admission" puts a new synthetic patient into a ready room.
+
+**Still open:**
+- Routine cleaning tasks are not yet generated per room from the area register (the daily schedule still runs per form)
+- KFMC quality inspection with a re-clean / re-inspect loop
+- Monthly housekeeping certification
+- Discharge from the Catering patient list (discharge starts from Room Readiness only)

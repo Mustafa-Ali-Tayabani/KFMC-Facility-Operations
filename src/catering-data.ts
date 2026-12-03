@@ -461,7 +461,7 @@ export function changeDiet(db: CateringDb, patientId: string, patch: Partial<Pic
       const items = np.npo || leaving ? [] : trayItems(out, np, s, op.date)
       const status: TrayStatus = leaving ? "Cancelled" : np.npo ? "Not eligible" : "Planned"
       const text = `Order changed (${changes.join(" · ")}) → ${status}${tray && ["Assembled", "Verified"].includes(tray.status) ? " · was assembled, reassemble" : ""}`
-      if (tray) out = { ...out, trays: out.trays.map((t) => (t.id === tray.id ? { ...t, dietId: np.dietId, items, status, reason: np.npo ? "NPO — no oral tray" : leaving ? `Patient ${np.status.toLowerCase()}` : undefined, flag: "Diet changed after release", history: [...t.history, { at: nowIso(), by: actor.person, text }] } : t)) }
+      if (tray) out = { ...out, trays: out.trays.map((t) => (t.id === tray.id ? { ...t, dietId: np.dietId, items, status, reason: np.npo ? "NPO — no oral tray" : leaving ? `Patient ${np.status.toLowerCase()}` : undefined, flag: leaving ? `Patient ${np.status.toLowerCase()} — meal cancelled` : "Diet changed after release", history: [...t.history, { at: nowIso(), by: actor.person, text }] } : t)) }
       else if (!leaving) out = planSession(out, op, s, actor)
       // Batch quantities follow the trays.
       out = { ...out, batches: out.batches.map((b) => (b.opId === op.id && b.meal === s.meal && b.status !== "Released" ? { ...b, qty: out.trays.filter((t) => t.opId === op.id && t.meal === s.meal && t.items.includes(b.recipeId)).length } : b)) }

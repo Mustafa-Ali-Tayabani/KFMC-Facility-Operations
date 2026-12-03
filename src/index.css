@@ -2920,3 +2920,13 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(11,77,187,.2
 .fx-routed > strong .hs-bar { grid-column: 1 / -1; }
 .fx-linked button span small { display: block; color: var(--muted); font-size: 10px; margin-top: 1px; }
 .fx-routed > strong .hs-bar { width: 100%; }
+
+/* ───────────── Room readiness (package 5) ───────────── */
+.rm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.rm-card { display: grid; gap: 6px; text-align: start; padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: white; cursor: pointer; border-inline-start: 4px solid #cfd6df; }
+.rm-card strong { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
+.rm-card small { color: var(--muted); font-size: 11px; }
+.rm-card.ok { border-inline-start-color: var(--success); }
+.rm-card.warn { border-inline-start-color: #e0a100; }
+.rm-card.bad { border-inline-start-color: var(--danger); }
+.rm-card .m-pill { width: fit-content; }

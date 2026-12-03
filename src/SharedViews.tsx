@@ -14,6 +14,7 @@ import { extractChain, loadExtract } from "./MonthlyExtract"
 import { compressImage } from "./operations-data"
 import { releasedToday, syncPlanTasks } from "./catering-forms"
 import { routeInfo } from "./routing"
+import { syncRoomTasks, UV_TECH } from "./rooms-data"
 import {
   OPEN_EVENT,
   PENDING,
@@ -180,6 +181,7 @@ function useScheduledTasks(role: string, dept: EngineDept) {
     })
     void before
     syncPlanTasks(forms.records)
+    syncRoomTasks(forms.records)
   }, [forms, role, dept])
 }
 
@@ -309,7 +311,7 @@ export function hasTasks(role: string) {
   // Housing has no desk or form tasks yet (package 6), so its roles are left out until it does.
   const desks = (["support", "housekeeping", "food"] as EngineDept[]).flatMap((d) => [deskOwner[d], ...technicians[d]])
   // Roles that receive plan tasks (package 2) or routed inspection findings (package 4).
-  const taskRoles = ["Supervisor", "Food Safety Specialist", "Nutrition Supervisor", "Food Safety Officer", "Kitchen Supervisor", "Tray Line Staff", ...Object.values(routeInfo).map((r) => r.role)]
+  const taskRoles = [UV_TECH, "Team Leader", "Supervisor", "Food Safety Specialist", "Nutrition Supervisor", "Food Safety Officer", "Kitchen Supervisor", "Tray Line Staff", ...Object.values(routeInfo).map((r) => r.role)]
   return allTemplates().some((t) => canFill(t, role)) || taskRoles.includes(role) || desks.includes(role)
 }
 /** Roles that sign, verify or certify something. */

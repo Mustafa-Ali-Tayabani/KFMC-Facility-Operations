@@ -187,6 +187,8 @@ export type Operation = {
   released?: { at: string; by: string; tasks: number }
   /** Forms the released plan covers — the daily schedule leaves these to the plan's tasks. */
   plannedForms: string[]
+  /** KFMC verification of the day (package 7): meals served, frozen for the monthly extract. */
+  verified?: { by: string; at: string; counts: Record<string, number[]> }
   createdAt: string
   createdBy: string
 }

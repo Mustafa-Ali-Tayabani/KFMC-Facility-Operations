@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import Icon from "./Icon"
 import { accountFor } from "./departments"
 import { t as tr, tf } from "./i18n"
+import { VERIFIER, monthKpis, verifiedDays } from "./certification"
 
 export const mealCategories = [
   { key: "duty", label: "On-duty staff", ar: "مناوبين", prices: [12, 23, 27] },
@@ -88,7 +89,17 @@ export type Extract = {
   otherDeductions: number
   attachments: Record<string, boolean>
   noHousingCertificate: boolean
+  /** Package 7: verified daily counts pulled into the extract (days of month), with who pulled them. */
+  pulled?: { at: string; by: string; days: number[] }
+  /** Contractor disputes of a verified count; KFMC accepts or rejects. */
+  disputes?: Dispute[]
+  /** Fines are shown but not deducted until KFMC confirms the formulas (brief: don't auto-penalize). */
+  finesConfirmed?: { by: string; at: string }
 }
+export type Dispute = { id: string; day: number; category: string; meal: number; verified: number; claimed: number; reason: string; by: string; at: string; decision?: { result: "Accepted" | "Rejected"; by: string; at: string; comment: string } }
+/** Categories that come from the patient tray records (Main Hospital). */
+export const VERIFIED_CATEGORIES = ["patients", "children", "special"]
+export const VERIFIED_HOSPITAL = "main"
 
 const extractKey = "kfmc-food-extract-v2"
 const daysIn = (month: string) => {
@@ -184,16 +195,27 @@ export const extractTotals = (e: Extract) => {
   const operational = e.penalties.reduce((a, p) => a + p.deduction + p.fine, 0)
   const staff = 0
   const other = e.otherDeductions || 0
-  const fines = utilities + performance + equipment + operational + staff + other
+  // Fine formulas are not confirmed by KFMC: they are shown, but deducted only once confirmed.
+  const pendingFines = performance + equipment + operational
+  const applied = e.finesConfirmed ? pendingFines : 0
+  const fines = utilities + applied + staff + other
   const due = cost - fines
   const vat = due * 0.15
-  return { meals, cost, utilities, performance, equipment, operational, staff, other, fines, due, vat, net: due + vat }
+  // Meals backed by verified daily records (pulled days, patient categories, Main Hospital).
+  let verifiedMeals = 0
+  let verifiedCost = 0
+  ;(e.pulled?.days || []).forEach((d) => VERIFIED_CATEGORIES.forEach((c) => [0, 1, 2].forEach((m) => {
+    const n = e.daily[VERIFIED_HOSPITAL]?.[c]?.[d - 1]?.[m] || 0
+    verifiedMeals += n
+    verifiedCost += n * (e.prices[c]?.[m] || 0)
+  })))
+  return { meals, cost, utilities, performance, equipment, operational, staff, other, fines, due, vat, net: due + vat, pendingFines, applied, verifiedMeals, verifiedCost, unverifiedMeals: meals - verifiedMeals, unverifiedCost: cost - verifiedCost }
 }
 const sar = (n: number) => `SAR ${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const int = (n: number) => n.toLocaleString("en")
 
 /* ───────────── UI ───────────── */
-type Tab = "certificate" | "meals" | "prices" | "utilities" | "performance" | "maintenance" | "fines" | "attachments"
+type Tab = "certificate" | "meals" | "reconcile" | "kpis" | "prices" | "utilities" | "performance" | "maintenance" | "fines" | "attachments"
 function Num({ value, onChange, disabled, wide }: { value: number; onChange: (n: number) => void; disabled?: boolean; wide?: boolean }) {
   if (disabled) return <>{int(value)}</>
   return <input className={`ex-num ${wide ? "wide" : ""}`} type="number" step="any" value={value} onChange={(ev) => onChange(Number(ev.target.value) || 0)} />
@@ -224,7 +246,18 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
     saveExtract(next)
     if (msg) onToast?.(msg)
   }
+  const vdays = verifiedDays(month)
+  const openDisputes = (e.disputes || []).filter((x) => !x.decision)
+  const notPulled = vdays.filter((v) => !(e.pulled?.days || []).includes(v.day))
+  const gate = e.step === 0 && notPulled.length ? `Pull the verified counts first (${notPulled.length} verified day${notPulled.length === 1 ? "" : "s"} not pulled)` : e.step === 2 && openDisputes.length ? `${openDisputes.length} disputed count${openDisputes.length === 1 ? "" : "s"} must be decided first` : ""
   const canSign = e.status !== "Approved" && extractChain[e.step]?.roles.includes(role)
+  function pull() {
+    const daily = structuredClone(e.daily)
+    vdays.forEach((v) => VERIFIED_CATEGORIES.forEach((c) => (daily[VERIFIED_HOSPITAL][c][v.day - 1] = [...(v.counts[c] || [0, 0, 0])])))
+    // Accepted disputes keep the claimed count.
+    ;(e.disputes || []).filter((x) => x.decision?.result === "Accepted").forEach((x) => (daily[VERIFIED_HOSPITAL][x.category][x.day - 1][x.meal] = x.claimed))
+    update({ ...e, daily, pulled: { at: new Date().toISOString(), by: person, days: vdays.map((v) => v.day) } }, `${vdays.length} verified day${vdays.length === 1 ? "" : "s"} pulled into the extract`)
+  }
   const sign = () => {
     const step = extractChain[e.step]
     const done = e.step + 1 >= extractChain.length
@@ -243,6 +276,8 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
   const tabs: [Tab, string][] = [
     ["certificate", "Payment certificate"],
     ["meals", "Meal counts"],
+    ["reconcile", "Reconciliation"],
+    ["kpis", "KPIs & SLAs"],
     ["prices", "Contract prices"],
     ["utilities", "Water & electricity"],
     ["performance", "Performance evaluation"],
@@ -259,6 +294,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
         <b className={`m-pill ${e.status === "Approved" ? "ok" : e.status === "Draft" ? "" : "warn"}`}>{e.status}</b>
         <span className="ops-muted">Cooked catering contract (عقد الإعاشة المطهية) · Dar Al-Moadat Medical & Scientific Co. · Contract 16019447</span>
       </div>
+      {e.status === "Approved" && <div className="fx-rev-banner ok"><Icon name="shield" size={15} /> Certified and locked · {e.signatures[e.signatures.length - 1]?.name} · {new Date(e.signatures[e.signatures.length - 1]?.at || Date.now()).toLocaleDateString("en-GB")} — figures can no longer be changed.</div>}
       {draft && lastReturn && <div className="forms-returned"><Icon name="alert" size={15} /> Returned by {lastReturn.name} ({lastReturn.label}): {lastReturn.comment || "no comment"}</div>}
       <div className="ops-metrics">
         {[["Meal cost (a)", sar(t.cost), `${int(t.meals)} meals · 4 hospitals`], ["Deductions (b)", sar(t.fines), "Utilities, fines and deductions"], ["Due to contractor", sar(t.due), "a − b"], ["Net payable", sar(t.net), `incl. 15% VAT ${sar(t.vat)}`]].map(([l, v, n]) => (
@@ -279,17 +315,22 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                 {[
                   ["Water & electricity consumption (attached record)", t.utilities],
                   ["Staff fines & deductions (attendance sheet)", t.staff],
-                  ["Service staff performance fine", t.performance],
-                  ["Equipment & tools fines and deductions", t.equipment],
-                  ["Operational fines and deductions", t.operational],
+                  ["Service staff performance fine", t.performance, true],
+                  ["Equipment & tools fines and deductions", t.equipment, true],
+                  ["Operational fines and deductions", t.operational, true],
                   ["Other fines or deductions", t.other],
-                ].map(([l, v]) => <tr key={String(l)}><td /><td>{l}{l === "Staff fines & deductions (attendance sheet)" && <small>Not built yet — waiting for the client to confirm scope (FN-06, contains salaries)</small>}</td><td>{sar(Number(v))}</td></tr>)}
+                ].map(([l, v, formula]) => <tr key={String(l)} className={formula && !e.finesConfirmed ? "ex-pending" : ""}><td /><td>{l}{l === "Staff fines & deductions (attendance sheet)" && <small>Not built yet — waiting for the client to confirm scope (FN-06, contains salaries)</small>}{formula && !e.finesConfirmed && <small>Formula <b className="ct-pending">Pending KFMC confirmation</b> — shown, not deducted</small>}</td><td>{formula && !e.finesConfirmed ? <s>{sar(Number(v))}</s> : sar(Number(v))}</td></tr>)}
                 <tr className="fn-total"><td /><td>Total deductions (b)</td><td>{sar(t.fines)}</td></tr>
                 <tr><td /><td>Due to contractor after deductions (a − b)</td><td>{sar(t.due)}</td></tr>
                 <tr><td /><td>{tr("VAT 15%")}</td><td>{sar(t.vat)}</td></tr>
                 <tr className="fn-total"><td /><td>{tr("Net payable after VAT")}</td><td>{sar(t.net)}</td></tr>
+                <tr><td /><td><strong>Reconciliation</strong> · meals backed by verified daily records</td><td>{int(t.verifiedMeals)} · {sar(t.verifiedCost)}</td></tr>
+                <tr><td /><td>Meals on the contractor's statement without a verified record (listed separately)</td><td>{int(t.unverifiedMeals)} · {sar(t.unverifiedCost)}</td></tr>
               </tbody>
             </table>
+            {draft && PRICE_EDITORS.includes(role) && (
+              <label className="hs-check ex-inline"><input type="checkbox" checked={Boolean(e.finesConfirmed)} onChange={(ev) => update({ ...e, finesConfirmed: ev.target.checked ? { by: person, at: new Date().toISOString() } : undefined }, ev.target.checked ? "Fines applied — KFMC confirmed the formulas" : "Fines shown, not deducted")} /> KFMC has confirmed the fine formulas — deduct the performance, equipment and operational fines</label>
+            )}
             {can(PRICE_EDITORS) && (
               <label className="hs-field ex-inline">Other fines or deductions (SAR)<input type="number" value={e.otherDeductions} onChange={(ev) => update({ ...e, otherDeductions: Number(ev.target.value) || 0 })} /></label>
             )}
@@ -312,7 +353,8 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
               <div className="forms-editor-foot forms-sign">
                 {e.step > 0 && <input placeholder={tr("Comment (required to return)")} value={comment} onChange={(ev) => setComment(ev.target.value)} />}
                 {e.step > 0 && <button disabled={!comment.trim()} onClick={sendBack}>{tr("Return to contractor")}</button>}
-                <button className="ops-primary" onClick={sign}><Icon name="check" size={15} /> Sign as {extractChain[e.step].label}</button>
+                {gate && <small className="eng-flag">{gate}</small>}
+                <button className="ops-primary" disabled={Boolean(gate)} title={gate} onClick={sign}><Icon name="check" size={15} /> Sign as {extractChain[e.step].label}</button>
               </div>
             ) : e.status !== "Approved" ? (
               <div className="hs-waiting">
@@ -347,7 +389,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                       {mealCategories.flatMap((c) =>
                         [0, 1, 2].map((m) => (
                           <td key={c.key + m}>
-                            <Num value={e.daily[hospital][c.key][d][m]} disabled={!can(CONTRACTOR)} onChange={(n) => {
+                            <Num value={e.daily[hospital][c.key][d][m]} disabled={!can(CONTRACTOR) || (hospital === VERIFIED_HOSPITAL && VERIFIED_CATEGORIES.includes(c.key) && (e.pulled?.days || []).includes(d + 1))} onChange={(n) => {
                               const daily = structuredClone(e.daily)
                               daily[hospital][c.key][d][m] = n
                               update({ ...e, daily })
@@ -386,6 +428,17 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
         </>
       )}
 
+      {tab === "reconcile" && (
+        <Reconcile e={e} role={role} person={person} draft={draft} vdays={vdays} notPulled={notPulled.length} onPull={pull} update={update} />
+      )}
+      {tab === "kpis" && (
+        <Panel title="Contract KPIs & SLAs" ar="مؤشرات الأداء" note="Calculated from the month's records for the contract review. KPI definitions and targets: Pending KFMC confirmation.">
+          <table className="hs-table compact">
+            <thead><tr><th>KPI</th><th>Value</th><th>Basis</th><th>Target</th></tr></thead>
+            <tbody>{monthKpis(month).map((k) => <tr key={k.kpi}><td><strong>{k.kpi}</strong></td><td><b>{k.value}</b></td><td>{k.detail}</td><td><b className="ct-pending">Pending KFMC</b></td></tr>)}</tbody>
+          </table>
+        </Panel>
+      )}
       {tab === "prices" && (
         <Panel title="Contract meal prices" ar="أسعار الوجبات" note="From the client's extract workbook. The currency is not labelled in the file; SAR is assumed. Editable by the Food Safety Section and Support Services while the extract is a draft.">
           <table className="hs-table compact ex-prices">
@@ -575,5 +628,86 @@ function RowsTable<T extends { id: string } & Record<string, unknown>>({ rows, e
       </table>
       {editable && <button className="forms-addrow-btn" onClick={() => onChange([...rows, blank()])}><Icon name="plus" size={14} /> {tr("Add row")}</button>}
     </div>
+  )
+}
+
+/* ───────────── Reconciliation (package 7) ───────────── */
+function Reconcile({ e, role, person, draft, vdays, notPulled, onPull, update }: { e: Extract; role: string; person: string; draft: boolean; vdays: ReturnType<typeof verifiedDays>; notPulled: number; onPull: () => void; update: (e: Extract, msg?: string) => void }) {
+  const t = extractTotals(e)
+  const [form, setForm] = useState({ day: String(vdays[0]?.day || ""), category: "patients", meal: "1", claimed: "", reason: "" })
+  const contractor = draft && CONTRACTOR.includes(role)
+  const pulledDays = e.pulled?.days || []
+  const days = daysIn(e.month)
+  const unverifiedDays = Array.from({ length: days }, (_, i) => i + 1).filter((d) => !pulledDays.includes(d) && VERIFIED_CATEGORIES.some((c) => (e.daily[VERIFIED_HOSPITAL][c][d - 1] || []).some((n) => n > 0)))
+  const label = (c: string) => mealCategories.find((x) => x.key === c)?.label || c
+  const decide = (id: string, result: "Accepted" | "Rejected", comment: string) => {
+    const d = (e.disputes || []).find((x) => x.id === id)!
+    const daily = structuredClone(e.daily)
+    if (result === "Accepted") daily[VERIFIED_HOSPITAL][d.category][d.day - 1][d.meal] = d.claimed
+    update({ ...e, daily, disputes: (e.disputes || []).map((x) => (x.id === id ? { ...x, decision: { result, by: person, at: new Date().toISOString(), comment } } : x)) }, `Dispute ${result.toLowerCase()} · day ${d.day}`)
+  }
+  return (
+    <>
+      <Panel title="Verified daily records" ar="السجلات اليومية المعتمدة" note="Patient meals at the Main Hospital come from the Daily Catering Operations verified by KFMC — not typed. Other hospitals and categories (staff, water, companions) have no digital daily record yet: they stay on the contractor's statement and are listed as unverified.">
+        <div className="eng-head">
+          <span>{vdays.length} verified day{vdays.length === 1 ? "" : "s"} this month · {pulledDays.length} pulled{e.pulled ? ` by ${e.pulled.by} on ${new Date(e.pulled.at).toLocaleDateString("en-GB")}` : ""}</span>
+          {contractor && <button className="ops-primary" disabled={!vdays.length} onClick={onPull}>{notPulled ? `Pull ${notPulled} verified day${notPulled === 1 ? "" : "s"}` : "Pull verified counts again"}</button>}
+        </div>
+        <table className="hs-table compact">
+          <thead><tr><th>Day</th><th>Operation</th><th>Verified by</th>{VERIFIED_CATEGORIES.map((c) => <th key={c}>{label(c)} B / L / D</th>)}<th>In extract</th></tr></thead>
+          <tbody>
+            {vdays.map((v) => (
+              <tr key={v.day}>
+                <td>{v.day}</td><td>{v.ref}</td><td>{v.by}</td>
+                {VERIFIED_CATEGORIES.map((c) => <td key={c}>{(v.counts[c] || [0, 0, 0]).join(" / ")}</td>)}
+                <td>{pulledDays.includes(v.day) ? <b className="m-pill ok">Pulled</b> : <b className="m-pill warn">Not pulled</b>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!vdays.length && <p className="ops-muted">No verified days yet — the Food Safety Section verifies each day on the Daily Catering Report.</p>}
+      </Panel>
+      <Panel title="Reconciliation" ar="المطابقة">
+        <table className="hs-table compact ex-cert">
+          <tbody>
+            <tr className="fn-total"><td>Meals backed by verified records</td><td>{int(t.verifiedMeals)}</td><td>{sar(t.verifiedCost)}</td></tr>
+            <tr><td>Main Hospital patient-meal days without a verified record ({unverifiedDays.length})</td><td colSpan={2}><small>{unverifiedDays.slice(0, 31).join(", ") || "—"}</small></td></tr>
+            <tr><td>All meals on the statement without a verified record (other hospitals, staff, water, companions, unverified days)</td><td>{int(t.unverifiedMeals)}</td><td>{sar(t.unverifiedCost)}</td></tr>
+            <tr><td>Open disputes</td><td colSpan={2}>{(e.disputes || []).filter((x) => !x.decision).length}</td></tr>
+          </tbody>
+        </table>
+      </Panel>
+      <Panel title="Disputed counts" ar="الاعتراضات" note="The contractor may dispute a verified count with a reason. The KFMC Food Safety Section accepts (the claimed count is paid) or rejects (the verified count stays). The extract can't pass the Head of Nutrition while a dispute is open.">
+        {contractor && pulledDays.length > 0 && (
+          <div className="hs-form-grid">
+            <label className="hs-field">Day<select value={form.day} onChange={(ev) => setForm({ ...form, day: ev.target.value })}>{pulledDays.map((d) => <option key={d}>{d}</option>)}</select></label>
+            <label className="hs-field">Category<select value={form.category} onChange={(ev) => setForm({ ...form, category: ev.target.value })}>{VERIFIED_CATEGORIES.map((c) => <option key={c} value={c}>{label(c)}</option>)}</select></label>
+            <label className="hs-field">Meal<select value={form.meal} onChange={(ev) => setForm({ ...form, meal: ev.target.value })}>{meals.map((m, i) => <option key={m} value={i}>{m}</option>)}</select></label>
+            <label className="hs-field">Claimed count<input type="number" value={form.claimed} onChange={(ev) => setForm({ ...form, claimed: ev.target.value })} /></label>
+            <label className="hs-field">Reason<input value={form.reason} onChange={(ev) => setForm({ ...form, reason: ev.target.value })} placeholder="e.g. 3 late admissions served off the tray list" /></label>
+            <button className="ops-primary" disabled={!form.claimed || !form.reason.trim()} onClick={() => {
+              const day = Number(form.day), meal = Number(form.meal)
+              const verified = e.daily[VERIFIED_HOSPITAL][form.category][day - 1][meal]
+              update({ ...e, disputes: [...(e.disputes || []), { id: crypto.randomUUID(), day, category: form.category, meal, verified, claimed: Number(form.claimed), reason: form.reason, by: person, at: new Date().toISOString() }] }, `Count disputed · day ${day}`)
+              setForm({ ...form, claimed: "", reason: "" })
+            }}>Dispute</button>
+          </div>
+        )}
+        <table className="hs-table compact">
+          <thead><tr><th>Day</th><th>Line</th><th>Verified</th><th>Claimed</th><th>Reason</th><th>Decision</th></tr></thead>
+          <tbody>
+            {(e.disputes || []).map((x) => (
+              <tr key={x.id}>
+                <td>{x.day}</td><td>{label(x.category)} · {meals[x.meal]}</td><td>{x.verified}</td><td>{x.claimed}</td><td>{x.reason}<small>{x.by}</small></td>
+                <td>{x.decision ? <><b className={`m-pill ${x.decision.result === "Accepted" ? "ok" : "bad"}`}>{x.decision.result}</b><small>{x.decision.by}{x.decision.comment ? ` · ${x.decision.comment}` : ""}</small></> : role === VERIFIER ? (
+                  <span className="ct-inline"><button onClick={() => decide(x.id, "Accepted", "Accepted after review")}>Accept</button><button onClick={() => decide(x.id, "Rejected", "Verified count stands")}>Reject</button></span>
+                ) : <b className="m-pill warn">Waiting for KFMC</b>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!(e.disputes || []).length && <p className="ops-muted">No disputes.</p>}
+      </Panel>
+    </>
   )
 }

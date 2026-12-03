@@ -61,6 +61,7 @@ import {
   type Tray,
   type Trolley,
 } from "./catering-data"
+import { VERIFIER, servedCounts, verifyBlocker, verifyDay } from "./certification"
 import { fileDispatchRecord, fileFormRecord, fileTrolleyRecord, finalizeDemand, receiveDelivery, releasePlan, syncPlanTasks } from "./catering-forms"
 import { t as tr } from "./i18n"
 
@@ -963,6 +964,22 @@ export function CateringReport(ctx: Ctx) {
         <label className="ct-time">{tr("Date")} <input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
         {op && <span className="ops-muted">{op.ref} · {op.kitchen} · {op.contractor}</span>}
       </div>
+      {op && (
+        <article className="ops-panel ct-verify">
+          {op.verified ? (
+            <p><b className="m-pill ok">{tr("Verified by KFMC")}</b> {op.verified.by} · {when(op.verified.at)} · {Object.values(op.verified.counts).flat().reduce((a, b) => a + b, 0)} {tr("meals served — used for the monthly extract")}</p>
+          ) : (
+            <div className="eng-head">
+              <div>
+                <strong>{tr("Verify the day")}</strong>
+                <small className="ops-muted"> · {tr("freezes the meals served")} ({Object.values(servedCounts(cat, op)).flat().reduce((a, b) => a + b, 0)}) {tr("as the verified count for the monthly extract")}</small>
+                {verifyBlocker(cat, op) && <p className="ct-block"><Icon name="alert" size={14} /> {verifyBlocker(cat, op)}</p>}
+              </div>
+              {ctx.role === VERIFIER ? <button className="ops-primary" disabled={Boolean(verifyBlocker(cat, op))} onClick={() => { const err = verifyDay(op.id, actorOf(ctx)); ctx.onToast(err || tr("Day verified")) }}>{tr("Verify the day")}</button> : <span className="ops-muted">{tr("Verified by the KFMC Food Safety Section")}</span>}
+            </div>
+          )}
+        </article>
+      )}
       {!op ? <Empty title={tr("No operation on this date")} text={tr("The report is built from the Daily Catering Operation and its records.")} /> : (
         <article className="ops-panel">
           <table className="hs-table ct-report">

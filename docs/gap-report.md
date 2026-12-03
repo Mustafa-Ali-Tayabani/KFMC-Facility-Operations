@@ -203,3 +203,35 @@ Damage found during the turnover can be reported as a work order to Support. "Si
 - Periodic unit inspections (schedule and checklist "New — proposed")
 - Allocation-to-move-in and turnaround-time KPIs on the dashboard
 - Linking a resident complaint to a specific unit automatically
+
+## Package 7 — monthly certification from verified records (delivered)
+
+**Verified days:** the KFMC Food Safety Section verifies each day on the Daily Catering Report. This is blocked while any tray is still open. Verification freezes the meals actually served (delivered or collected trays), split into regular patients, children and special diets × breakfast, lunch and dinner.
+
+**Monthly Extract:**
+- **Reconciliation tab:** the contractor pulls the verified counts. Those cells become read-only, so they are no longer typed. The tab shows meals backed by verified records against meals on the contractor's statement without one, listed separately with the amount.
+- **Disputes:** the contractor can dispute a verified count with a reason. The Food Safety Section accepts it (the claimed count is paid) or rejects it.
+- **Gates:** the contractor accountant can't sign before pulling the verified days. The Head of Nutrition can't sign while a dispute is open.
+- **KPIs & SLAs tab:** CCP/OPRP compliance, on-time delivery, meals served vs planned, NCRs, work orders within SLA and days verified, all from the month's records. Targets are Pending KFMC.
+- **Fines:** the performance, equipment and operational fines are still shown, but struck through and **not deducted**, with their formulas marked Pending KFMC. A KFMC finance role can tick "KFMC has confirmed the fine formulas" to apply them.
+- **Lock:** after the Executive Director signs, the extract shows "Certified and locked" and no figure can be edited.
+
+**Still open:**
+- Only Main Hospital patient meals have a digital daily record. Staff, water and companion meals and the other hospitals stay on the contractor's statement as unverified.
+- Housekeeping (Zahran) monthly certification — only if KFMC confirms Zahran is certified monthly.
+- Contractor scorecards (package 8).
+
+## Status after package 7
+
+| Package | Status |
+|---|---|
+| 1 Shared engine | ✅ delivered |
+| 2 Catering daily operation | ✅ delivered |
+| 3 Failed chiller (Demo 2) | ✅ works from packages 1 + 2: NCR, work order, stock on hold, repair doesn't close the NCR |
+| 4 Ward inspection routing | ✅ delivered |
+| 5 Patient discharge | ✅ delivered |
+| 6 Housing allocation & turnover | ✅ delivered |
+| 7 Monthly certification | ✅ delivered |
+| 8 Global shell, executive drill-downs, contractors, compliance, calendar | ❌ not started |
+
+Acceptance checks (section 11): 20 of 21 pass. The one left is "Every KPI click shows its records". It holds on the new screens, but not yet on the older Housekeeping and Executive dashboards, which are part of package 8.

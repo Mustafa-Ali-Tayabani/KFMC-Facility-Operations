@@ -182,3 +182,24 @@ Damage found during the turnover can be reported as a work order to Support. "Si
 - KFMC quality inspection with a re-clean / re-inspect loop
 - Monthly housekeeping certification
 - Discharge from the Catering patient list (discharge starts from Room Readiness only)
+
+## Package 6 — housing allocation and turnover (delivered)
+
+**Unit states** now follow the brief: Available → Reserved → Under Preparation → Ready → Occupied → Under Restoration, plus Out of service. Older saved data is converted on load (Vacant → Available, Under maintenance → Out of service). The Housing dashboard shows a unit-lifecycle panel. The Daily Report still exports OCCUPIED / VACANT, as in the hospitals' format.
+
+**New role:** HR Representative (`hr` / `hr123`). HR verifies eligibility (Eligible / Not eligible) on every accommodation and relocation request before the Planning Unit can decide. The rules are **Pending KFMC**.
+
+**Flow:**
+- **No double allocation.** A unit can be reserved only while Available and not held by another open request. This applies at Planning, for a specifically requested unit, and on the waiting-list plan.
+- **Housing Administration approval** puts the unit Under Preparation. It creates a Housekeeping cleaning task, checked and closed by the Housing Supervisor, and a Support furniture and maintenance work order. The unit panel shows the items and "n/2 closed".
+- **Housing inspection** by the Housing Supervisor is possible only when both items are closed. It makes the unit Ready.
+- **Keys (8.10 / 8.6)** can be handed over only when the unit is Ready. The unit then goes Occupied and a Movement Log entry is written.
+- **Evacuation (8.3), relocation and waiting-list moves** send the old unit to Under Restoration, with turnover cleaning plus a restoration work order when damage or missing items were recorded. The inspection makes it Available again, and it can't be allocated before that.
+- **Utilities:** electricity and water bills per unit (amounts synthetic), with "Mark paid". Evacuation clearance is blocked while the resident has unpaid bills (8.10 §6).
+- **Residents** can raise service requests (maintenance, furniture, pests) from the Service Desk, and see only their own.
+- **Waiting-list score** is marked "rule Pending KFMC".
+
+**Still open:**
+- Periodic unit inspections (schedule and checklist "New — proposed")
+- Allocation-to-move-in and turnaround-time KPIs on the dashboard
+- Linking a resident complaint to a specific unit automatically

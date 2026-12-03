@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react"
 import Icon, { type IconName } from "./Icon"
-import { deptOf, rolesOf, type DeptId } from "./departments"
+import { deptOf, rememberOpen, rolesOf, type DeptId } from "./departments"
 import FormsModule, { useForms } from "./FormsModule"
 import FormAdmin from "./FormAdmin"
 import { isFormAdmin } from "./forms-data"
@@ -12,6 +12,7 @@ import {
   RequestsView,
   ResidentHome,
   ResidentsView,
+  UtilitiesView,
   NoticesView,
   noticeAudience,
   UnitsView,
@@ -67,6 +68,7 @@ const NAV: Record<string, NavItem> = {
   "Stores & Inventory": { key: "Stores & Inventory", label: "Stores & Inventory", icon: "box", intro: "Stock lots by location with expiry: receiving (accept / reject / quarantine), first-expiry-first-out issues and exceptions." },
   "Monitoring Centre": { key: "Monitoring Centre", label: "Monitoring Centre", icon: "shield", intro: "Food safety monitoring: CCP, OPRP, hygiene and food-quality records, deviations and what is waiting for verification." },
   "Equipment & Calibration": { key: "Equipment & Calibration", label: "Equipment & Calibration", icon: "activity", intro: "Cold rooms with today's readings and work orders, thermometer calibration and custody, and the 2026 PPM plan." },
+  Utilities: { key: "Utilities", label: "Utilities", icon: "trend", intro: "Electricity and water bills per unit. A resident with unpaid bills is not cleared at evacuation (Housing terms 8.10 §6)." },
   "Audit Log": { key: "Audit Log", label: "Audit Log", icon: "activity", intro: "Every create, submit, sign, return, assign and close, with who, when, old → new and the reason." },
 }
 const SUPPORT_DESK = ["Support Coordinator", "Support Technician"]
@@ -78,14 +80,15 @@ const myWork = (role: string) => {
 
 function navFor(dept: Props["dept"], role: string): { label: string; items: string[] }[] {
   if (dept === "housing") {
-    if (role === "Resident") return [{ label: "My housing", items: ["Dashboard", "Requests", "Notifications"] }]
+    if (role === "Resident") return [{ label: "My housing", items: ["Dashboard", "Requests", "Service Desk", "Notifications"] }]
+    if (role === "HR Representative") return [{ label: "HR", items: ["Requests", "My Approvals"] }]
     if (role === "Maintenance Supervisor") return [{ label: "Housing", items: ["Dashboard", "Requests", "Units"] }, ...myWork(role), { label: "Service", items: ["Service Desk"] }]
     return [
       { label: "Overview", items: ["Dashboard"] },
       ...myWork(role),
       { label: "Housing operations", items: ["Requests", "Waiting List", "Movements", "Notifications"] },
       { label: "Service", items: ["Service Desk"] },
-      { label: "Master data", items: ["Units", "Residents"] },
+      { label: "Master data", items: ["Units", "Residents", "Utilities"] },
       { label: "Reports", items: ["Daily Report"] },
     ]
   }
@@ -124,7 +127,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
   const items = groups.flatMap((g) => g.items)
   const [active, setActive] = useState(() => {
     const hash = decodeURIComponent(window.location.hash.slice(1))
-    return items.includes(hash) ? hash : "Dashboard"
+    return items.includes(hash) ? hash : items.includes("Dashboard") ? "Dashboard" : items[0]
   })
   const [toast, setToast] = useState("")
   const [menu, setMenu] = useState(false)
@@ -139,7 +142,8 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
       const target = (e as CustomEvent<OpenTarget>).detail
       const formDept = target.type === "form" ? templateById(forms.records.find((r) => r.id === target.id)?.templateId || "")?.dept : undefined
       const screen =
-        target.type === "operation" ? "Daily Operation"
+        target.type === "housing" ? (rememberOpen("request", target.id, "Requests"), "Requests")
+        : target.type === "operation" ? "Daily Operation"
         : target.type === "trolley" ? "Trays & Distribution"
         : target.type === "batch" ? "Production Board"
         : target.type === "ncr" ? "Corrective Actions"
@@ -153,7 +157,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     return () => window.removeEventListener(OPEN_EVENT, go)
   }, [items.join(), forms])
   useEffect(() => {
-    if (!items.includes(active)) setActive("Dashboard")
+    if (!items.includes(active)) setActive(items.includes("Dashboard") ? "Dashboard" : items[0])
   }, [role])
   useEffect(() => {
     if (active !== "Requests") setIntent(undefined)
@@ -204,6 +208,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     else if (active === "Waiting List") content = <WaitingListView db={housing} role={role} onSave={commitHousing} />
     else if (active === "Movements") content = <MovementsView db={housing} role={role} onSave={commitHousing} />
     else if (active === "Daily Report") content = <DailyReportView db={housing} role={role} onSave={commitHousing} />
+    else if (active === "Utilities") content = <UtilitiesView db={housing} role={role} onSave={commitHousing} />
     else if (active === "Notifications") content = <NoticesView db={housing} role={role} person={person} onSave={commitHousing} />
   } else if (dept === "food") {
     if (active === "Dashboard") content = <FormsSummary forms={forms} dept="food" role={role} onNavigate={setActive} title="Food & Nutrition · today" />

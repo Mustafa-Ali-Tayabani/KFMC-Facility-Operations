@@ -90,6 +90,8 @@ export const accounts: Account[] = [
   { username: "hmaint", password: "maint123", role: "Maintenance Supervisor", dept: "housing", apps: ["mobile", "web"], person: "Yasser Al-Harthi" },
   { username: "hadmin", password: "hadmin123", role: "Housing Administration Chairperson", dept: "housing", apps: ["web"], person: "Abdulrahman Al-Shehri" },
   { username: "resident", password: "res123", role: "Resident", dept: "housing", apps: ["mobile"], person: "Lina Haddad" },
+  // Allocation eligibility (package 6) — proposed role; eligibility rules Pending KFMC.
+  { username: "hr", password: "hr123", role: "HR Representative", dept: "housing", apps: ["web"], person: "Nadia Al-Mutairi" },
   // Food & Nutrition
   { username: "chef", password: "chef123", role: "Chef", dept: "food", apps: ["mobile", "web"], person: "Chef Ramesh Kumar", profile: { site: "Kitchen" } },
   { username: "fsteam", password: "fst123", role: "Food Safety Team", dept: "food", apps: ["mobile", "web"], person: "Joy Santos", profile: { site: "Kitchen" } },

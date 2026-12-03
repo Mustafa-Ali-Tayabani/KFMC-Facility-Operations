@@ -4,8 +4,11 @@
  * Unit counts and statuses mirror the hospitals' daily reports; all people are synthetic.
  */
 /** Occupancy status — the daily report's "Unit status" column (OCCUPIED / VACANT), plus the planning states. */
-export type UnitStatus = "Occupied" | "Vacant" | "Reserved" | "Under maintenance"
-export const unitStatuses: UnitStatus[] = ["Occupied", "Vacant", "Reserved", "Under maintenance"]
+/** Unit lifecycle (brief §7.1): Available → Reserved → Under Preparation → Ready → Occupied → Under Restoration, plus Out of service. */
+export type UnitStatus = "Available" | "Reserved" | "Under Preparation" | "Ready" | "Occupied" | "Under Restoration" | "Out of service"
+export const unitStatuses: UnitStatus[] = ["Available", "Reserved", "Under Preparation", "Ready", "Occupied", "Under Restoration", "Out of service"]
+/** The daily report's VACANT column: every staff unit that is not occupied. */
+export const isVacant = (u: Unit) => u.status !== "Occupied"
 /** What the unit is used for — the daily report's "Types of Unit" column, kept separate from status. */
 export type UnitUse = "Staff" | "Guest Unit" | "Offices" | "Emergency" | "Housekeeping" | "Isolation"
 export const unitUses: UnitUse[] = ["Staff", "Guest Unit", "Offices", "Emergency", "Housekeeping", "Isolation"]
@@ -26,6 +29,8 @@ export type Unit = {
   type: string
   residentId?: string
   furnished: boolean
+  /** Preparation before move-in or restoration after move-out: the tasks that must close first. */
+  cycle?: { id: string; kind: "Preparation" | "Restoration"; ref: string; since: string; damage?: string[] }
 }
 export type Resident = { id: string; kfmcId: string; name: string; position: string; department: string; nationality: string; gender: "Male" | "Female"; marital: "Single" | "Married"; mobile: string; email: string; arrival: string; contract: string; unitId?: string; family?: number }
 export type MovementType = "New arrival" | "Live-In" | "Relocation" | "Live-Out" | "Exit"
@@ -105,6 +110,8 @@ export type HousingRequest = {
   /** Forms 8.10 and 8.6 */
   pledgeSigned?: boolean
   unfurnished?: { noFurniture: boolean; noAppliances: boolean; notes: string }
+  /** HR / eligibility verification before the Planning Unit decides (rules Pending KFMC). */
+  hrCheck?: { by: string; at: string; decision: "Eligible" | "Not eligible"; note: string }
   status: "In progress" | "Completed" | "Rejected" | "Waiting list" | "Delayed" | "Declined"
   stage: number
   log: StepLog[]
@@ -112,7 +119,9 @@ export type HousingRequest = {
   createdBy: string
 }
 export type WaitingEntry = { id: string; workOrder: string; residentId?: string; name: string; empNo: string; currentUnit: string; hireDate: string; requestType: string; action: "Pending" | "Planned" | "Done" | "Rejected by resident"; score: number; unitPlan: string; requestRef?: string; addedAt: string }
-export type HousingDb = { groups: HousingGroup[]; units: Unit[]; residents: Resident[]; movements: Movement[]; requests: HousingRequest[]; waiting: WaitingEntry[]; notices: Notice[]; seq: number }
+/** Electricity and water bills per unit (8.10 §6: the resident pays and is not cleared until paid). */
+export type UtilityBill = { id: string; unitId: string; residentId: string; month: string; electricity: number; water: number; paid?: { at: string; by: string } }
+export type HousingDb = { groups: HousingGroup[]; units: Unit[]; residents: Resident[]; movements: Movement[]; requests: HousingRequest[]; waiting: WaitingEntry[]; notices: Notice[]; seq: number; bills?: UtilityBill[] }
 
 /** Copied to these offices when the Chairperson, Housing Administration approves an assignment (8.15 / relocation form). */
 export const ccList = ["Chairperson, Housing Operation Department", "Recruitment Office", "Supervisor, Housing Operation", "Housing Coordinator", "Housing Data Center"]
@@ -243,7 +252,7 @@ export function seedHousing(): HousingDb {
       const label = type === "Villa" ? `V-${String(i + 1).padStart(2, "0")}` : beds > 1 ? `${floor + 1}${String((apt % 4) + 1).padStart(2, "0")}-${"ABCDEF"[i % beds]}` : `${String(i + 1).padStart(3, "0")}`
       const kind = type === "Staff" ? "Bed space" : type === "Offices" ? "Office" : type
       const rooms = kind === "Bed space" ? Math.ceil(beds / 2) : kind === "Villa" ? 4 + Math.floor(rnd() * 2) : kind === "Flat" ? 1 + Math.floor(rnd() * 3) : 1
-      made.push({ id: `${group}-${building}-${label}`, group, building, unit: label, floor: type === "Villa" ? "Ground + 1st" : floorName(floor), rooms, capacity: beds, status: "Vacant", use: "Staff", type: kind, furnished: rnd() > 0.15 })
+      made.push({ id: `${group}-${building}-${label}`, group, building, unit: label, floor: type === "Villa" ? "Ground + 1st" : floorName(floor), rooms, capacity: beds, status: "Available", use: "Staff", type: kind, furnished: rnd() > 0.15 })
     }
     // Offices are recorded as OCCUPIED in the reports; guest units as VACANT.
     made.slice(0, offices).forEach((u) => ((u.status = "Occupied"), (u.use = "Offices")))
@@ -257,12 +266,12 @@ export function seedHousing(): HousingDb {
         u.status = "Occupied"
         u.residentId = r.id
         r.unitId = u.id
-      } else if (rnd() < 0.035) u.status = "Under maintenance"
+      } else if (rnd() < 0.035) u.status = "Out of service"
     })
     units.push(...made)
   })
   // A few special-purpose units seen in the reports' status list.
-  const g26 = units.filter((u) => u.group === "G26" && u.status === "Vacant")
+  const g26 = units.filter((u) => u.group === "G26" && u.status === "Available")
   if (g26[0]) g26[0].use = "Isolation"
   if (g26[1]) g26[1].use = "Emergency"
   if (g26[2]) g26[2].use = "Housekeeping"
@@ -283,7 +292,7 @@ export function seedHousing(): HousingDb {
   const movements: Movement[] = occupiedRes.filter((_, i) => i % 8 === 1).slice(0, 26).map((r, i) => ({
     id: `M${i + 1}`,
     residentId: r.id,
-    from: i % 5 === 3 ? unitLabel(units.find((u) => u.group === units.find((x) => x.id === r.unitId)?.group && u.status === "Vacant" && u.use === "Staff")?.id) : "—",
+    from: i % 5 === 3 ? unitLabel(units.find((u) => u.group === units.find((x) => x.id === r.unitId)?.group && u.status === "Available" && u.use === "Staff")?.id) : "—",
     to: unitLabel(r.unitId),
     type: (i % 5 === 3 ? "Relocation" : i % 3 === 0 ? "New arrival" : "Live-In") as MovementType,
     date: iso(Math.floor(i * 3.4) + 1),
@@ -291,7 +300,7 @@ export function seedHousing(): HousingDb {
   // Departed residents (no unit).
   for (let i = 0; i < 4; i++) {
     const r = person(true)
-    movements.push({ id: `M${movements.length + 1}`, residentId: r.id, from: unitLabel(units.find((u) => u.group === ["G26", "G34", "G32", "G30"][i] && u.status === "Vacant" && u.use === "Staff")?.id), to: "—", type: i === 2 ? "Live-Out" : "Exit", date: iso(5 + i * 9) })
+    movements.push({ id: `M${movements.length + 1}`, residentId: r.id, from: unitLabel(units.find((u) => u.group === ["G26", "G34", "G32", "G30"][i] && u.status === "Available" && u.use === "Staff")?.id), to: "—", type: i === 2 ? "Live-Out" : "Exit", date: iso(5 + i * 9) })
   }
   movements.sort((a, b) => a.date.localeCompare(b.date))
   movements.forEach((m, i) => {
@@ -303,7 +312,7 @@ export function seedHousing(): HousingDb {
   })
   movements.reverse()
 
-  const vacantIn = (group: string, n = 0) => units.filter((u) => u.group === group && u.status === "Vacant" && u.use === "Staff")[n]
+  const vacantIn = (group: string, n = 0) => units.filter((u) => u.group === group && u.status === "Available" && u.use === "Staff")[n]
   const at = (h: number) => new Date(Date.now() - h * 3600000).toISOString()
   const log = (stage: number, label: string, by: string, role: string, h: number, decision: string, note?: string): StepLog => ({ stage, label, by, role, at: at(h), decision, note })
   const newcomer = person(true)
@@ -338,14 +347,21 @@ export function seedHousing(): HousingDb {
       return { id: `w${i + 2}`, workOrder: String(wo), residentId: r.id, name: r.name, empNo: r.kfmcId, currentUnit: unitLabel(r.unitId), hireDate: r.arrival, requestType: String(type), action: action as WaitingEntry["action"], score: Number(score), unitPlan: String(plan), addedAt: iso(20 + i * 11) }
     }),
   ]
-  return { groups, units, residents, movements, requests, waiting, notices: [], seq: 412 }
+  const db: HousingDb = { groups, units, residents, movements, requests, waiting, notices: [], seq: 412 }
+  return { ...db, bills: seedBills(db) }
 }
 
 export const housingKey = "kfmc-housing-v3"
 export function loadHousing(): HousingDb {
   try {
     const data = JSON.parse(localStorage.getItem(housingKey) || "null")
-    if (data?.units && data?.requests) return data
+    if (data?.units && data?.requests) {
+      // Older saves used Vacant / Under maintenance; map them to the brief's unit states.
+      const old: Record<string, UnitStatus> = { Vacant: "Available", "Under maintenance": "Out of service" }
+      if (data.units.some((u: Unit) => old[u.status])) data.units = data.units.map((u: Unit) => (old[u.status] ? { ...u, status: old[u.status] } : u))
+      data.bills ||= seedBills(data)
+      return data
+    }
   } catch {
     /* reseed */
   }
@@ -413,4 +429,28 @@ export const unitName = (db: HousingDb, id?: string) => {
   if (!u) return "—"
   const g = db.groups.find((x) => x.id === u.group)
   return `${g?.code || u.group} · ${u.building} · ${u.unit}`
+}
+
+/** Sample utility bills for the last two months (amounts synthetic); about one in eight left unpaid. */
+export function seedBills(db: Pick<HousingDb, "units" | "residents">): UtilityBill[] {
+  const months = [1, 2].map((m) => { const d = new Date(); d.setMonth(d.getMonth() - m); return d.toISOString().slice(0, 7) })
+  const out: UtilityBill[] = []
+  db.residents.filter((r) => r.unitId).forEach((r, i) => months.forEach((month, j) => {
+    const unpaid = j === 0 && i % 8 === 3
+    out.push({ id: `B-${r.id}-${month}`, unitId: r.unitId!, residentId: r.id, month, electricity: 80 + ((i * 37 + j * 11) % 140), water: 20 + ((i * 13 + j * 7) % 40), ...(unpaid ? {} : { paid: { at: `${month}-25T10:00:00Z`, by: "Payroll deduction" } }) })
+  }))
+  return out
+}
+export const unpaidBills = (db: HousingDb, residentId: string) => (db.bills || []).filter((b) => b.residentId === residentId && !b.paid)
+/** HR verification is needed on accommodation / relocation requests before Planning decides. */
+export const needsHr = (q: HousingRequest) => q.kind !== "Evacuation" && q.status === "In progress" && q.stage <= 2 && !q.hrCheck
+export const HR_ROLE = "HR Representative"
+/** Why a unit can't be reserved for this request (no double allocation), or "". */
+export function allocationBlock(db: HousingDb, unitId: string, requestId?: string): string {
+  const u = db.units.find((x) => x.id === unitId)
+  if (!u) return "Unit not found"
+  const holder = db.requests.find((q) => q.id !== requestId && q.status === "In progress" && (q.planUnitId === unitId || q.assignment?.unitId === unitId))
+  if (holder) return `${unitName(db, unitId)} is already allocated to ${holder.ref} — no double allocation`
+  if (u.status !== "Available" && !(requestId && db.requests.find((q) => q.id === requestId)?.planUnitId === unitId)) return `${unitName(db, unitId)} is ${u.status.toLowerCase()} — only Available units can be allocated`
+  return ""
 }

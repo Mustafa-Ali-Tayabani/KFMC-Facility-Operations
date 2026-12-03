@@ -9,7 +9,7 @@ import Select from "./Select"
 import { accountFor, accounts, rememberOpen } from "./departments"
 import { allTemplates, canFill, canSign, loadForms, templateOf, type FormRecord } from "./forms-data"
 import { duration, todaySlots, useForms } from "./FormsModule"
-import { loadHousing, stagesFor } from "./housing-data"
+import { loadHousing, needsHr, stagesFor } from "./housing-data"
 import { extractChain, loadExtract } from "./MonthlyExtract"
 import { compressImage } from "./operations-data"
 import { releasedToday, syncPlanTasks } from "./catering-forms"
@@ -285,6 +285,8 @@ export function collectApprovals(db: EngineDb, records: FormRecord[], role: stri
     const last = r.signatures[r.signatures.length - 1]
     out.push({ key: r.id, type: tr("Form record"), ref: r.ref, title: `${t.code} · ${t.title}`, detail: `${t.chain[r.step].label} · step ${r.step + 1} of ${t.chain.length} · filled by ${r.createdBy}`, since: last?.at || r.createdAt, flagged: db.ncrs.some((n) => n.correlation === r.id && ncrOpen(n)), onOpen: () => openRecord({ type: "form", id: r.id }) })
   })
+  if (role === "HR Representative")
+    loadHousing().requests.filter(needsHr).forEach((q) => out.push({ key: q.id, type: tr("HR eligibility"), ref: q.ref, title: `${q.kind} · Form 8.5`, detail: tr("Verify eligibility before the Planning Unit decides"), since: q.createdAt, onOpen: () => { rememberOpen("request", q.id, "Requests"); onNavigate("Requests") } }))
   if (role !== "Resident")
     loadHousing().requests.filter((q) => q.status === "In progress" && stagesFor(q.kind)[q.stage]?.roles.includes(role)).forEach((q) => {
       const stage = stagesFor(q.kind)[q.stage]
@@ -319,7 +321,7 @@ export function hasApprovals(role: string) {
   return (
     allTemplates().some((t) => t.chain.slice(1).some((s) => s.roles.includes(role))) ||
     extractChain.some((s) => s.roles.includes(role)) ||
-    ["Food Safety Section", "Housekeeping Section Head", "Nutrition Supervisor"].includes(role) ||
+    ["Food Safety Section", "Housekeeping Section Head", "Nutrition Supervisor", "HR Representative"].includes(role) ||
     Object.values(deskOwner).includes(role) ||
     (["Accommodation", "Relocation", "Evacuation"] as const).some((k) => stagesFor(k).slice(1).some((st) => st.roles.includes(role) && role !== "Resident"))
   )
@@ -445,7 +447,7 @@ export function ServiceDeskView(ctx: Ctx) {
   const [creating, setCreating] = useState(false)
   useOpenTarget(["request"], setOpenId)
   const receiver = db.requests.some((r) => r.toDept === ctx.dept) || ctx.dept === "support" || ctx.dept === "housekeeping"
-  const base = db.requests.filter((r) => (scope === "received" ? r.toDept === ctx.dept : scope === "raised" ? r.fromDept === ctx.dept : true))
+  const base = db.requests.filter((r) => (scope === "received" ? r.toDept === ctx.dept : scope === "raised" ? r.fromDept === ctx.dept : true)).filter((r) => ctx.role !== "Resident" || r.requester === ctx.person)
   const list = base
     .filter((r) => (status === "Open" ? srOpen(r) : status === "All" ? true : r.status === status))
     .sort((a, b) => Number(srOpen(b)) - Number(srOpen(a)) || b.createdAt.localeCompare(a.createdAt))

@@ -41,6 +41,10 @@ export type Task = {
   createdAt: string
   createdBy: string
   note?: string
+  /** Role that checks the work and closes the task (inspection findings); without it, Completed closes it. */
+  verifierRole?: string
+  /** What was done, recorded on completion. */
+  done?: { by: string; at: string; note: string }
 }
 
 /* ───────────── Non-conformity / corrective action ───────────── */
@@ -132,6 +136,16 @@ export const technicians: Record<EngineDept, string[]> = {
 }
 export const externalProviders = ["Facility maintenance contractor", "Rashid Pest Control", "Logistics provider"]
 
+/** Routed findings: a task is closed when verified (or completed when nobody checks it), an NCR or request when Closed. */
+export const taskClosed = (t: Task) => t.status === "Verified" || t.status === "Cancelled" || (t.status === "Completed" && !t.verifierRole)
+export function routedItems(db: EngineDb, recordId: string) {
+  const tasks = db.tasks.filter((t) => t.key.startsWith(`route:${recordId}:`))
+  const ncrs = db.ncrs.filter((n) => n.key.startsWith(`route:${recordId}:`))
+  const requests = db.requests.filter((r) => r.key.startsWith(`route:${recordId}:`))
+  const total = tasks.length + ncrs.length + requests.length
+  const closed = tasks.filter(taskClosed).length + ncrs.filter((n) => n.status === "Closed").length + requests.filter((r) => r.status === "Closed").length
+  return { tasks, ncrs, requests, total, closed }
+}
 export const taskDone = (s: TaskStatus) => s === "Completed" || s === "Verified" || s === "Cancelled"
 export const ncrOpen = (n: Ncr) => n.status !== "Closed"
 export const srOpen = (r: ServiceRequest) => r.status !== "Closed"

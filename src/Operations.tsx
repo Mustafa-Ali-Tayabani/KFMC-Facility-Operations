@@ -302,7 +302,7 @@ export default function Operations({
   useEffect(() => {
     const go = (e: Event) => {
       const t = (e as CustomEvent<OpenTarget>).detail
-      const screen = t.type === "ncr" ? "Corrective Actions" : t.type === "request" ? "Service Desk" : t.type === "task" ? "My Tasks" : t.type === "form" || t.type === "start" ? "Official Checklists" : ""
+      const screen = t.type === "ncr" ? "Corrective Actions" : t.type === "request" ? "Service Desk" : t.type === "task" ? (visibleModules.includes("My Tasks") ? "My Tasks" : "My Approvals") : t.type === "form" || t.type === "start" ? "Official Checklists" : ""
       if (screen && visibleModules.includes(screen)) {
         setActive(screen)
         setBellOpen(false)

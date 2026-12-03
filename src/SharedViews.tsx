@@ -13,6 +13,7 @@ import { loadHousing, stagesFor } from "./housing-data"
 import { extractChain, loadExtract } from "./MonthlyExtract"
 import { compressImage } from "./operations-data"
 import { releasedToday, syncPlanTasks } from "./catering-forms"
+import { routeInfo } from "./routing"
 import {
   OPEN_EVENT,
   PENDING,
@@ -291,6 +292,9 @@ export function collectApprovals(db: EngineDb, records: FormRecord[], role: stri
   const ex = loadExtract(month)
   if (ex.status !== "Approved" && extractChain[ex.step]?.roles.includes(role))
     out.push({ key: `extract-${month}`, type: tr("Monthly certification"), ref: `Extract ${month}`, title: tr("Monthly catering extract"), detail: extractChain[ex.step].label, since: ex.signatures[ex.signatures.length - 1]?.at || `${month}-01T00:00:00Z`, onOpen: () => onNavigate("Extract") })
+  db.tasks.filter((t) => t.status === "Completed" && t.verifierRole === role).forEach((t) =>
+    out.push({ key: t.id, type: tr("Finding check"), ref: t.ref, title: t.title, detail: `${tr("Done by")} ${t.done?.by || t.role} · ${t.done?.note || ""}`, since: t.done?.at || t.createdAt, onOpen: () => open("task", t.id) }),
+  )
   db.ncrs.filter((n) => n.status === "Pending Verification" && n.verifierRoles.includes(role)).forEach((n) =>
     out.push({ key: n.id, type: tr("NCR verification"), ref: n.ref, title: n.description, detail: `${n.severity} · ${n.repeats.length} repeat measurement${n.repeats.length === 1 ? "" : "s"} · owner ${n.ownerRole}`, since: n.createdAt, flagged: n.severity === "Critical", onOpen: () => open("ncr", n.id) }),
   )
@@ -304,14 +308,16 @@ export function collectApprovals(db: EngineDb, records: FormRecord[], role: stri
 export function hasTasks(role: string) {
   // Housing has no desk or form tasks yet (package 6), so its roles are left out until it does.
   const desks = (["support", "housekeeping", "food"] as EngineDept[]).flatMap((d) => [deskOwner[d], ...technicians[d]])
-  return allTemplates().some((t) => canFill(t, role)) || ["Supervisor", "Food Safety Specialist", "Nutrition Supervisor", "Food Safety Officer"].includes(role) || desks.includes(role)
+  // Roles that receive plan tasks (package 2) or routed inspection findings (package 4).
+  const taskRoles = ["Supervisor", "Food Safety Specialist", "Nutrition Supervisor", "Food Safety Officer", "Kitchen Supervisor", "Tray Line Staff", ...Object.values(routeInfo).map((r) => r.role)]
+  return allTemplates().some((t) => canFill(t, role)) || taskRoles.includes(role) || desks.includes(role)
 }
 /** Roles that sign, verify or certify something. */
 export function hasApprovals(role: string) {
   return (
     allTemplates().some((t) => t.chain.slice(1).some((s) => s.roles.includes(role))) ||
     extractChain.some((s) => s.roles.includes(role)) ||
-    ["Food Safety Section", "Housekeeping Section Head"].includes(role) ||
+    ["Food Safety Section", "Housekeeping Section Head", "Nutrition Supervisor"].includes(role) ||
     Object.values(deskOwner).includes(role) ||
     (["Accommodation", "Relocation", "Evacuation"] as const).some((k) => stagesFor(k).slice(1).some((st) => st.roles.includes(role) && role !== "Resident"))
   )
@@ -321,6 +327,9 @@ export function MyApprovalsView(ctx: Ctx) {
   const db = useEngine()
   const [forms] = useForms()
   const items: Approval[] = useMemo(() => collectApprovals(db, forms.records, role, ctx.onNavigate), [db, forms, role])
+  // Checkers without a My Tasks screen open the tasks they verify here.
+  const [taskId, setTaskId] = useState<string | null>(null)
+  useOpenTarget(["task"], setTaskId)
   const types = [...new Set(items.map((i) => i.type))]
   const [type, setType] = useState("All")
   const shown = items.filter((i) => type === "All" || i.type === type)
@@ -349,6 +358,7 @@ export function MyApprovalsView(ctx: Ctx) {
         )}
         {!shown.length && <Empty title={tr("Nothing waiting for you")} text={tr("Form sign-offs, housing stages, certifications, NCR verifications and work verifications for your role appear here.")} />}
       </article>
+      {taskId && <RecordPanel type="task" id={taskId} ctx={ctx} onClose={() => setTaskId(null)} />}
     </div>
   )
 }
@@ -719,6 +729,26 @@ function TaskSummary({ task, ctx }: { task: Task; ctx: Ctx }) {
   const late = isOverdue(task.due, taskDone(task.status))
   const set = (s: Task["status"], msg: string) => { updateEngine((d) => setTaskStatus(d, task.id, s, actor)); ctx.onToast(msg) }
   const startForm = () => openRecord(task.recordId ? { type: "form", id: task.recordId } : { type: "start", id: task.formId!, header: task.formHeader })
+  const [note, setNote] = useState("")
+  const verifier = task.verifierRole
+  const complete = () => {
+    updateEngine((d) => {
+      let n = setTaskStatus({ ...d, tasks: d.tasks.map((x) => (x.id === task.id ? { ...x, done: { by: ctx.person, at: new Date().toISOString(), note } } : x)) }, task.id, "Completed", actor, note)
+      if (verifier) n = notify(n, verifier, "approval", `${task.ref} done · ${task.title} — check and close`, { type: "task", id: task.id })
+      return n
+    })
+    setNote("")
+    ctx.onToast(verifier ? `${task.ref} ${tr("completed · sent to")} ${verifier}` : `${task.ref} ${tr("completed")}`)
+  }
+  const decide = (ok: boolean) => {
+    updateEngine((d) => {
+      let n = setTaskStatus(d, task.id, ok ? "Verified" : "Assigned", actor, note || (ok ? "Checked on the ward" : ""))
+      if (!ok) n = notify(n, task.role, "returned", `${task.ref} reopened by ${ctx.role}: ${note}`, { type: "task", id: task.id })
+      return n
+    })
+    setNote("")
+    ctx.onToast(ok ? `${task.ref} ${tr("verified and closed")}` : `${task.ref} ${tr("reopened")}`)
+  }
   return (
     <>
       <KV rows={[
@@ -730,13 +760,28 @@ function TaskSummary({ task, ctx }: { task: Task; ctx: Ctx }) {
         ["Created from", `${task.source.ref}${task.source.label ? ` · ${task.source.label}` : ""}`],
         ["Note", task.note],
         ["Blocked", blocker],
+        ["Done", task.done && `${task.done.note || "—"} · ${task.done.by} · ${when(task.done.at)}`],
+        ["Checked by", verifier && `${verifier}${task.status === "Verified" ? ` · ${tr("closed")}` : ""}`],
       ]} />
       <footer className="eng-actions">
         {task.formId && mine && !taskDone(task.status) && <button className="ops-primary" onClick={startForm}><Icon name="clipboard" size={14} /> {task.recordId ? tr("Open the form") : tr("Start the form")}</button>}
         {task.formId && task.recordId && (taskDone(task.status) || !mine) && <button onClick={startForm}>{tr("View the form")}</button>}
         {!task.formId && mine && task.status !== "In Progress" && !taskDone(task.status) && <button onClick={() => set("In Progress", `${task.ref} started`)}>{tr("Start")}</button>}
-        {!task.formId && mine && !taskDone(task.status) && <button className="ops-primary" disabled={Boolean(blocker)} title={blocker} onClick={() => set("Completed", `${task.ref} completed`)}>{tr("Complete")}</button>}
-        {!mine && <SwitchTo ctx={ctx} roles={[task.role]} verb={tr("do it")} />}
+        {!task.formId && mine && !taskDone(task.status) && (
+          <>
+            <input placeholder={verifier ? tr("What was done (required)") : tr("What was done")} value={note} onChange={(e) => setNote(e.target.value)} />
+            <button className="ops-primary" disabled={Boolean(blocker) || (Boolean(verifier) && !note.trim())} title={blocker} onClick={complete}>{tr("Complete")}</button>
+          </>
+        )}
+        {verifier && task.status === "Completed" && verifier === ctx.role && (
+          <>
+            <input placeholder={tr("Comment (required to reopen)")} value={note} onChange={(e) => setNote(e.target.value)} />
+            <button disabled={!note.trim()} onClick={() => decide(false)}>{tr("Reopen")}</button>
+            <button className="ops-primary" onClick={() => decide(true)}>{tr("Verify & close")}</button>
+          </>
+        )}
+        {verifier && task.status === "Completed" && verifier !== ctx.role && <><span className="ops-muted">{tr("Waiting for")} {verifier}</span><SwitchTo ctx={ctx} roles={[verifier]} verb={tr("verify")} /></>}
+        {!mine && !taskDone(task.status) && <SwitchTo ctx={ctx} roles={[task.role]} verb={tr("do it")} />}
       </footer>
       {task.formId && <p className="ops-muted">{tr("This task completes itself when the form is submitted, and is verified when the form's sign-off chain is complete.")}</p>}
     </>

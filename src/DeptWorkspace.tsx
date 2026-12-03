@@ -144,7 +144,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
         : target.type === "batch" ? "Production Board"
         : target.type === "ncr" ? "Corrective Actions"
         : target.type === "request" ? "Service Desk"
-        : target.type === "task" ? "My Tasks"
+        : target.type === "task" ? (items.includes("My Tasks") ? "My Tasks" : "My Approvals")
         : target.type === "form" || target.type === "start" ? (dept === "food" ? "Forms" : dept === "executive" ? (formDept === "housekeeping" ? "HK Forms" : "Food Forms") : "")
         : ""
       if (screen && items.includes(screen)) setActive(screen)

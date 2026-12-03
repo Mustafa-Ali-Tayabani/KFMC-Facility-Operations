@@ -10,7 +10,7 @@ import Select from "./Select"
 import { useForms } from "./FormsModule"
 import { allTemplates, issuesOf, templateById, templateOf, type FormRecord } from "./forms-data"
 import { ppmAreas } from "./ppm-data"
-import { openRecord, ncrOpen, srOpen, taskDone, isOverdue, useEngine, updateEngine, audit, type Actor } from "./engine"
+import { openRecord, ncrOpen, srOpen, taskDone, isOverdue, useEngine, updateEngine, audit, routedItems, type Actor } from "./engine"
 import { Empty, KV, Metric, Panel, tone, when, type Ctx } from "./SharedViews"
 import {
   ALLERGENS,
@@ -792,7 +792,8 @@ export function MonitoringCentre(ctx: Ctx) {
   const food = forms.records.filter((r) => templateOf(r)?.dept === "food" && r.status !== "Draft" && (r.header.date || r.createdAt.slice(0, 10)) >= since)
   const verify = food.filter((r) => r.status === "In review" && ["Food Safety Specialist", "Food Safety Section"].some((x) => templateOf(r)!.chain[r.step]?.roles.includes(x)))
   const deviations = engine.ncrs.filter((n) => n.dept === "food" && (ncrOpen(n) || n.createdAt.slice(0, 10) >= since))
-  const items: [string, string, number][] = [...CENTRE.map(([k, l, f]) => [k, l, food.filter((r) => f(templateOf(r)!.category)).length] as [string, string, number]), ["deviations", "Deviations", deviations.filter(ncrOpen).length], ["verification", "Verification", verify.length]]
+  const inspections = food.filter((r) => r.templateId === "ward-inspection")
+  const items: [string, string, number][] = [...CENTRE.map(([k, l, f]) => [k, l, food.filter((r) => f(templateOf(r)!.category)).length] as [string, string, number]), ["inspections", "Ward inspections", inspections.length], ["deviations", "Deviations", deviations.filter(ncrOpen).length], ["verification", "Verification", verify.length]]
   const list = tab === "verification" ? verify : food.filter((r) => CENTRE.find(([k]) => k === tab)?.[2](templateOf(r)!.category))
   return (
     <div className="hs-dash">
@@ -801,7 +802,25 @@ export function MonitoringCentre(ctx: Ctx) {
         <Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))} aria-label={tr("Period")}><option value="1">{tr("Today")}</option><option value="3">{tr("Last 3 days")}</option><option value="7">{tr("Last 7 days")}</option></Select>
       </div>
       <article className="ops-panel">
-        {tab === "deviations" ? (
+        {tab === "inspections" ? (
+          <table className="hs-table">
+            <thead><tr><th>{tr("Record")}</th><th>{tr("Ward")}</th><th>{tr("Inspector")}</th><th>{tr("Findings routed")}</th><th>{tr("Status")}</th></tr></thead>
+            <tbody>
+              {inspections.map((r) => {
+                const x = routedItems(engine, r.id)
+                return (
+                  <tr key={r.id} onClick={() => openRecord({ type: "form", id: r.id })}>
+                    <td><strong>{r.ref}</strong><small>{when(r.createdAt)}</small></td>
+                    <td>{r.header.ward}</td>
+                    <td>{r.createdBy}</td>
+                    <td>{x.total ? <><b className={`m-pill ${x.closed === x.total ? "ok" : "warn"}`}>{x.closed}/{x.total} {tr("closed")}</b><small>{[x.tasks.length && `${x.tasks.length} ${tr("tasks")}`, x.ncrs.length && `${x.ncrs.length} NCR`, x.requests.length && `${x.requests.length} ${tr("requests")}`].filter(Boolean).join(" · ")}</small></> : <small>{tr("No findings")}</small>}</td>
+                    <td><b className={`m-pill ${r.status === "Approved" ? "ok" : "warn"}`}>{tr(r.status)}</b></td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        ) : tab === "deviations" ? (
           <table className="hs-table">
             <thead><tr><th>NCR</th><th>{tr("Finding")}</th><th>{tr("Owner")}</th><th>{tr("Status")}</th></tr></thead>
             <tbody>{deviations.map((n) => <tr key={n.id} onClick={() => openRecord({ type: "ncr", id: n.id })}><td><strong>{n.ref}</strong><small className={`eng-sev ${n.severity}`}>{tr(n.severity)}</small></td><td>{n.description}<small>{n.location}</small></td><td>{n.assignee || n.ownerRole}</td><td><b className={`m-pill ${tone(n.status)}`}>{tr(n.status)}</b></td></tr>)}</tbody>
@@ -826,7 +845,7 @@ export function MonitoringCentre(ctx: Ctx) {
             </tbody>
           </table>
         )}
-        {(tab === "deviations" ? !deviations.length : !list.length) && <Empty title={tr("Nothing in this period")} text={tr("Records appear here as they are submitted.")} />}
+        {(tab === "deviations" ? !deviations.length : tab === "inspections" ? !inspections.length : !list.length) && <Empty title={tr("Nothing in this period")} text={tr("Records appear here as they are submitted.")} />}
       </article>
       {void ctx}
     </div>

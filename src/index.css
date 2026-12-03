@@ -2942,3 +2942,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(11,77,187,.2
 .hs-pipeline strong { font-size: 20px; }
 .hs-pipeline small { font-size: 11px; color: var(--muted); }
 @media (max-width: 900px) { .hs-pipeline { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ───────────── Monthly certification (package 7) ───────────── */
+.ex-pending td { color: var(--muted); }
+.ex-pending td small { display: block; margin-top: 2px; }
+.ct-verify p { margin: 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ct-verify .eng-head { margin-bottom: 0; }

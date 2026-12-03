@@ -42,6 +42,7 @@ import { setSimulatedOffline } from "./net"
 import { CorrectiveActionsView, DemoBanner, EngineNotices, MyApprovalsView, MyTasksView, ServiceDeskView, hasApprovals, hasTasks, unreadCount, type Ctx } from "./SharedViews"
 import { OPEN_EVENT, useEngine, type OpenTarget } from "./engine"
 import RoomsView from "./RoomsView"
+import { CalendarView, ComplianceView, GlobalSearch } from "./GlobalViews"
 import { ROOM_ROLES, UV_TECH } from "./rooms-data"
 
 type Props = {
@@ -73,6 +74,8 @@ const symbols: Record<string, IconName> = {
   "Corrective Actions": "alert",
   "Service Desk": "wrench",
   "Room Readiness": "building",
+  Calendar: "calendar",
+  Compliance: "shield",
   "Form Settings": "menu",
   Checklists: "clipboard",
   "Service Requests": "bell",
@@ -104,7 +107,7 @@ const navGroups = [
   },
   {
     label: "My work",
-    items: ["My Tasks", "My Approvals"],
+    items: ["My Tasks", "My Approvals", "Calendar"],
   },
   {
     label: "Workforce operations",
@@ -142,7 +145,7 @@ const navGroups = [
   },
   {
     label: "Management",
-    items: ["Reports", "Settings", "Form Settings", "Activity Log"],
+    items: ["Reports", "Compliance", "Settings", "Form Settings", "Activity Log"],
   },
 ]
 const moduleLabels: Record<string, string> = {
@@ -157,6 +160,7 @@ const moduleLabels: Record<string, string> = {
   Settings: "Configuration & Settings",
   Reports: "Reports & Analytics",
   Handover: "Shift Handover",
+  Compliance: "Compliance & Audits",
 }
 const recordNames: Record<string, string> = {
   Tasks: "task",
@@ -348,7 +352,7 @@ export default function Operations({
         ]
       : worker
         ? [
-            ...(role === "Team Leader" ? ["Official Checklists", "My Tasks", "Room Readiness", "Service Desk"] : []),
+            ...(role === "Team Leader" ? ["Official Checklists", "My Tasks", "Calendar", "Room Readiness", "Service Desk"] : []),
             "Tasks",
             ...(role === "Guard"
               ? ["Patrols", "Incidents"]
@@ -364,6 +368,8 @@ export default function Operations({
             "Corrective Actions",
             "Service Desk",
             "Room Readiness",
+            "Calendar",
+            ...(["Housekeeping Section Head", "Operations Manager", "General Supervisor"].includes(role) ? ["Compliance"] : []),
             ...modules.filter(
               (module) =>
                 !["Issuance & Returns", "Replenishment", "Equipment"].includes(
@@ -1300,11 +1306,14 @@ export default function Operations({
               <>
                 <span>King Fahad Medical City</span>
                 <b>/</b>
+                <span>Housekeeping</span>
+                <b>/</b>
                 <strong>{moduleLabels[active] || active}</strong>
               </>
             )}
           </div>
           <div>
+            <GlobalSearch role={role} dept="housekeeping" onNavigate={setActive} />
             <span className="ops-sync-state">
               <i />
               {db.sync.pending
@@ -1430,7 +1439,11 @@ export default function Operations({
                 <Icon name="plus" size={24} />
               </button>
             )}
-          {active === "Room Readiness" && visibleModules.includes(active) ? (
+          {active === "Calendar" && visibleModules.includes(active) ? (
+            <CalendarView key={role} {...sharedCtx} />
+          ) : active === "Compliance" && visibleModules.includes(active) ? (
+            <ComplianceView key={role} {...sharedCtx} />
+          ) : active === "Room Readiness" && visibleModules.includes(active) ? (
             <RoomsView key={role} {...sharedCtx} />
           ) : (ROOM_ROLES.includes(role) || role === UV_TECH) && !visibleModules.includes(active) ? (
             <div className="forms-empty"><strong>{role === UV_TECH ? "Open My Tasks" : "Open Room Readiness"}</strong><p><button className="ops-primary" onClick={() => setActive(role === UV_TECH ? "My Tasks" : "Room Readiness")}>Go</button></p></div>

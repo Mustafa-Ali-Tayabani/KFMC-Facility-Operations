@@ -1,4 +1,8 @@
+import { useState } from "react"
 import Icon from "./Icon"
+import { Drill, type Row } from "./GlobalViews"
+import { openRecord } from "./engine"
+import type { FormRecord } from "./forms-data"
 import { allTemplates, canFill, defOf, issuesOf, isDisabled, templateOf, type FormsDb } from "./forms-data"
 import { t as tr, tf } from "./i18n"
 
@@ -22,6 +26,9 @@ export function FormsSummary({ forms, dept, onNavigate, title, compact, role }: 
   const mine = role ? allRoutine.filter((t) => canFill(t, role)) : []
   const routine = mine.length ? mine : allRoutine
   const done = routine.filter((t) => todays.some((r) => r.templateId === t.id))
+  const [drill, setDrill] = useState<{ title: string; rows: Row[] } | null>(null)
+  const row = (r: FormRecord): Row => ({ text: `${r.ref} · ${templateOf(r)?.code} · ${templateOf(r)?.title}`, sub: `${Object.values(r.header).filter(Boolean).slice(0, 3).join(" · ")} · ${r.createdBy}`, status: r.status, bad: issuesOf(templateOf(r)!, r).length > 0, open: () => openRecord({ type: "form", id: r.id }) })
+  const lists: Record<string, FormRecord[]> = { "Today's records": todays, "Awaiting sign-off": review, "Non-conformities": flagged, Approved: recs.filter((r) => r.status === "Approved") }
   return (
     <div className="hs-dash">
       <div className="ops-metrics">
@@ -31,7 +38,7 @@ export function FormsSummary({ forms, dept, onNavigate, title, compact, role }: 
           ["Non-conformities", flagged.length, "Records with out-of-limit values", "alert"],
           ["Approved", recs.filter((r) => r.status === "Approved").length, "Full chain signed", "shield"],
         ].map(([label, value, note, icon]) => (
-          <button key={String(label)} className="ops-panel" onClick={() => onNavigate?.("Forms")}>
+          <button key={String(label)} className="ops-panel" onClick={() => setDrill({ title: `${title || dept} · ${label}`, rows: lists[String(label)].map(row) })} title={tr("Show these records")}>
             <span><Icon name={icon as "check"} size={17} /></span>
             <small>{label}</small>
             <strong>{value}</strong>
@@ -76,6 +83,8 @@ export function FormsSummary({ forms, dept, onNavigate, title, compact, role }: 
           {!flagged.length && <p className="ops-muted">{tr("No out-of-limit readings recorded.")}</p>}
         </article>
       </div>
+      {drill && <Drill title={drill.title} rows={drill.rows} onClose={() => setDrill(null)} />}
+      {void onNavigate}
     </div>
   )
 }

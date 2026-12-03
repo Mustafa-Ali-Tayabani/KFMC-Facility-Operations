@@ -27,6 +27,7 @@ import { t as tr, tf } from "./i18n"
 import { AuditLogView, CorrectiveActionsView, DemoBanner, EngineBell, MyApprovalsView, MyTasksView, ServiceDeskView, collectApprovals, hasApprovals, hasTasks, type Ctx } from "./SharedViews"
 import { OPEN_EVENT, ncrOpen, useEngine, type EngineDept, type OpenTarget } from "./engine"
 import { templateById } from "./forms-data"
+import { CalendarView, ComplianceView, ContractorsView, ExecutiveDashboard, GlobalSearch } from "./GlobalViews"
 import { CateringReport, DailyOperationView, EquipmentRegister, MenusView, MonitoringCentre, PatientsView, ProductionBoard, StoresView, TraysView, cateringScreens } from "./CateringViews"
 
 type Props = {
@@ -68,13 +69,16 @@ const NAV: Record<string, NavItem> = {
   "Stores & Inventory": { key: "Stores & Inventory", label: "Stores & Inventory", icon: "box", intro: "Stock lots by location with expiry: receiving (accept / reject / quarantine), first-expiry-first-out issues and exceptions." },
   "Monitoring Centre": { key: "Monitoring Centre", label: "Monitoring Centre", icon: "shield", intro: "Food safety monitoring: CCP, OPRP, hygiene and food-quality records, deviations and what is waiting for verification." },
   "Equipment & Calibration": { key: "Equipment & Calibration", label: "Equipment & Calibration", icon: "activity", intro: "Cold rooms with today's readings and work orders, thermometer calibration and custody, and the 2026 PPM plan." },
+  Calendar: { key: "Calendar", label: "Calendar", icon: "calendar", intro: "Your week: tasks with due times, the PPM plan, catering days, discharges, housing move-ins and month end. Each entry opens its record." },
+  Contractors: { key: "Contractors", label: "Contractors", icon: "people", intro: "Contractor profiles, obligations and monthly scorecards from the records: KPIs, SLAs, open findings and repeated failures." },
+  Compliance: { key: "Compliance", label: "Compliance & Audits", icon: "shield", intro: "The month's audit pack: every official form, its records, sign-off state, out-of-limit values and audit trail. Every number opens its records." },
   Utilities: { key: "Utilities", label: "Utilities", icon: "trend", intro: "Electricity and water bills per unit. A resident with unpaid bills is not cleared at evacuation (Housing terms 8.10 §6)." },
   "Audit Log": { key: "Audit Log", label: "Audit Log", icon: "activity", intro: "Every create, submit, sign, return, assign and close, with who, when, old → new and the reason." },
 }
 const SUPPORT_DESK = ["Support Coordinator", "Support Technician"]
 /** "My work" group shown to roles that have tasks or decisions. */
 const myWork = (role: string) => {
-  const items = [...(hasTasks(role) ? ["My Tasks"] : []), ...(hasApprovals(role) ? ["My Approvals"] : [])]
+  const items = [...(hasTasks(role) ? ["My Tasks"] : []), ...(hasApprovals(role) ? ["My Approvals"] : []), ...(role !== "Resident" ? ["Calendar"] : [])]
   return items.length ? [{ label: "My work", items }] : []
 }
 
@@ -107,17 +111,17 @@ function navFor(dept: Props["dept"], role: string): { label: string; items: stri
       { label: "Food safety", items: [...pick(["Monitoring Centre"]), "Forms", ...(role === "Contractor Accountant" ? [] : ["Corrective Actions"]), ...pick(["Equipment & Calibration"])] },
       { label: "Service", items: ["Service Desk"] },
       ...(contract ? [{ label: "Contract", items: ["Extract"] }] : []),
-      ...(isFormAdmin("food", role) ? [{ label: "Settings", items: ["Form Admin", "Audit Log"] }] : []),
+      ...(isFormAdmin("food", role) ? [{ label: "Settings", items: ["Form Admin", "Compliance", "Contractors", "Audit Log"] }] : []),
     ]
   }
-  if (SUPPORT_DESK.includes(role)) return [{ label: "Overview", items: ["Dashboard"] }, ...myWork(role), { label: "Support services", items: ["Service Desk", "Corrective Actions"] }]
+  if (SUPPORT_DESK.includes(role)) return [{ label: "Overview", items: ["Dashboard"] }, ...myWork(role), { label: "Support services", items: ["Service Desk", "Corrective Actions", ...(role === "Support Coordinator" ? ["Contractors"] : [])] }]
   return [
     { label: "Overview", items: ["Dashboard"] },
     ...myWork(role),
     { label: "Departments", items: ["HK Forms", "Food Forms", "Catering Report", "Housing"] },
     { label: "Quality & service", items: ["Corrective Actions", "Service Desk"] },
-    { label: "Contracts & reports", items: ["Extract", "Daily Report"] },
-    { label: "Administration", items: ["Audit Log"] },
+    { label: "Contracts & reports", items: ["Extract", "Contractors", "Daily Report"] },
+    { label: "Administration", items: ["Compliance", "Audit Log"] },
   ]
 }
 
@@ -186,6 +190,9 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     : active === "Corrective Actions" ? <CorrectiveActionsView key={role} {...ctx} />
     : active === "Service Desk" ? <ServiceDeskView key={role} {...ctx} />
     : active === "Audit Log" ? <AuditLogView />
+    : active === "Calendar" ? <CalendarView key={role} {...ctx} />
+    : active === "Contractors" ? <ContractorsView key={role} {...ctx} />
+    : active === "Compliance" ? <ComplianceView key={role} {...ctx} />
     : active === "Daily Operation" ? <DailyOperationView key={role} {...ctx} />
     : active === "Production Board" ? <ProductionBoard key={role} {...ctx} />
     : active === "Trays & Distribution" ? <TraysView key={role} {...ctx} />
@@ -216,7 +223,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     else if (active === "Extract") content = <MonthlyExtract role={role} person={person} onToast={setToast} onSwitchRole={onRoleChange} />
     else if (active === "Form Admin" && isFormAdmin("food", role)) content = <FormAdmin dept="food" role={role} person={person} onToast={setToast} />
   } else {
-    if (active === "Dashboard") content = <ExecutiveOverview housing={housing} forms={forms} onNavigate={setActive} />
+    if (active === "Dashboard") content = <><ExecutiveDashboard ctx={ctx} /><ExecutiveOverview housing={housing} forms={forms} onNavigate={setActive} /></>
     else if (active === "HK Forms") content = <FormsModule key="hk" dept="housekeeping" role={role} person={person} mobile={mobile} tab="records" onToast={setToast} onSwitchRole={onRoleChange} />
     else if (active === "Food Forms") content = <FormsModule key="fn" dept="food" role={role} person={person} mobile={mobile} tab="records" onToast={setToast} onSwitchRole={onRoleChange} />
     else if (active === "Housing") content = <HousingDashboard db={housing} onNavigate={(m) => setActive(m === "Units" || m === "Requests" || m === "Waiting List" ? "Housing" : m)} />
@@ -224,7 +231,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     else if (active === "Daily Report") content = <DailyReportView db={housing} />
   }
 
-  const title = active === "Dashboard" ? (role === "Resident" ? "My housing" : `${info.name} overview`) : nav.label
+  const title = active === "Dashboard" ? (role === "Resident" ? "My housing" : dept === "executive" ? "Executive Dashboard" : `${info.name} overview`) : nav.label
   return (
     <div className={`ops-shell dept-${dept} ${mobile ? "ops-mobile" : ""}`} style={{ ["--dept" as string]: info.color }}>
       {!mobile && (
@@ -281,6 +288,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
               <strong>{nav.label}</strong>
             </div>
             <div>
+              {role !== "Resident" && <GlobalSearch role={role} dept={engineDept} onNavigate={setActive} />}
               <NetSwitch />
               <EngineBell role={role} person={person} />
               <LangSwitch />

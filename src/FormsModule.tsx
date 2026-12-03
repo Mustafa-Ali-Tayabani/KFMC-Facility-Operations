@@ -43,7 +43,8 @@ import Select from "./Select"
 import { isAr, t as tr, tf } from "./i18n"
 import { isOnline, useOnline } from "./net"
 import { onFormEvent, onFormSigned, onFormSubmitted } from "./form-links"
-import { OPEN_EVENT, openRecord, takeOpen, useEngine } from "./engine"
+import { OPEN_EVENT, openRecord, routedItems, taskClosed, takeOpen, useEngine } from "./engine"
+import { routeInfo, ROUTED_FORMS } from "./routing"
 
 export type FormsTab = "today" | "signoffs" | "records" | "library" | "register"
 type Props = {
@@ -282,8 +283,8 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
     setOpenId(rec.id)
     const actor = { role, person }
     if (!exists) onFormEvent(rec, actor, "Created", t.code)
-    const made = submit ? onFormSubmitted(rec, actor, Boolean(record.versions?.length)) : { ncrs: 0, wos: 0 }
-    const raised = [made.ncrs && `${made.ncrs} NCR${made.ncrs === 1 ? "" : "s"} raised`, made.wos && `${made.wos} work order${made.wos === 1 ? "" : "s"} sent to Support`].filter(Boolean).join(" · ")
+    const made = submit ? onFormSubmitted(rec, actor, Boolean(record.versions?.length)) : { ncrs: 0, wos: 0, tasks: 0 }
+    const raised = [made.ncrs && `${made.ncrs} NCR${made.ncrs === 1 ? "" : "s"} raised`, made.wos && `${made.wos} request${made.wos === 1 ? "" : "s"} sent to Support`, made.tasks && `${made.tasks} task${made.tasks === 1 ? "" : "s"} routed to their owners`].filter(Boolean).join(" · ")
     toast((submit ? (t.chain.length === 1 ? `${rec.ref} signed and filed` : `${rec.ref} submitted to ${t.chain[1].title}`) : `${rec.ref} saved as draft`) + (raised ? ` · ${raised}` : ""))
   }
   /** Controlled amendment of an approved record: the approved version is kept and the chain runs again. */
@@ -913,8 +914,10 @@ export function FormEditor({ record, mobile, error, onChange, onCancel, onSave, 
 
 function FormViewer({ record, template: t, mobile, canSign, editable, onBack, onEdit, onSign, role, onSwitch, canAmend, onAmend }: { record: FormRecord; template: FormTemplate; mobile: boolean; canSign: boolean; editable: boolean; onBack: () => void; onEdit: () => void; onSign: (approve: boolean, comment?: string) => void; role: string; onSwitch?: (role: string) => void; canAmend?: boolean; onAmend?: (reason: string) => void }) {
   const engine = useEngine()
-  const findings = engine.ncrs.filter((n) => n.correlation === record.id)
-  const orders = engine.requests.filter((r) => r.correlation === record.id)
+  const findings = engine.ncrs.filter((n) => n.correlation === record.id && !n.key.startsWith("route:"))
+  const orders = engine.requests.filter((r) => r.correlation === record.id && !r.key.startsWith("route:"))
+  const routed = routedItems(engine, record.id)
+  const routeOf = (row?: string) => (row && ROUTED_FORMS[t.id]?.[row] ? routeInfo[ROUTED_FORMS[t.id][row].route].label : "")
   const [amendReason, setAmendReason] = useState("")
   const [amending, setAmending] = useState(false)
   const switchBtn = (roles: string[], verb: string) => {
@@ -972,6 +975,26 @@ function FormViewer({ record, template: t, mobile, canSign, editable, onBack, on
         <div key={i} className="forms-returned"><Icon name="alert" size={15} /> Returned by {s.name} · {when(s.at)}: {s.comment || "no comment"}</div>
       ))}
 
+      {routed.total > 0 && (
+        <div className="fx-linked fx-routed">
+          <strong><Icon name="link" size={14} /> {tr("Findings routed to their owners")} · {routed.closed}/{routed.total} {tr("closed")}<span className="hs-bar"><i style={{ width: `${(routed.closed / routed.total) * 100}%` }} /></span></strong>
+          {routed.tasks.map((x) => (
+            <button key={x.id} onClick={() => openRecord({ type: "task", id: x.id })}>
+              <b>{x.ref}</b> <span>{x.title}<small>{tr(routeOf((x.source as { row?: string }).row))} · {x.role}</small></span> <em className={`m-pill ${taskClosed(x) ? "ok" : "warn"}`}>{tr(x.status)}</em>
+            </button>
+          ))}
+          {routed.ncrs.map((n) => (
+            <button key={n.id} onClick={() => openRecord({ type: "ncr", id: n.id })}>
+              <b>{n.ref}</b> <span>{n.description}<small>{tr("Food safety NCR")} · {n.ownerRole}</small></span> <em className={`m-pill ${n.status === "Closed" ? "ok" : "warn"}`}>{tr(n.status)}</em>
+            </button>
+          ))}
+          {routed.requests.map((r) => (
+            <button key={r.id} onClick={() => openRecord({ type: "request", id: r.id })}>
+              <b>{r.ref}</b> <span>{r.title}<small>{r.category === "Pest control" ? tr("Pest-control request") : tr("Support work order")} · {r.ownerRole}</small></span> <em className={`m-pill ${r.status === "Closed" ? "ok" : "warn"}`}>{tr(r.status)}</em>
+            </button>
+          ))}
+        </div>
+      )}
       {(findings.length > 0 || orders.length > 0) && (
         <div className="fx-linked">
           <strong><Icon name="link" size={14} /> {tr("Raised from this record")}</strong>

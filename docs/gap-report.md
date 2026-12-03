@@ -127,3 +127,30 @@ Executive users also see the Daily Catering Report.
 - Iftar / Sahoor variants of CCP-CF-04
 - Dry-goods receiving form (F&N-DRY-RC) is not filed automatically
 - Food evaluation "3 Not acceptable" raises an NCR through the existing form rule; it doesn't block anything
+
+## Package 4 — ward inspection routing (delivered)
+
+**What changed:** a Ward Inspection Checklist (F&N-WIC-2025) no longer raises one NCR per failing row. Each finding goes to the department that fixes it ([src/routing.ts](../src/routing.ts)):
+
+| Finding | Goes to |
+|---|---|
+| Uncollected trays, undistributed meals, trolley not parked, tray waste in ward garbage | Catering distribution task (Tray Line Staff) |
+| Missing patient name / date on fridge items | Catering labelling task |
+| Food not belonging to patients, nutrition formula missing | Catering task (Nutrition Supervisor) |
+| Pantry floor, table, cabinet, microwave / fridge not clean, waste not removed | Housekeeping cleaning task (Supervisor) |
+| Spoiled / expired food in the fridge | Food safety NCR (Food Safety Specialist → Food Safety Section) |
+| Fridge temperature not recorded / running warm, waiting trolley broken | Support work order |
+| Pests | Pest-control request to Support (can be assigned to the outside pest company) |
+
+The routing table is a sample — **Pending KFMC confirmation**.
+
+**How each item closes:**
+- **Tasks:** the owner records what was done, then the inspector checks it on the ward and closes it. When the inspector also owns the fix, the checklist's KFMC verifier (Food Safety Section) checks it instead, so nobody checks their own work.
+- **NCRs and requests:** they follow their usual flow from package 1.
+- **Progress:** the inspection record shows every routed item and "n/6 closed". The Monitoring Centre has a "Ward inspections" tab with the same count for every inspection.
+
+**Also fixed (from package 2):** Tray Line Staff and Kitchen Supervisor now have My Tasks. A role without My Tasks (Food Safety Section) opens the tasks it checks from My Approvals.
+
+**Still open:**
+- Re-routing a finding to another owner after submission
+- Routing for the Patient Meals Inspection (F&N-PMI) and the Daily Inspection Summary (F&N-DIS): these still raise one NCR per failing row

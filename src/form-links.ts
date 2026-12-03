@@ -34,6 +34,42 @@ import {
   type Severity,
 } from "./engine"
 import { quarantineLocation } from "./catering-data"
+import { ROUTED_FORMS, routeInfo, type Route } from "./routing"
+
+export type Made = { ncrs: number; wos: number; tasks: number }
+/** Sends one inspection finding to the department that fixes it (task, NCR or request), once. */
+function routeFinding(db: EngineDb, rec: FormRecord, t: FormTemplate, s: number, r: number, row: string, routed: { route: Route; action: string }, actor: Actor): [EngineDb, "task" | "ncr" | "request" | ""] {
+  const info = routeInfo[routed.route]
+  const key = `route:${rec.id}:${s}:${r}`
+  const where = rec.header.ward || locationOf(t, rec)
+  const obs = (rec.values[cellKey(s, r, "obs")] || rec.values[cellKey(s, r, "__action")] || "").trim()
+  const source = { ...formSource(rec, t), row }
+  const inspector = t.chain[0].roles[0]
+  // Nobody checks their own work: when the inspector also owns the fix, the form's KFMC verifier checks it.
+  const checker = info.role === inspector ? t.chain[t.chain.length - 1].roles[0] : inspector
+  if (info.kind === "task") {
+    const [, next, created] = ensureTask(db, {
+      key, title: `${routed.action} · ${where}`, dept: info.dept, location: where, source, role: info.role,
+      due: new Date(Date.now() + 4 * 3600000).toISOString(), priority: "High",
+      note: `${t.code} finding: ${row}${obs ? ` — ${obs}` : ""}`, verifierRole: checker,
+    }, actor)
+    return [next, created ? "task" : ""]
+  }
+  if (info.kind === "ncr") {
+    const [, next, created] = ensureNcr(db, {
+      key, dept: "food", source: { ...source, col: "Finding" }, location: where, category: "Food safety", severity: "Major",
+      description: `${t.code} · ${where} · ${row}${obs ? ` — ${obs}` : ""}`, ownerRole: info.role, verifierRoles: ["Food Safety Section"],
+      containment: obs ? `On the form: ${obs}` : "",
+    }, actor)
+    return [next, created ? "ncr" : ""]
+  }
+  const [, next, created] = ensureRequest(db, {
+    key, kind: routed.route === "pest" ? "Service request" : "Work order", fromDept: "food", toDept: "support", source,
+    location: where, category: routed.route === "pest" ? "Pest control" : "Equipment repair", priority: routed.route === "pest" ? "Urgent" : "High",
+    title: `${routed.action} · ${where}`, description: `${t.code} finding: ${row}${obs ? ` — ${obs}` : ""}`, requesterRole: inspector, requester: rec.createdBy,
+  }, actor)
+  return [next, created ? "request" : ""]
+}
 
 /** Who corrects and who verifies a finding on each kind of form (verifier is always KFMC). */
 export function ncrRoles(t: FormTemplate): { owner: string; verifiers: string[] } {
@@ -60,9 +96,9 @@ const EQUIPMENT: Record<string, (rec: FormRecord) => string> = {
 const formSource = (rec: FormRecord, t: FormTemplate) => ({ kind: "form" as const, id: rec.id, ref: rec.ref, label: `${t.code} · ${t.title}` })
 
 /** Raises the NCRs (and work orders) for a submitted record. Safe to run twice: keys are per cell. */
-function raiseFindings(db: EngineDb, rec: FormRecord, t: FormTemplate, actor: Actor): [EngineDb, { ncrs: number; wos: number }] {
+function raiseFindings(db: EngineDb, rec: FormRecord, t: FormTemplate, actor: Actor): [EngineDb, Made] {
   let next = db
-  const made = { ncrs: 0, wos: 0 }
+  const made: Made = { ncrs: 0, wos: 0, tasks: 0 }
   const { owner, verifiers } = ncrRoles(t)
   const severity = severityOf(t)
   const location = locationOf(t, rec)
@@ -72,6 +108,15 @@ function raiseFindings(db: EngineDb, rec: FormRecord, t: FormTemplate, actor: Ac
       colsOf(t, rec, s).forEach((col) => {
         const reason = cellIssue(t, rec, s, r, col)
         if (!reason || col.noAction) return
+        const routed = ROUTED_FORMS[t.id]?.[row]
+        if (routed) {
+          const [after, kind] = routeFinding(next, rec, t, s, r, row, routed, actor)
+          next = after
+          if (kind === "ncr") made.ncrs++
+          else if (kind === "request") made.wos++
+          else if (kind === "task") made.tasks++
+          return
+        }
         const numeric = col.type === "temp" || col.type === "number"
         const reading = numeric ? `${val(rec, s, r, col)}${col.unit || ""}` : undefined
         const re = recheckOf(t, rec, s, r, col)
@@ -132,8 +177,8 @@ function raiseFindings(db: EngineDb, rec: FormRecord, t: FormTemplate, actor: Ac
 /** Called when a record is submitted (first time or after correction). */
 export function onFormSubmitted(rec: FormRecord, actor: Actor, resubmitted: boolean) {
   const t = templateOf(rec)
-  if (!t) return { ncrs: 0, wos: 0 }
-  let made = { ncrs: 0, wos: 0 }
+  if (!t) return { ncrs: 0, wos: 0, tasks: 0 }
+  let made: Made = { ncrs: 0, wos: 0, tasks: 0 }
   updateEngine((db) => {
     let next = audit(db, actor, "form", rec.id, rec.ref, resubmitted ? "Resubmitted" : "Submitted", { to: rec.status, comment: t.code })
     ;[next, made] = raiseFindings(next, rec, t, actor)

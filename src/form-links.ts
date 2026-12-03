@@ -35,6 +35,7 @@ import {
 } from "./engine"
 import { quarantineLocation } from "./catering-data"
 import { ROUTED_FORMS, routeInfo, type Route } from "./routing"
+import { ensurePpmOrders } from "./ppm"
 
 export type Made = { ncrs: number; wos: number; tasks: number }
 /** Sends one inspection finding to the department that fixes it (task, NCR or request), once. */
@@ -233,6 +234,7 @@ export function onFormEvent(rec: FormRecord, actor: Actor, action: string, comme
  * with the forms. Runs once.
  */
 export function bootEngine() {
+  ensurePpmOrders()
   const db = loadEngine()
   if (db.backfilled) {
     const escalated = escalateOverdue(db)

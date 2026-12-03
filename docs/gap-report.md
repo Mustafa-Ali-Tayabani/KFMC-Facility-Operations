@@ -232,6 +232,30 @@ Damage found during the turnover can be reported as a work order to Support. "Si
 | 5 Patient discharge | ✅ delivered |
 | 6 Housing allocation & turnover | ✅ delivered |
 | 7 Monthly certification | ✅ delivered |
-| 8 Global shell, executive drill-downs, contractors, compliance, calendar | ❌ not started |
+| 8 Global layer, executive drill-downs, contractors, compliance, calendar | ✅ delivered (see below) |
 
-Acceptance checks (section 11): 20 of 21 pass. The one left is "Every KPI click shows its records". It holds on the new screens, but not yet on the older Housekeeping and Executive dashboards, which are part of package 8.
+Acceptance checks (section 11): all 21 pass after package 8.
+
+## Package 8 — global layer, drill-downs, contractors, compliance (delivered)
+
+**Approach:** the two existing workspace shells (Housekeeping and the Food / Housing / Executive one) were kept rather than rebuilt as one shell. Every screen that already worked stays as it is. The cross-department layer is added to both:
+
+- **Global search** in every web top bar. It covers form records, NCRs, requests and work orders, the user's own tasks, housing requests, residents and units, and synthetic patients. It shows only what the role can open, and each hit opens its record.
+- **Breadcrumbs** in both shells (King Fahad Medical City / department / screen).
+- **Calendar** in My work, as a week view. It shows the role's tasks with due times, the PPM week, catering days, discharges, housing move-ins and month end. Each entry opens its record.
+- **Executive Dashboard** (Support Services Management): tiles across departments, Catering, Housekeeping and Housing. **Every number opens the records behind it.** The Food & Nutrition dashboard tiles now open their records too.
+- **Contractors:** SMEH, Zahran, Rashid Pest Control and the facility maintenance contractor, each with a profile, obligations, a monthly scorecard from the records, open findings and repeated failures (the same finding more than once in 30 days). KPI definitions and targets are **Pending KFMC**.
+- **Compliance & Audits:** the month's audit pack per department. It shows every official form with its records, approved / in review / returned / out-of-limit counts and audit-trail entries, and every number opens its records.
+- **PPM → work orders:** each month, every area of the 2026 PPM schedule gets one Support work order. It is created once and due by the 7th, and an overdue one escalates through the SLA alerts.
+
+**Who sees what:**
+- **Executive:** Executive Dashboard, Calendar, Contractors, Compliance & Audits.
+- **Food Safety Section:** Compliance and Contractors, under Settings.
+- **Support Coordinator:** Contractors.
+- **Housekeeping Section Head, Operations Manager and General Supervisor:** Compliance.
+- **Everyone else except residents:** Calendar.
+
+**Not done:**
+- A department / facility switcher for users with access to several departments. Every demo account belongs to one department today; this needs the access model from KFMC.
+- Merging Housekeeping's own Service Requests into the shared Service Desk.
+- Turning the two shells into a single shell. Kept apart on purpose to avoid regressions; the shared layer gives the same menus and search.

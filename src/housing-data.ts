@@ -1,18 +1,64 @@
 /**
- * Housing Administration data: housing groups per hospital, units, residents,
- * movements, requests (forms 8.3 / 8.5 / 8.6 / 8.10 / 8.15) and the waiting list.
- * Unit counts and statuses mirror the hospitals' daily reports; all people are synthetic.
+ * Housing Administration data: housing groups per hospital, units, residents, movements, requests
+ * (forms 8.3 / 8.5 / 8.6 / 8.10 / 8.15), the waiting list, inspections, documents, maintenance
+ * requests, rules and the audit trail. Unit counts and statuses mirror the hospitals' daily
+ * reports; all people are synthetic.
  */
-/** Occupancy status — the daily report's "Unit status" column (OCCUPIED / VACANT), plus the planning states. */
-/** Unit lifecycle (brief §7.1): Available → Reserved → Under Preparation → Ready → Occupied → Under Restoration, plus Out of service. */
-export type UnitStatus = "Available" | "Reserved" | "Under Preparation" | "Ready" | "Occupied" | "Under Restoration" | "Out of service"
-export const unitStatuses: UnitStatus[] = ["Available", "Reserved", "Under Preparation", "Ready", "Occupied", "Under Restoration", "Out of service"]
+
+/* ───────────── Roles (fix #11: one order everywhere) ───────────── */
+export const R_RESIDENT = "Resident"
+export const R_COORD = "Housing Coordinator"
+export const R_SUP = "Housing Supervisor"
+export const R_MAINT = "Maintenance Supervisor"
+export const R_PLAN = "Planning Unit Head"
+export const R_HPRR = "HPRR Dept. Chairperson"
+export const R_ADMIN = "Housing Admin. Chairperson"
+export const R_HR = "HR / Recruitment Office"
+/** Housing roles in the order used on the login chips, the role switcher and the docs. */
+export const HOUSING_ROLES = [R_RESIDENT, R_COORD, R_SUP, R_MAINT, R_PLAN, R_HPRR, R_ADMIN, R_HR]
+/** Official titles for signatures, tooltips and printed forms. */
+export const OFFICIAL: Record<string, string> = {
+  [R_RESIDENT]: "Resident",
+  [R_COORD]: "Coordinator, Housing Planning Department",
+  [R_SUP]: "Housing Supervisor",
+  [R_MAINT]: "Maintenance Supervisor",
+  [R_PLAN]: "Planning Unit Head",
+  [R_HPRR]: "Chairperson, Housing Planning and Residents Relations Department",
+  [R_ADMIN]: "Chairperson, Housing Administration",
+  [R_HR]: "Recruitment Office",
+}
+export const officialTitle = (role: string) => OFFICIAL[role] || role
+/** Kept for imports written before the role was renamed. */
+export const HR_ROLE = R_HR
+
+/* ───────────── Units ───────────── */
+/** Unit lifecycle (feature A). Guest / office / other use is the unit's `use`, not a status. */
+export type UnitStatus = "Vacant" | "Reserved" | "Make-ready" | "Ready" | "Occupied" | "Vacant – pending check-out" | "Under maintenance" | "Blocked"
+export const unitStatuses: UnitStatus[] = ["Vacant", "Reserved", "Make-ready", "Ready", "Occupied", "Vacant – pending check-out", "Under maintenance", "Blocked"]
+/** Statuses a unit can be allocated from. */
+export const ALLOCATABLE: UnitStatus[] = ["Vacant", "Ready"]
 /** The daily report's VACANT column: every staff unit that is not occupied. */
 export const isVacant = (u: Unit) => u.status !== "Occupied"
-/** What the unit is used for — the daily report's "Types of Unit" column, kept separate from status. */
 export type UnitUse = "Staff" | "Guest Unit" | "Offices" | "Emergency" | "Housekeeping" | "Isolation"
 export const unitUses: UnitUse[] = ["Staff", "Guest Unit", "Offices", "Emergency", "Housekeeping", "Isolation"]
 export type HousingGroup = { id: string; code: string; hospital: string; hospitalAr: string; kind: "Staff" | "Families" | "Single Female" }
+export type UnitKind = "Family flat" | "Single room" | "Bed space" | "Villa"
+export const unitKinds: UnitKind[] = ["Family flat", "Single room", "Bed space", "Villa"]
+export type Photo = { name: string; thumb?: string }
+export type MakeReady = {
+  id: string
+  ref: string
+  reason: "Move-in" | "Turnover"
+  requestId?: string
+  requestRef?: string
+  started: string
+  checklist?: Record<string, { ok: boolean; note?: string }>
+  meters?: { electricity: string; water: string }
+  keys?: number
+  photos?: Photo[]
+  doneBy?: string
+  done?: string
+}
 export type Unit = {
   id: string
   group: string
@@ -22,25 +68,45 @@ export type Unit = {
   floor: string
   /** Number of rooms (عدد الغرف). */
   rooms: number
+  /** "Unit capacity" column of the daily report (beds in the apartment, or 1 for a flat / villa). */
   capacity: number
   status: UnitStatus
   use: UnitUse
-  /** Physical kind: bed space in a shared apartment, flat, room, studio, villa or office. */
+  /** Physical kind as recorded: Bed space, Flat, Room, Studio, Villa or Office. */
   type: string
   residentId?: string
   furnished: boolean
-  /** Preparation before move-in or restoration after move-out: the tasks that must close first. */
-  cycle?: { id: string; kind: "Preparation" | "Restoration"; ref: string; since: string; damage?: string[] }
+  /** Date the unit entered its current status (days vacant / days in make-ready). */
+  since?: string
+  makeReady?: MakeReady
+  /** Status before the unit was reserved, restored if the reservation is released. */
+  heldFrom?: UnitStatus
+  /** Who moved out last — the check-out inspection compares against their check-in. */
+  lastResidentId?: string
 }
+export const unitKindOf = (u: Unit): UnitKind | null => (u.type === "Villa" ? "Villa" : u.type === "Flat" ? "Family flat" : u.type === "Room" || u.type === "Studio" ? "Single room" : u.type === "Bed space" ? "Bed space" : null)
+/** Most people the unit can house: one per bed space / room, two per room in a flat or villa. */
+export const maxOccupants = (u: Unit) => (u.type === "Flat" || u.type === "Villa" ? u.rooms * 2 : u.type === "Office" ? 0 : 1)
+
+/* ───────────── People ───────────── */
 export type Resident = { id: string; kfmcId: string; name: string; position: string; department: string; nationality: string; gender: "Male" | "Female"; marital: "Single" | "Married"; mobile: string; email: string; arrival: string; contract: string; unitId?: string; family?: number }
+export type DocType = "Iqama" | "Family card" | "Marriage certificate" | "Employment contract" | "Passport"
+export const docTypes: DocType[] = ["Iqama", "Family card", "Marriage certificate", "Employment contract", "Passport"]
+export type ResidentDoc = { id: string; residentId: string; type: DocType; number: string; expiry: string; fileName: string; uploadedAt: string; uploadedBy: string }
+
+/* ───────────── Movements ───────────── */
 export type MovementType = "New arrival" | "Live-In" | "Relocation" | "Live-Out" | "Exit"
 export type RegisterStatus = "COMP" | "Pending" | "CAN" | "Cannot accommodate"
+export type HrState = "Not sent" | "Sent" | "Acknowledged" | "Queried"
 /** One line of the Arrival & Relocation register. */
 export type Movement = {
   id: string
   residentId: string
+  /** Always the full "Group NN · Building · Unit" (fix #4); "—" when outside housing. */
   from: string
   to: string
+  fromUnitId?: string
+  toUnitId?: string
   type: MovementType
   date: string
   /** Request reference (HR-…), when the movement came from a request. */
@@ -53,11 +119,39 @@ export type Movement = {
   status?: RegisterStatus
   /** Date the name was sent to HR ("All Name was send to HR" sheet). */
   sentToHR?: string
+  /** Recruitment Office reply (feature E). */
+  hr?: { state: "Acknowledged" | "Queried"; by: string; at: string; comment?: string }
+  /** Exit clearance carried to HR: damage value and status (feature E). */
+  damageValue?: number
+  clearance?: string
 }
-export type Notice = { id: string; to: string; text: string; ref?: string; at: string; read?: boolean }
+export const hrState = (m: Movement): HrState => (m.hr ? m.hr.state : m.sentToHR ? "Sent" : "Not sent")
+
+/* ───────────── Requests ───────────── */
+export type Notice = { id: string; to: string; text: string; ref?: string; at: string; read?: boolean; residentId?: string; key?: string }
 export type RequestKind = "Accommodation" | "Relocation" | "Evacuation"
-export type Stage = { label: string; form: string; roles: string[] }
+export type Stage = { key: string; label: string; form: string; formAr: string; roles: string[]; approver?: boolean }
 export type StepLog = { stage: number; label: string; by: string; role: string; at: string; decision: string; note?: string }
+export type PlanDecision = "Accommodate" | "Relocate" | "Not available – waiting list" | "Keep current unit"
+export type Signature = { by: string; role: string; at: string }
+export type InspectionItem = { room: string; item: string; condition: "Good" | "Fair" | "Damaged" | "Missing"; note?: string }
+export type Inspection = {
+  id: string
+  unitId: string
+  residentId: string
+  kind: "Check-in" | "Check-out"
+  requestId?: string
+  at: string
+  items: InspectionItem[]
+  meters: { electricity: string; water: string }
+  keys: number
+  photos: Photo[]
+  by: string
+  residentSign?: Signature
+  supervisorSign?: Signature
+  /** Check-out only: lines and value computed against the check-in baseline. */
+  result?: { maintenance: string[]; missing: string[]; damage: number; baselineId?: string }
+}
 export type HousingRequest = {
   id: string
   ref: string
@@ -67,10 +161,12 @@ export type HousingRequest = {
   workingHours?: "Shifts" | "Day shifts only" | "On-call"
   currentUnit?: string
   requiredUnit?: string
-  /** Fix #11: structured choice — required housing group and, optionally, a specific vacant unit. */
   requiredGroup?: string
   requiredUnitId?: string
-  /** Fix #10: the unit the resident is moving out of, captured at submission. */
+  requiredKind?: UnitKind
+  /** Marital status / family size stated on the request (may differ from the resident record). */
+  statedMarital?: "Single" | "Married"
+  statedFamily?: number
   currentUnitId?: string
   acceptOther?: boolean
   reasons?: string[]
@@ -82,10 +178,14 @@ export type HousingRequest = {
   maintenance?: string[]
   missing?: string[]
   damageValue?: number
+  checkOutId?: string
   exitType?: "Exit" | "Live-Out"
+  keysReturned?: number
   /** Decisions */
-  planDecision?: "Relocate / accommodate" | "Delay the request" | "Add to waiting list" | "Apologize to the resident" | "Other"
+  planDecision?: PlanDecision
   planUnitId?: string
+  /** Eligibility override, only by the HPRR Dept. Chairperson (fix #6). */
+  override?: { unitId: string; by: string; at: string; reason: string }
   /** Form 8.15 / Relocation Accommodation Form */
   assignment?: {
     reference: string
@@ -103,29 +203,83 @@ export type HousingRequest = {
     emergencyName?: string
     emergencyMobile?: string
   }
-  /** Chairperson, Housing Administration approval of the assignment and the cc list notified. */
   adminApproval?: { by: string; at: string; cc: string[] }
-  /** Date of receiving the unit (signed on the 8.15 / relocation form). */
   receivedDate?: string
-  /** Forms 8.10 and 8.6 */
+  /** Forms 8.10 and 8.6, check-in inspection, Housing Supervisor countersignature. */
   pledgeSigned?: boolean
-  unfurnished?: { noFurniture: boolean; noAppliances: boolean; notes: string }
-  /** HR / eligibility verification before the Planning Unit decides (rules Pending KFMC). */
-  hrCheck?: { by: string; at: string; decision: "Eligible" | "Not eligible"; note: string }
-  status: "In progress" | "Completed" | "Rejected" | "Waiting list" | "Delayed" | "Declined"
+  unfurnished?: { noFurniture: boolean; noAppliances: boolean; notes: string; residentSign?: Signature; supervisorSign?: Signature & { name: string } }
+  handover?: { residentSign?: Signature; checkInId?: string; supervisorSign?: Signature }
+  /** Last "return for correction" (fix #8). */
+  returned?: { from: number; by: string; role: string; at: string; note: string }
+  status: "In progress" | "Completed" | "Rejected" | "Waiting list" | "Declined"
   stage: number
   log: StepLog[]
   createdAt: string
   createdBy: string
+  createdByRole?: string
+  waitingId?: string
 }
-export type WaitingEntry = { id: string; workOrder: string; residentId?: string; name: string; empNo: string; currentUnit: string; hireDate: string; requestType: string; action: "Pending" | "Planned" | "Done" | "Rejected by resident"; score: number; unitPlan: string; requestRef?: string; addedAt: string }
-/** Electricity and water bills per unit (8.10 §6: the resident pays and is not cleared until paid). */
+export type WaitingEntry = { id: string; workOrder: string; residentId?: string; name: string; empNo: string; currentUnit: string; hireDate: string; requestType: string; action: "Pending" | "Planned" | "Done" | "Rejected by resident"; score: number; unitPlan: string; unitPlanId?: string; requestRef?: string; requestId?: string; addedAt: string; hospital?: string }
 export type UtilityBill = { id: string; unitId: string; residentId: string; month: string; electricity: number; water: number; paid?: { at: string; by: string } }
-export type HousingDb = { groups: HousingGroup[]; units: Unit[]; residents: Resident[]; movements: Movement[]; requests: HousingRequest[]; waiting: WaitingEntry[]; notices: Notice[]; seq: number; bills?: UtilityBill[] }
+
+/* ───────────── Maintenance requests (feature F) ───────────── */
+export const maintCategories = ["AC", "Plumbing", "Electrical", "Carpentry", "Pest", "Appliance"] as const
+export type MaintCategory = (typeof maintCategories)[number]
+export type MaintRequest = {
+  id: string
+  ref: string
+  residentId: string
+  unitId: string
+  category: MaintCategory
+  description: string
+  slot: string
+  photos: Photo[]
+  status: "Submitted" | "Assigned" | "Fixed" | "Closed"
+  technician?: string
+  createdAt: string
+  fixedAt?: string
+  closedAt?: string
+  rating?: number
+  feedback?: string
+  log: { at: string; by: string; role: string; text: string }[]
+}
+export const technicians = ["Ramesh Babu · AC", "Anwar Hossain · Plumbing", "Joel Fernandes · Electrical", "Saeed Al-Amri · Carpentry", "Rashid Pest Control", "Manoj Kumar · Appliances"]
+
+/* ───────────── Settings: rules engine, SLA, price list, holidays (features B, C, D) ───────────── */
+export type EligibilityRule = { id: string; name: string; categories: string[]; marital: "Any" | "Single" | "Married"; gender: "Any" | "Male" | "Female"; minFamily: number; contracts: string[]; groups: string[]; kinds: UnitKind[]; active: boolean }
+export type HousingSettings = {
+  rules: EligibilityRule[]
+  /** Target working days per stage, keyed by stage key. */
+  sla: Record<string, number>
+  holidays: { date: string; name: string }[]
+  /** SAR per item: [damaged, missing]. */
+  prices: Record<string, [number, number]>
+  keyPrice: number
+}
+export type HousingAudit = { id: string; at: string; by: string; role: string; entity: "request" | "unit" | "resident" | "movement" | "maintenance" | "settings" | "document" | "inspection" | "waiting"; entityId: string; ref: string; action: string; from?: string; to?: string; comment?: string }
+
+export type HousingDb = {
+  groups: HousingGroup[]
+  units: Unit[]
+  residents: Resident[]
+  movements: Movement[]
+  requests: HousingRequest[]
+  waiting: WaitingEntry[]
+  notices: Notice[]
+  seq: number
+  bills: UtilityBill[]
+  inspections: Inspection[]
+  docs: ResidentDoc[]
+  maintenance: MaintRequest[]
+  settings: HousingSettings
+  audit: HousingAudit[]
+  /** Completed make-ready cycles: turnaround report. */
+  turnarounds: { unitId: string; ref: string; reason: string; started: string; done: string }[]
+}
 
 /** Copied to these offices when the Chairperson, Housing Administration approves an assignment (8.15 / relocation form). */
 export const ccList = ["Chairperson, Housing Operation Department", "Recruitment Office", "Supervisor, Housing Operation", "Housing Coordinator", "Housing Data Center"]
-/** Housing Terms and Conditions Pledge (8.10) — all 13 clauses. */
+/** Housing Terms and Conditions Pledge (8.10) — all 13 clauses, with the Arabic of the paper form. */
 export const housingTerms = [
   "I have seen the housing terms and conditions, evacuation and the violation schedule, and I pledge to preserve the housing unit and its content.",
   "KFMC is entitled to verify the information provided by the resident, and that all persons residing with the resident in the unit are listed on their family card or iqama.",
@@ -141,6 +295,21 @@ export const housingTerms = [
   "The unit is handed over at the end of service in a clean condition with the furniture arranged according to the unit's design.",
   "On evacuation, the resident bears all cleaning, repair and maintenance costs resulting from misuse, or any damage to the roof insulation from installing a satellite dish.",
 ]
+export const housingTermsAr = [
+  "اطلعت على شروط وأحكام السكن والإخلاء وجدول المخالفات وأتعهد بالمحافظة على الوحدة السكنية ومحتوياتها.",
+  "يحق للمدينة التحقق من المعلومات المقدمة من الساكن وأن جميع المقيمين معه في الوحدة مدرجون في كرت العائلة أو الإقامة.",
+  "لا يحق للساكن تأجير الوحدة داخلياً أو التنازل عنها للغير بأي حال.",
+  "لا يوجد للساكن أقارب من الدرجة الأولى يشغلون وحدات سكنية بالمدينة وسيبلغ عن أي حالة جديدة.",
+  "لا يجوز إجراء أي تغييرات أو إضافات دائمة أو مؤقتة على الوحدة من الداخل أو الخارج دون موافقة خطية مسبقة من إدارة الإسكان.",
+  "يدفع الساكن فواتير الكهرباء والمياه ولا يتم إخلاء طرفه حتى يتم السداد المتفق عليه.",
+  "يلتزم الساكن بالصيانة الدورية للوحدة وفق الجدول المعتمد من إدارة التشغيل والصيانة.",
+  "يلتزم الساكن بإخلاء الوحدة عند حاجة المدينة لها وطلبها.",
+  "يحق للمدينة سحب الوحدة إذا ثبت استخدامها لأغراض أخرى.",
+  "يسلم الساكن الوحدة خلال 14 يوماً من آخر يوم عمل.",
+  "إذا لم يتم إخلاء الوحدة خلال هذه المدة يحق للجهات المختصة بالمدينة دخول الوحدة وجرد ممتلكات الساكن وتخزينها على حسابه دون موافقته.",
+  "تسلم الوحدة عند نهاية الخدمة نظيفة والأثاث مرتب وفق تصميم الوحدة.",
+  "يتحمل الساكن عند الإخلاء جميع تكاليف التنظيف والإصلاح والصيانة الناتجة عن سوء الاستخدام أو أي ضرر بعزل السطح بسبب تركيب الأطباق الفضائية.",
+]
 export const relocationReasons = [
   "Distance between the unit and entertainment facilities",
   "The need for a ground floor unit",
@@ -148,27 +317,68 @@ export const relocationReasons = [
   "Not bonding with the neighbour",
   "Share with specific partner",
 ]
-/** Stage 4 of Form 8.5, titled as on the paper form. */
-export const chairApproval = "Planning & Residents Relations approval"
 export const otherReasons = "Other reasons"
 export const floorName = (n: number) => (n === 0 ? "Ground" : `${n}${n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th"}`)
+
+/** The workflow of section 2 of the brief: 8 stages for accommodation / relocation, 4 for evacuation. */
 export const stagesFor = (kind: RequestKind): Stage[] =>
   kind === "Evacuation"
     ? [
-        { label: "Evacuation request submitted", form: "Form 8.3", roles: ["Resident", "Housing Coordinator"] },
-        { label: "Maintenance inspection", form: "Form 8.3 · Maintenance", roles: ["Maintenance Supervisor"] },
-        { label: "Housing Supervisor clearance", form: "Form 8.3 · Housing", roles: ["Housing Supervisor"] },
-        { label: "Resident endorsement & key handover", form: "Form 8.3 · Endorsement", roles: ["Resident", "Housing Coordinator"] },
+        { key: "evac-submit", label: "Evacuation request submitted", form: "Form 8.3", formAr: "نموذج 8.3", roles: [R_RESIDENT, R_COORD] },
+        { key: "evac-inspection", label: "Maintenance inspection", form: "Form 8.3 · Maintenance", formAr: "نموذج 8.3 · الصيانة", roles: [R_MAINT] },
+        { key: "evac-clearance", label: "Housing clearance", form: "Form 8.3 · Housing", formAr: "نموذج 8.3 · الإسكان", roles: [R_SUP], approver: true },
+        { key: "evac-endorse", label: "Endorsement & keys", form: "Form 8.3 · Endorsement", formAr: "نموذج 8.3 · الإقرار", roles: [R_RESIDENT, R_COORD] },
       ]
     : [
-        { label: "Request submitted", form: "Form 8.5", roles: ["Resident", "Housing Coordinator"] },
-        { label: "Housing Supervisor recommendation", form: "Form 8.5 · Supervisor", roles: ["Housing Supervisor"] },
-        { label: "Planning Unit recommendation", form: "Form 8.5 · Planning", roles: ["Planning Unit Head"] },
-        { label: chairApproval, form: "Form 8.5 · Approval", roles: ["Chairperson, Housing Planning and Residents Relations Department"] },
-        { label: kind === "Relocation" ? "Relocation assignment" : "Accommodation assignment", form: kind === "Relocation" ? "Relocation Accommodation Form" : "Form 8.15", roles: ["Housing Coordinator"] },
-        { label: "Housing Administration approval", form: kind === "Relocation" ? "Relocation Accommodation Form · Approved by" : "Form 8.15 · Approved by", roles: ["Housing Administration Chairperson"] },
-        { label: "Resident receives unit", form: "Forms 8.10 & 8.6", roles: ["Resident", "Housing Coordinator"] },
+        { key: "submit", label: "Request submitted", form: "Form 8.5", formAr: "نموذج 8.5", roles: [R_RESIDENT, R_COORD] },
+        { key: "supervisor", label: "Supervisor recommendation", form: "Form 8.5 · Supervisor", formAr: "نموذج 8.5 · المشرف", roles: [R_SUP], approver: true },
+        { key: "planning", label: "Planning recommendation", form: "Form 8.5 · Planning", formAr: "نموذج 8.5 · التخطيط", roles: [R_PLAN], approver: true },
+        { key: "hprr", label: "HPRR approval", form: "Form 8.5 · Approval", formAr: "نموذج 8.5 · الاعتماد", roles: [R_HPRR], approver: true },
+        { key: "assign", label: kind === "Relocation" ? "Relocation assignment" : "Unit assignment", form: kind === "Relocation" ? "Relocation Accommodation Form" : "Form 8.15", formAr: kind === "Relocation" ? "نموذج تسكين الانتقال" : "نموذج 8.15", roles: [R_COORD] },
+        { key: "final", label: "Final approval", form: kind === "Relocation" ? "Relocation Accommodation Form · Approved by" : "Form 8.15 · Approved by", formAr: "نموذج 8.15 · الاعتماد", roles: [R_ADMIN], approver: true },
+        { key: "makeready", label: "Make-ready", form: "Make-ready checklist", formAr: "قائمة تجهيز الوحدة", roles: [R_MAINT] },
+        { key: "handover", label: "Unit handover", form: "Forms 8.10 & 8.6 · check-in", formAr: "نموذجا 8.10 و 8.6 · فحص الاستلام", roles: [R_RESIDENT, R_COORD, R_SUP] },
       ]
+
+/** Who must act now. Handover has two parts: the resident (or coordinator) first, then the Housing Supervisor countersigns. */
+export function currentSigners(q: HousingRequest): string[] {
+  if (q.status !== "In progress") return []
+  if (q.stage === 0) return [R_RESIDENT, R_COORD]
+  if (q.kind !== "Evacuation" && q.stage === 7) return q.handover?.residentSign ? [R_SUP] : [R_RESIDENT, R_COORD]
+  return stagesFor(q.kind)[q.stage]?.roles || []
+}
+/** Whether this role (and, for residents, this person) acts on the request now. */
+export const actsOn = (q: HousingRequest, role: string, residentId?: string) => currentSigners(q).includes(role) && (role !== R_RESIDENT || q.residentId === residentId)
+
+/* ───────────── Defaults (samples — Pending KFMC confirmation) ───────────── */
+export const defaultSettings = (): HousingSettings => ({
+  rules: [
+    { id: "r1", name: "Consultants with family", categories: ["Consultant"], marital: "Married", gender: "Any", minFamily: 0, contracts: [], groups: [], kinds: ["Villa", "Family flat"], active: true },
+    { id: "r2", name: "Married staff", categories: [], marital: "Married", gender: "Any", minFamily: 0, contracts: [], groups: [], kinds: ["Family flat"], active: true },
+    { id: "r3", name: "Single female staff", categories: [], marital: "Single", gender: "Female", minFamily: 0, contracts: [], groups: [], kinds: ["Single room", "Bed space"], active: true },
+    { id: "r4", name: "Single male staff", categories: [], marital: "Single", gender: "Male", minFamily: 0, contracts: [], groups: [], kinds: ["Bed space"], active: true },
+    { id: "r5", name: "Single consultants", categories: ["Consultant"], marital: "Single", gender: "Any", minFamily: 0, contracts: [], groups: [], kinds: ["Single room", "Bed space"], active: true },
+  ],
+  sla: { supervisor: 2, planning: 3, hprr: 2, assign: 2, final: 2, makeready: 3, handover: 3, submit: 3, "evac-inspection": 2, "evac-clearance": 2, "evac-endorse": 3, "evac-submit": 3 },
+  holidays: [
+    { date: "2026-02-22", name: "Founding Day" },
+    { date: "2026-03-19", name: "Eid al-Fitr" },
+    { date: "2026-03-22", name: "Eid al-Fitr" },
+    { date: "2026-03-23", name: "Eid al-Fitr" },
+    { date: "2026-05-26", name: "Eid al-Adha" },
+    { date: "2026-05-27", name: "Eid al-Adha" },
+    { date: "2026-05-28", name: "Eid al-Adha" },
+    { date: "2026-09-23", name: "Saudi National Day" },
+    { date: "2027-02-22", name: "Founding Day" },
+  ],
+  prices: {
+    "Bed & mattress": [250, 900], Wardrobe: [200, 1200], "AC unit": [350, 2200], Curtains: [80, 250], "Door & lock": [150, 450], "Lights & sockets": [60, 120],
+    "Taps & shower": [120, 300], WC: [200, 800], "Water heater": [250, 900], "Mirror & cabinet": [80, 250],
+    Cooker: [200, 1500], Fridge: [250, 1800], "Sink & taps": [120, 350], Cabinets: [150, 600], "Washing machine": [250, 1600],
+    "Sofa set": [300, 2500], "Walls & paint": [300, 300], "Gate & lock": [150, 500], "Outdoor lights": [60, 150],
+  },
+  keyPrice: 50,
+})
 
 /* ───────────── Seed ───────────── */
 let rngState = 26
@@ -215,6 +425,13 @@ const layout: [string, string, number, number, string, number, number, number][]
 ]
 
 const iso = (daysAgo: number) => new Date(Date.now() - daysAgo * 86400000).toISOString().slice(0, 10)
+/** Full unit name — the group is mandatory because building letters repeat across groups (fix #4). */
+export const unitName = (db: Pick<HousingDb, "units" | "groups">, id?: string) => {
+  const u = db.units.find((x) => x.id === id)
+  if (!u) return "—"
+  const g = db.groups.find((x) => x.id === u.group)
+  return `${g?.code || u.group} · ${u.building} · ${u.unit}`
+}
 
 export function seedHousing(): HousingDb {
   rngState = 26
@@ -252,7 +469,7 @@ export function seedHousing(): HousingDb {
       const label = type === "Villa" ? `V-${String(i + 1).padStart(2, "0")}` : beds > 1 ? `${floor + 1}${String((apt % 4) + 1).padStart(2, "0")}-${"ABCDEF"[i % beds]}` : `${String(i + 1).padStart(3, "0")}`
       const kind = type === "Staff" ? "Bed space" : type === "Offices" ? "Office" : type
       const rooms = kind === "Bed space" ? Math.ceil(beds / 2) : kind === "Villa" ? 4 + Math.floor(rnd() * 2) : kind === "Flat" ? 1 + Math.floor(rnd() * 3) : 1
-      made.push({ id: `${group}-${building}-${label}`, group, building, unit: label, floor: type === "Villa" ? "Ground + 1st" : floorName(floor), rooms, capacity: beds, status: "Available", use: "Staff", type: kind, furnished: rnd() > 0.15 })
+      made.push({ id: `${group}-${building}-${label}`, group, building, unit: label, floor: type === "Villa" ? "Ground + 1st" : floorName(floor), rooms, capacity: beds, status: "Vacant", use: "Staff", type: kind, furnished: rnd() > 0.15 })
     }
     // Offices are recorded as OCCUPIED in the reports; guest units as VACANT.
     made.slice(0, offices).forEach((u) => ((u.status = "Occupied"), (u.use = "Offices")))
@@ -266,12 +483,12 @@ export function seedHousing(): HousingDb {
         u.status = "Occupied"
         u.residentId = r.id
         r.unitId = u.id
-      } else if (rnd() < 0.035) u.status = "Out of service"
+      } else if (rnd() < 0.035) u.status = "Under maintenance"
     })
     units.push(...made)
   })
   // A few special-purpose units seen in the reports' status list.
-  const g26 = units.filter((u) => u.group === "G26" && u.status === "Available")
+  const g26 = units.filter((u) => u.group === "G26" && u.status === "Vacant")
   if (g26[0]) g26[0].use = "Isolation"
   if (g26[1]) g26[1].use = "Emergency"
   if (g26[2]) g26[2].use = "Housekeeping"
@@ -283,24 +500,18 @@ export function seedHousing(): HousingDb {
   lina.position = "Pharmacist"
   lina.department = "Pharmacy"
   lina.email = "lina.haddad@example.kfmc"
-  const unitLabel = (id?: string) => {
-    const u = units.find((x) => x.id === id)
-    return u ? `${u.building} · ${u.unit}` : "—"
-  }
+  const name = (id?: string) => unitName({ units, groups }, id)
 
   const occupiedRes = residents.filter((r) => r.unitId && r.id !== lina.id)
-  const movements: Movement[] = occupiedRes.filter((_, i) => i % 8 === 1).slice(0, 26).map((r, i) => ({
-    id: `M${i + 1}`,
-    residentId: r.id,
-    from: i % 5 === 3 ? unitLabel(units.find((u) => u.group === units.find((x) => x.id === r.unitId)?.group && u.status === "Available" && u.use === "Staff")?.id) : "—",
-    to: unitLabel(r.unitId),
-    type: (i % 5 === 3 ? "Relocation" : i % 3 === 0 ? "New arrival" : "Live-In") as MovementType,
-    date: iso(Math.floor(i * 3.4) + 1),
-  }))
+  const movements: Movement[] = occupiedRes.filter((_, i) => i % 8 === 1).slice(0, 26).map((r, i) => {
+    const fromId = i % 5 === 3 ? units.find((u) => u.group === units.find((x) => x.id === r.unitId)?.group && u.status === "Vacant" && u.use === "Staff")?.id : undefined
+    return { id: `M${i + 1}`, residentId: r.id, from: name(fromId), fromUnitId: fromId, to: name(r.unitId), toUnitId: r.unitId, type: (i % 5 === 3 ? "Relocation" : i % 3 === 0 ? "New arrival" : "Live-In") as MovementType, date: iso(Math.floor(i * 3.4) + 1) }
+  })
   // Departed residents (no unit).
   for (let i = 0; i < 4; i++) {
     const r = person(true)
-    movements.push({ id: `M${movements.length + 1}`, residentId: r.id, from: unitLabel(units.find((u) => u.group === ["G26", "G34", "G32", "G30"][i] && u.status === "Available" && u.use === "Staff")?.id), to: "—", type: i === 2 ? "Live-Out" : "Exit", date: iso(5 + i * 9) })
+    const fromId = units.find((u) => u.group === ["G26", "G34", "G32", "G30"][i] && u.status === "Vacant" && u.use === "Staff")?.id
+    movements.push({ id: `M${movements.length + 1}`, residentId: r.id, from: name(fromId), fromUnitId: fromId, to: "—", type: i === 2 ? "Live-Out" : "Exit", date: iso(5 + i * 9) })
   }
   movements.sort((a, b) => a.date.localeCompare(b.date))
   movements.forEach((m, i) => {
@@ -312,7 +523,7 @@ export function seedHousing(): HousingDb {
   })
   movements.reverse()
 
-  const vacantIn = (group: string, n = 0) => units.filter((u) => u.group === group && u.status === "Available" && u.use === "Staff")[n]
+  const vacantIn = (group: string, n = 0) => units.filter((u) => u.group === group && u.status === "Vacant" && u.use === "Staff")[n]
   const at = (h: number) => new Date(Date.now() - h * 3600000).toISOString()
   const log = (stage: number, label: string, by: string, role: string, h: number, decision: string, note?: string): StepLog => ({ stage, label, by, role, at: at(h), decision, note })
   const newcomer = person(true)
@@ -323,45 +534,168 @@ export function seedHousing(): HousingDb {
   const mover2 = occupiedRes[20]
   const planned = vacantIn("G34", 2)
   const reserved = vacantIn("G30", 1)
-  if (reserved) reserved.status = "Reserved"
+  if (planned) ((planned.status = "Reserved"), (planned.heldFrom = "Vacant"))
+  if (reserved) ((reserved.status = "Reserved"), (reserved.heldFrom = "Vacant"))
+  const S = "Mansour Al-Ghamdi", P = "Bandar Al-Rashid", H = "Dr. Mona Al-Saud", C = "Hessa Al-Dossary", A = "Abdulrahman Al-Shehri", M = "Yasser Al-Harthi"
   const requests: HousingRequest[] = [
-    { id: "q1", ref: "HR-2026-0412", kind: "Relocation", residentId: lina.id, workingHours: "Shifts", currentUnit: unitLabel(lina.unitId), requiredUnit: "Ground floor, same group", acceptOther: true, reasons: ["The need for a ground floor unit"], otherReason: "", status: "In progress", stage: 1, log: [log(0, "Request submitted", "Lina Haddad", "Resident", 20, "Submitted")], createdAt: at(20), createdBy: "Lina Haddad" },
-    { id: "q2", ref: "HR-2026-0409", kind: "Accommodation", residentId: newcomer.id, workingHours: "Shifts", currentUnit: "—", requiredUnit: "Any vacant bed space · Group 34", acceptOther: true, reasons: [], otherReason: "New arrival — nursing recruitment batch Oct 2026", status: "In progress", stage: 2, log: [log(0, "Request submitted", "Hessa Al-Dossary", "Housing Coordinator", 52, "Submitted on behalf of new arrival"), log(1, "Housing Supervisor recommendation", "Mansour Al-Ghamdi", "Housing Supervisor", 30, "Resident can be accommodated")], createdAt: at(52), createdBy: "Hessa Al-Dossary" },
-    { id: "q3", ref: "HR-2026-0401", kind: "Relocation", residentId: mover.id, workingHours: "Day shifts only", currentUnit: unitLabel(mover.unitId), requiredUnit: "Share with specific partner", acceptOther: false, reasons: ["Share with specific partner", "Not bonding with the neighbour"], otherReason: "", planDecision: "Relocate / accommodate", planUnitId: planned?.id, status: "In progress", stage: 3, log: [log(0, "Request submitted", mover.name, "Resident", 120, "Submitted"), log(1, "Housing Supervisor recommendation", "Mansour Al-Ghamdi", "Housing Supervisor", 96, "Resident can be relocated"), log(2, "Planning Unit recommendation", "Bandar Al-Rashid", "Planning Unit Head", 70, "Relocate / accommodate", `Unit ${unitLabel(planned?.id)}`)], createdAt: at(120), createdBy: mover.name },
-    { id: "q4", ref: "HR-2026-0396", kind: "Accommodation", residentId: newcomer2.id, workingHours: "On-call", currentUnit: "Outside housing", requiredUnit: "Family flat · Group 30", acceptOther: true, reasons: [], otherReason: "Married — family of 4", planDecision: "Relocate / accommodate", planUnitId: reserved?.id, status: "In progress", stage: 4, log: [log(0, "Request submitted", "Hessa Al-Dossary", "Housing Coordinator", 200, "Submitted"), log(1, "Housing Supervisor recommendation", "Mansour Al-Ghamdi", "Housing Supervisor", 170, "Resident can be accommodated"), log(2, "Planning Unit recommendation", "Bandar Al-Rashid", "Planning Unit Head", 150, "Relocate / accommodate", `Unit ${unitLabel(reserved?.id)}`), log(3, chairApproval, "Dr. Mona Al-Saud", "Chairperson, Housing Planning and Residents Relations Department", 100, "Approved")], createdAt: at(200), createdBy: "Hessa Al-Dossary" },
-    { id: "q5", ref: "HR-2026-0405", kind: "Evacuation", residentId: leaver.id, lastWorkingDay: iso(17), flightDate: iso(3), maximo: "18902231", status: "In progress", stage: 1, log: [log(0, "Evacuation request submitted", leaver.name, "Resident", 90, "Submitted")], createdAt: at(90), createdBy: leaver.name },
-    { id: "q6", ref: "HR-2026-0398", kind: "Evacuation", residentId: leaver2.id, lastWorkingDay: iso(4), flightDate: iso(-6), maximo: "18877104", maintenance: ["AC filter replacement", "Bathroom tap leaking"], missing: ["1 × wardrobe key"], damageValue: 150, status: "In progress", stage: 3, exitType: "Exit", log: [log(0, "Evacuation request submitted", leaver2.name, "Resident", 140, "Submitted"), log(1, "Maintenance inspection", "Yasser Al-Harthi", "Maintenance Supervisor", 60, "Inspected", "2 maintenance items · 1 missing · SAR 150"), log(2, "Housing Supervisor clearance", "Mansour Al-Ghamdi", "Housing Supervisor", 30, "Cleared")], createdAt: at(140), createdBy: leaver2.name },
-    { id: "q7", ref: "HR-2026-0388", kind: "Relocation", residentId: mover2.id, workingHours: "Shifts", currentUnit: unitLabel(mover2.unitId), requiredUnit: "Higher floor", acceptOther: true, reasons: ["The need for a higher floor unit"], planDecision: "Add to waiting list", status: "Waiting list", stage: 4, log: [log(0, "Request submitted", mover2.name, "Resident", 400, "Submitted"), log(1, "Housing Supervisor recommendation", "Mansour Al-Ghamdi", "Housing Supervisor", 380, "Resident can be relocated"), log(2, "Planning Unit recommendation", "Bandar Al-Rashid", "Planning Unit Head", 360, "Add to waiting list", "No higher-floor vacancy in the group"), log(3, chairApproval, "Dr. Mona Al-Saud", "Chairperson, Housing Planning and Residents Relations Department", 340, "Approved")], createdAt: at(400), createdBy: mover2.name },
+    { id: "q1", ref: "HR-2026-0412", kind: "Relocation", residentId: lina.id, workingHours: "Shifts", currentUnit: name(lina.unitId), currentUnitId: lina.unitId, requiredGroup: "G34", requiredUnit: "Ground floor, same group", acceptOther: true, reasons: ["The need for a ground floor unit"], otherReason: "", status: "In progress", stage: 1, log: [log(0, "Request submitted", "Lina Haddad", R_RESIDENT, 20, "Submitted")], createdAt: at(20), createdBy: "Lina Haddad", createdByRole: R_RESIDENT },
+    { id: "q2", ref: "HR-2026-0409", kind: "Accommodation", residentId: newcomer.id, workingHours: "Shifts", currentUnit: "Outside housing", requiredGroup: "G34", requiredKind: "Bed space", requiredUnit: "Any vacant bed space · Group 34", acceptOther: true, reasons: [otherReasons], otherReason: "New arrival — nursing recruitment batch Oct 2026", status: "In progress", stage: 2, log: [log(0, "Request submitted", C, R_COORD, 52, "Submitted on behalf of new arrival"), log(1, "Supervisor recommendation", S, R_SUP, 30, "Recommended", "Resident can be accommodated")], createdAt: at(52), createdBy: C, createdByRole: R_COORD },
+    { id: "q3", ref: "HR-2026-0401", kind: "Relocation", residentId: mover.id, workingHours: "Day shifts only", currentUnit: name(mover.unitId), currentUnitId: mover.unitId, requiredGroup: "G34", requiredUnit: "Share with specific partner", acceptOther: false, reasons: ["Share with specific partner", "Not bonding with the neighbour"], otherReason: "", planDecision: "Relocate", planUnitId: planned?.id, status: "In progress", stage: 3, log: [log(0, "Request submitted", mover.name, R_RESIDENT, 120, "Submitted"), log(1, "Supervisor recommendation", S, R_SUP, 96, "Recommended", "Resident can be relocated"), log(2, "Planning recommendation", P, R_PLAN, 70, "Relocate", `Unit ${name(planned?.id)}`)], createdAt: at(120), createdBy: mover.name, createdByRole: R_RESIDENT },
+    { id: "q4", ref: "HR-2026-0396", kind: "Accommodation", residentId: newcomer2.id, workingHours: "On-call", currentUnit: "Outside housing", requiredGroup: "G30", requiredKind: "Family flat", requiredUnit: "Family flat · Group 30", statedMarital: "Married", statedFamily: 4, acceptOther: true, reasons: [otherReasons], otherReason: "Married — family of 4", planDecision: "Accommodate", planUnitId: reserved?.id, status: "In progress", stage: 4, log: [log(0, "Request submitted", C, R_COORD, 200, "Submitted"), log(1, "Supervisor recommendation", S, R_SUP, 170, "Recommended", "Resident can be accommodated"), log(2, "Planning recommendation", P, R_PLAN, 150, "Accommodate", `Unit ${name(reserved?.id)}`), log(3, "HPRR approval", H, R_HPRR, 30, "Approved")], createdAt: at(200), createdBy: C, createdByRole: R_COORD },
+    { id: "q5", ref: "HR-2026-0405", kind: "Evacuation", residentId: leaver.id, currentUnit: name(leaver.unitId), currentUnitId: leaver.unitId, lastWorkingDay: iso(17), flightDate: iso(3), maximo: "18902231", status: "In progress", stage: 1, log: [log(0, "Evacuation request submitted", leaver.name, R_RESIDENT, 90, "Submitted")], createdAt: at(90), createdBy: leaver.name, createdByRole: R_RESIDENT },
+    { id: "q6", ref: "HR-2026-0398", kind: "Evacuation", residentId: leaver2.id, currentUnit: name(leaver2.unitId), currentUnitId: leaver2.unitId, lastWorkingDay: iso(4), flightDate: iso(-6), maximo: "18877104", maintenance: ["Bathroom · Taps & shower — damaged", "Bedroom · AC unit — damaged"], missing: ["1 × key"], damageValue: 520, status: "In progress", stage: 3, exitType: "Exit", log: [log(0, "Evacuation request submitted", leaver2.name, R_RESIDENT, 140, "Submitted"), log(1, "Maintenance inspection", M, R_MAINT, 60, "Inspected", "2 maintenance · 1 missing · SAR 520"), log(2, "Housing clearance", S, R_SUP, 30, "Cleared")], createdAt: at(140), createdBy: leaver2.name, createdByRole: R_RESIDENT },
+    { id: "q7", ref: "HR-2026-0388", kind: "Relocation", residentId: mover2.id, workingHours: "Shifts", currentUnit: name(mover2.unitId), currentUnitId: mover2.unitId, requiredUnit: "Higher floor", acceptOther: true, reasons: ["The need for a higher floor unit"], planDecision: "Not available – waiting list", status: "Waiting list", stage: 3, log: [log(0, "Request submitted", mover2.name, R_RESIDENT, 400, "Submitted"), log(1, "Supervisor recommendation", S, R_SUP, 380, "Recommended", "Resident can be relocated"), log(2, "Planning recommendation", P, R_PLAN, 360, "Not available – waiting list", "No higher-floor vacancy in the group"), log(3, "HPRR approval", H, R_HPRR, 340, "Approved")], createdAt: at(400), createdBy: mover2.name, createdByRole: R_RESIDENT },
   ]
+  const label = (id?: string) => name(id)
   const waiting: WaitingEntry[] = [
-    { id: "w1", workOrder: "18810457", residentId: mover2.id, name: mover2.name, empNo: mover2.kfmcId, currentUnit: unitLabel(mover2.unitId), hireDate: mover2.arrival, requestType: "Upper floor in same group", action: "Pending", score: 12, unitPlan: "", requestRef: "HR-2026-0388", addedAt: iso(14) },
+    { id: "w1", workOrder: "18810457", residentId: mover2.id, name: mover2.name, empNo: mover2.kfmcId, currentUnit: label(mover2.unitId), hireDate: mover2.arrival, requestType: "Upper floor in same group", action: "Pending", score: 12, unitPlan: "", requestRef: "HR-2026-0388", requestId: "q7", addedAt: iso(14) },
     ...[
       ["17389049", "Request for inside villa", 9, "Pending", ""],
-      ["13489577", "Outside to inside request", 11, "Planned", "G30 · H-021"],
-      ["16400667", "Upper floor to ground floor", 14, "Planned", "G34 · 102-A"],
+      ["13489577", "Outside to inside request", 11, "Pending", ""],
+      ["16400667", "Upper floor to ground floor", 14, "Pending", ""],
       ["14589504", "Family flat request", 15, "Pending", ""],
-      ["12476430", "From Group 26 to Group 34", 8, "Done", "G34 · 108-B"],
-      ["12046145", "Live-in", 4, "Rejected by resident", "G26 · 203-B"],
+      ["12476430", "From Group 26 to Group 34", 8, "Done", "Group 34 · G-34 · 108-B"],
+      ["12046145", "Live-in", 4, "Rejected by resident", "Group 26 · 26-B · 203-B"],
     ].map(([wo, type, score, action, plan], i): WaitingEntry => {
       const r = occupiedRes[30 + i * 7]
-      return { id: `w${i + 2}`, workOrder: String(wo), residentId: r.id, name: r.name, empNo: r.kfmcId, currentUnit: unitLabel(r.unitId), hireDate: r.arrival, requestType: String(type), action: action as WaitingEntry["action"], score: Number(score), unitPlan: String(plan), addedAt: iso(20 + i * 11) }
+      return { id: `w${i + 2}`, workOrder: String(wo), residentId: r.id, name: r.name, empNo: r.kfmcId, currentUnit: label(r.unitId), hireDate: r.arrival, requestType: String(type), action: action as WaitingEntry["action"], score: Number(score), unitPlan: String(plan), addedAt: iso(20 + i * 11) }
     }),
   ]
-  const db: HousingDb = { groups, units, residents, movements, requests, waiting, notices: [], seq: 412 }
-  return { ...db, bills: seedBills(db) }
+  const db: HousingDb = { groups, units, residents, movements, requests, waiting, notices: [], seq: 412, bills: [], inspections: [], docs: [], maintenance: [], settings: defaultSettings(), audit: [], turnarounds: [] }
+  db.bills = seedBills(db)
+
+  /* ── Additions for the full workflow (no change to the records above) ── */
+  const findVacant = (group: string, test: (u: Unit) => boolean, n = 0) => units.filter((u) => u.group === group && u.status === "Vacant" && u.use === "Staff" && test(u))[n]
+  const daysAgo = (d: number) => new Date(Date.now() - d * 86400000).toISOString()
+  // Status-since dates for days vacant / days in make-ready.
+  units.forEach((u, i) => (u.since = u.status === "Occupied" ? residents.find((r) => r.id === u.residentId)?.arrival || iso(200) : iso(5 + ((i * 37) % 160))))
+  // Ready units (made ready, waiting to be allocated) and turnover make-ready in progress.
+  ;["G34", "G32", "G26", "G30", "G38S"].forEach((g, i) => {
+    const u = findVacant(g, () => true, 4 + i)
+    if (u) ((u.status = "Ready"), (u.since = iso(2 + i)))
+  })
+  const turnover = [findVacant("G26", () => true, 9), findVacant("G38S", () => true, 12)]
+  turnover.forEach((u, i) => {
+    if (!u) return
+    u.status = "Make-ready"
+    u.since = iso(1 + i * 3)
+    u.makeReady = { id: `mr-${u.id}`, ref: `MR-2026-${String(80 + i).padStart(4, "0")}`, reason: "Turnover", started: daysAgo(1 + i * 3) }
+  })
+  const pending = [findVacant("G28", () => true, 3), findVacant("G36", () => true, 5)]
+  pending.forEach((u, i) => u && ((u.status = "Vacant – pending check-out"), (u.since = iso(1 + i)), (u.lastResidentId = movements.filter((m) => m.type === "Exit")[i]?.residentId)))
+
+  // Three more accommodation requests so every stage of the workflow has a live example.
+  const n3 = person(true)
+  const n4 = person(false, true)
+  const n5 = person(true)
+  n4.name = "Omar Siddiqui"
+  n4.position = "Consultant"
+  n4.family = 3
+  const finalUnit = findVacant("G38S", () => true, 2)
+  const mrUnit = findVacant("G30", (u) => u.rooms >= 2, 3)
+  const readyUnit = findVacant("G34", () => true, 8)
+  if (finalUnit) ((finalUnit.status = "Reserved"), (finalUnit.heldFrom = "Vacant"))
+  if (readyUnit) ((readyUnit.status = "Ready"), (readyUnit.furnished = false))
+  const assign = (unitId: string | undefined, ref: string, process: "New Arrival" | "Live In", family: number) => ({ reference: ref.replace("HR", "ACC"), workOrder: String(18920000 + family * 17), housingType: "Inside" as const, processType: process, unitId: unitId!, arrivalDate: iso(-3), arrivalTime: "10:00", contractType: "MOH direct", familyMembers: family, domestic: "None" as const, emergencyName: "Family contact", emergencyMobile: "0550000000" })
+  const chain = (h0: number, who: string, whoRole: string, plan: PlanDecision, uid?: string) => [
+    log(0, "Request submitted", who, whoRole, h0, "Submitted"),
+    log(1, "Supervisor recommendation", S, R_SUP, h0 - 20, "Recommended"),
+    log(2, "Planning recommendation", P, R_PLAN, h0 - 40, plan, `Unit ${name(uid)}`),
+    log(3, "HPRR approval", H, R_HPRR, h0 - 60, "Approved"),
+    log(4, "Unit assignment", C, R_COORD, h0 - 80, "Unit assigned"),
+  ]
+  requests.push(
+    { id: "q8", ref: "HR-2026-0384", kind: "Accommodation", residentId: n3.id, workingHours: "Shifts", currentUnit: "Outside housing", requiredGroup: "G38S", requiredKind: "Single room", requiredUnit: "Single room · Group 38", acceptOther: true, reasons: [otherReasons], otherReason: "New arrival — nursing", planDecision: "Accommodate", planUnitId: finalUnit?.id, assignment: assign(finalUnit?.id, "HR-2026-0384", "New Arrival", 1), status: "In progress", stage: 5, log: chain(160, C, R_COORD, "Accommodate", finalUnit?.id), createdAt: at(160), createdBy: C, createdByRole: R_COORD },
+    { id: "q9", ref: "HR-2026-0379", kind: "Accommodation", residentId: n4.id, workingHours: "On-call", currentUnit: "Outside housing", requiredGroup: "G30", requiredKind: "Family flat", requiredUnit: "Family flat · Group 30", statedMarital: "Married", statedFamily: 3, acceptOther: true, reasons: [otherReasons], otherReason: "Married — family of 3", planDecision: "Accommodate", planUnitId: mrUnit?.id, assignment: assign(mrUnit?.id, "HR-2026-0379", "Live In", 3), adminApproval: { by: A, at: at(70), cc: ccList }, status: "In progress", stage: 6, log: [...chain(240, C, R_COORD, "Accommodate", mrUnit?.id), log(5, "Final approval", A, R_ADMIN, 70, "Approved · cc sent")], createdAt: at(240), createdBy: C, createdByRole: R_COORD },
+    { id: "q10", ref: "HR-2026-0371", kind: "Accommodation", residentId: n5.id, workingHours: "Shifts", currentUnit: "Outside housing", requiredGroup: "G34", requiredKind: "Bed space", requiredUnit: "Bed space · Group 34", acceptOther: true, reasons: [otherReasons], otherReason: "New arrival — lab", planDecision: "Accommodate", planUnitId: readyUnit?.id, assignment: assign(readyUnit?.id, "HR-2026-0371", "New Arrival", 1), adminApproval: { by: A, at: at(150), cc: ccList }, status: "In progress", stage: 7, log: [...chain(300, C, R_COORD, "Accommodate", readyUnit?.id), log(5, "Final approval", A, R_ADMIN, 150, "Approved · cc sent"), log(6, "Make-ready", M, R_MAINT, 30, "Unit ready", "Checklist complete · 3 photos")], createdAt: at(300), createdBy: C, createdByRole: R_COORD },
+  )
+  n3.arrival = iso(-3)
+  n5.arrival = iso(-1)
+  if (mrUnit) {
+    mrUnit.status = "Make-ready"
+    mrUnit.since = iso(2)
+    mrUnit.makeReady = { id: `mr-${mrUnit.id}`, ref: "MR-2026-0091", reason: "Move-in", requestId: "q9", requestRef: "HR-2026-0379", started: at(70) }
+  }
+  // A request for a family flat at the Supervisor stage, held by an expired iqama (feature G).
+  const n6 = person(false, true)
+  requests.push({ id: "q11", ref: "HR-2026-0415", kind: "Accommodation", residentId: n6.id, workingHours: "Shifts", currentUnit: "Outside housing", requiredGroup: "G01", requiredKind: "Villa", requiredUnit: "Villa · Group 1", statedMarital: "Married", statedFamily: n6.family, acceptOther: true, reasons: [otherReasons], otherReason: `Married — family of ${n6.family}`, status: "In progress", stage: 1, log: [log(0, "Request submitted", C, R_COORD, 72, "Submitted")], createdAt: at(72), createdBy: C, createdByRole: R_COORD })
+  // Kareem Thomas (q4) is single on the resident record but the request says married, family of 4 (fix #6).
+  newcomer2.marital = "Single"
+  newcomer2.family = undefined
+
+  // Documents (feature G): iqamas for everyone in a request, family papers where needed.
+  const doc = (r: Resident, type: DocType, expiryDays: number, i: number): ResidentDoc => ({ id: `D-${r.id}-${type.replace(/\s/g, "")}`, residentId: r.id, type, number: `${type === "Iqama" ? "2" : "F"}${String(4400000 + i * 7919).slice(0, 7)}`, expiry: iso(-expiryDays), fileName: `${type.toLowerCase().replace(/\s/g, "-")}.pdf`, uploadedAt: iso(30), uploadedBy: C })
+  const inReq = [...new Set(requests.map((q) => q.residentId))].map((id) => residents.find((r) => r.id === id)!)
+  inReq.forEach((r, i) => db.docs.push(doc(r, "Iqama", r.id === lina.id ? 20 : r.id === n6.id ? -12 : 180 + i * 20, i)))
+  ;[newcomer2, n4, n6].forEach((r, i) => db.docs.push(doc(r, "Family card", 400, 50 + i), doc(r, "Marriage certificate", 3650, 60 + i)))
+  db.docs.push(doc(lina, "Employment contract", 300, 70), doc(lina, "Passport", 900, 71))
+
+  // Check-in baselines (feature B) for the units of the evacuating residents and the demo resident.
+  ;[leaver, lina, leaver2].forEach((r, i) => {
+    const u = units.find((x) => x.id === r.unitId)
+    if (!u) return
+    db.inspections.push({ id: `I-in-${r.id}`, unitId: u.id, residentId: r.id, kind: "Check-in", at: daysAgo(300 + i * 40), items: templateFor(u).map(([room, item]) => ({ room, item, condition: item === "Curtains" && i === 0 ? "Fair" : "Good" })), meters: { electricity: String(12400 + i * 811), water: String(340 + i * 57) }, keys: 3, photos: [{ name: "living-room.jpg" }, { name: "kitchen.jpg" }], by: S, residentSign: { by: r.name, role: R_RESIDENT, at: daysAgo(300 + i * 40) }, supervisorSign: { by: S, role: R_SUP, at: daysAgo(300 + i * 40) } })
+  })
+
+  // Maintenance requests (feature F).
+  const mreq = (i: number, r: Resident, category: MaintCategory, description: string, status: MaintRequest["status"], h: number, extra: Partial<MaintRequest> = {}): MaintRequest => ({ id: `MT${i}`, ref: `MT-2026-${String(230 + i).padStart(4, "0")}`, residentId: r.id, unitId: r.unitId!, category, description, slot: "Morning (8–12)", photos: [{ name: "photo-1.jpg" }], status, createdAt: at(h), log: [{ at: at(h), by: r.name, role: R_RESIDENT, text: "Submitted" }], ...extra })
+  db.maintenance = [
+    mreq(1, lina, "AC", "Bedroom AC is blowing warm air.", "Fixed", 50, { technician: technicians[0], fixedAt: at(4), log: [{ at: at(50), by: lina.name, role: R_RESIDENT, text: "Submitted" }, { at: at(40), by: M, role: R_MAINT, text: `Assigned to ${technicians[0]}` }, { at: at(4), by: M, role: R_MAINT, text: "Fixed — gas refilled, filter cleaned" }] }),
+    mreq(2, lina, "Plumbing", "Kitchen sink drains slowly.", "Closed", 400, { technician: technicians[1], fixedAt: at(380), closedAt: at(370), rating: 5, feedback: "Quick and tidy." }),
+    mreq(3, occupiedRes[40], "Electrical", "Bathroom light flickers.", "Submitted", 6),
+    mreq(4, occupiedRes[55], "Pest", "Cockroaches in the kitchen.", "Assigned", 30, { technician: technicians[4] }),
+    mreq(5, occupiedRes[70], "Appliance", "Washing machine does not spin.", "Submitted", 20),
+  ]
+
+  // HR handshake states on rows already sent (feature E).
+  db.movements.filter((m) => m.sentToHR).forEach((m, i) => {
+    if (i % 4 !== 3) m.hr = { state: "Acknowledged", by: "Nadia Al-Mutairi", at: `${m.sentToHR}T12:00:00.000Z` }
+  })
+  const queried = db.movements.find((m) => m.sentToHR && !m.hr)
+  if (queried) queried.hr = { state: "Queried", by: "Nadia Al-Mutairi", at: daysAgo(1), comment: "Please confirm the date received — it differs from the payroll start date." }
+
+  // Past make-ready cycles for the turnaround report.
+  db.turnarounds = Array.from({ length: 14 }, (_, i) => {
+    const u = units.filter((x) => x.use === "Staff")[i * 53]
+    const start = 6 + i * 9
+    return { unitId: u.id, ref: `MR-2026-${String(40 + i).padStart(4, "0")}`, reason: i % 3 ? "Turnover" : "Move-in", started: daysAgo(start), done: daysAgo(start - 1 - (i % 5)) }
+  })
+
+  // The audit trail starts from the request histories already on record.
+  db.audit = requests.flatMap((q) => q.log.map((l, i) => ({ id: `A-${q.id}-${i}`, at: l.at, by: l.by, role: l.role, entity: "request" as const, entityId: q.id, ref: q.ref, action: `${l.label}: ${l.decision}`, comment: l.note }))).sort((a, b) => b.at.localeCompare(a.at))
+  db.notices = [
+    { id: "n1", to: R_RESIDENT, residentId: lina.id, text: `Lina Haddad: your iqama expires on ${iso(-20)} — upload the renewed copy (Documents).`, ref: "Documents", at: at(3), key: `doc:D-${lina.id}-Iqama` },
+    { id: "n2", to: R_RESIDENT, residentId: lina.id, text: "Lina Haddad: MT-2026-0231 (AC) was fixed — please confirm and rate the work.", ref: "MT-2026-0231", at: at(4) },
+  ]
+  return db
 }
 
-export const housingKey = "kfmc-housing-v3"
+/** Inspection rooms and items per unit kind (feature B). Unfurnished units skip the furniture. */
+const FURNITURE = ["Bed & mattress", "Wardrobe", "Curtains", "Cooker", "Fridge", "Washing machine", "Sofa set"]
+const ROOM_ITEMS: Record<string, string[]> = {
+  Bedroom: ["Bed & mattress", "Wardrobe", "AC unit", "Curtains", "Door & lock", "Lights & sockets"],
+  Room: ["Bed & mattress", "Wardrobe", "AC unit", "Curtains", "Door & lock", "Lights & sockets", "Walls & paint"],
+  Bathroom: ["Taps & shower", "WC", "Water heater", "Mirror & cabinet"],
+  Kitchen: ["Cooker", "Fridge", "Sink & taps", "Cabinets", "Washing machine"],
+  Kitchenette: ["Fridge", "Sink & taps", "Cabinets"],
+  Living: ["Sofa set", "AC unit", "Curtains", "Lights & sockets", "Walls & paint"],
+  Outside: ["Gate & lock", "Outdoor lights"],
+}
+export function templateFor(u: Unit): [string, string][] {
+  const kind = unitKindOf(u)
+  const rooms: [string, string][] =
+    kind === "Bed space" ? [["Bedroom", "Bedroom"], ["Shared bathroom", "Bathroom"], ["Shared kitchen", "Kitchen"]]
+    : kind === "Single room" ? [["Room", "Room"], ["Bathroom", "Bathroom"], ["Kitchenette", "Kitchenette"]]
+    : kind === "Villa" ? [["Majlis", "Living"], ["Living room", "Living"], ...Array.from({ length: u.rooms }, (_, i) => [`Bedroom ${i + 1}`, "Bedroom"] as [string, string]), ["Kitchen", "Kitchen"], ["Bathrooms", "Bathroom"], ["Garden & parking", "Outside"]]
+    : [["Living room", "Living"], ...Array.from({ length: u.rooms }, (_, i) => [`Bedroom ${i + 1}`, "Bedroom"] as [string, string]), ["Kitchen", "Kitchen"], ["Bathroom", "Bathroom"]]
+  return rooms.flatMap(([room, type]) => ROOM_ITEMS[type].filter((item) => u.furnished || !FURNITURE.includes(item)).map((item) => [room, item] as [string, string]))
+}
+
+export const housingKey = "kfmc-housing-v4"
 export function loadHousing(): HousingDb {
   try {
     const data = JSON.parse(localStorage.getItem(housingKey) || "null")
-    if (data?.units && data?.requests) {
-      // Older saves used Vacant / Under maintenance; map them to the brief's unit states.
-      const old: Record<string, UnitStatus> = { Vacant: "Available", "Under maintenance": "Out of service" }
-      if (data.units.some((u: Unit) => old[u.status])) data.units = data.units.map((u: Unit) => (old[u.status] ? { ...u, status: old[u.status] } : u))
-      data.bills ||= seedBills(data)
-      return data
-    }
+    if (data?.units && data?.requests && data?.settings) return data
   } catch {
     /* reseed */
   }
@@ -393,23 +727,26 @@ export function mapMovementType(raw: unknown): MovementType | null {
   return null
 }
 
-/** Housing status of a person: housed, waiting for a unit, or no longer at KFMC (latest movement is a final Exit). */
-export type ResidentState = "Housed" | "Awaiting unit" | "Left KFMC"
+/** Housing status of a person: housed, waiting for a unit, live-out (left housing) or exited KFMC. */
+export type ResidentState = "Housed" | "Awaiting unit" | "Live-out" | "Exited"
 export function residentState(db: HousingDb, r: Resident): ResidentState {
   if (r.unitId) return "Housed"
   const last = db.movements.filter((m) => m.residentId === r.id).sort((a, b) => b.date.localeCompare(a.date))[0]
-  return last?.type === "Exit" ? "Left KFMC" : "Awaiting unit"
+  return last?.type === "Exit" ? "Exited" : last?.type === "Live-Out" ? "Live-out" : "Awaiting unit"
 }
 
 /**
  * Why a resident can't start another request of this kind: an Accommodation / Relocation (Form 8.5)
- * still in progress, an active waiting-list entry, or — for evacuation — an open evacuation. Null when free.
+ * still in progress, an active waiting-list entry, or — for evacuation — an open evacuation.
  */
-export function blockingRequest(db: HousingDb, residentId: string, kind: RequestKind): string | null {
+export function openRequestOf(db: HousingDb, residentId: string, kind: RequestKind): HousingRequest | undefined {
   const is85 = kind !== "Evacuation"
-  const open = db.requests.find((q) => q.residentId === residentId && q.status === "In progress" && (q.kind === "Evacuation") !== is85)
+  return db.requests.find((q) => q.residentId === residentId && q.status === "In progress" && (q.kind === "Evacuation") !== is85)
+}
+export function blockingRequest(db: HousingDb, residentId: string, kind: RequestKind): string | null {
+  const open = openRequestOf(db, residentId, kind)
   if (open) return `already has ${open.ref} in progress (stage ${open.stage + 1}/${stagesFor(open.kind).length})`
-  if (is85) {
+  if (kind !== "Evacuation") {
     const r = db.residents.find((x) => x.id === residentId)
     const w = db.waiting.find((x) => (x.residentId === residentId || (r && x.empNo === r.kfmcId)) && (x.action === "Pending" || x.action === "Planned"))
     if (w) return `already on the waiting list${w.requestRef ? ` (${w.requestRef})` : ""} — ${w.action.toLowerCase()}`
@@ -424,12 +761,6 @@ export const nextRegisterRef = (db: HousingDb) => {
   const n = db.movements.filter((m) => m.refNo && m.date.startsWith(String(year))).length + 1
   return String(n).padStart(3, "0")
 }
-export const unitName = (db: HousingDb, id?: string) => {
-  const u = db.units.find((x) => x.id === id)
-  if (!u) return "—"
-  const g = db.groups.find((x) => x.id === u.group)
-  return `${g?.code || u.group} · ${u.building} · ${u.unit}`
-}
 
 /** Sample utility bills for the last two months (amounts synthetic); about one in eight left unpaid. */
 export function seedBills(db: Pick<HousingDb, "units" | "residents">): UtilityBill[] {
@@ -442,15 +773,3 @@ export function seedBills(db: Pick<HousingDb, "units" | "residents">): UtilityBi
   return out
 }
 export const unpaidBills = (db: HousingDb, residentId: string) => (db.bills || []).filter((b) => b.residentId === residentId && !b.paid)
-/** HR verification is needed on accommodation / relocation requests before Planning decides. */
-export const needsHr = (q: HousingRequest) => q.kind !== "Evacuation" && q.status === "In progress" && q.stage <= 2 && !q.hrCheck
-export const HR_ROLE = "HR Representative"
-/** Why a unit can't be reserved for this request (no double allocation), or "". */
-export function allocationBlock(db: HousingDb, unitId: string, requestId?: string): string {
-  const u = db.units.find((x) => x.id === unitId)
-  if (!u) return "Unit not found"
-  const holder = db.requests.find((q) => q.id !== requestId && q.status === "In progress" && (q.planUnitId === unitId || q.assignment?.unitId === unitId))
-  if (holder) return `${unitName(db, unitId)} is already allocated to ${holder.ref} — no double allocation`
-  if (u.status !== "Available" && !(requestId && db.requests.find((q) => q.id === requestId)?.planUnitId === unitId)) return `${unitName(db, unitId)} is ${u.status.toLowerCase()} — only Available units can be allocated`
-  return ""
-}

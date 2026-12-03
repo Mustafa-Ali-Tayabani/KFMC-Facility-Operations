@@ -171,7 +171,7 @@ export function releasePlan(opId: string, actor: Actor): [number, string] {
         const step = formId === "food-eval" ? "Food evaluation" : formId === "ccp-04" || formId === "tray-trolley" ? "Tray line & dispatch" : "Production"
         add({ ...base, key: `op:${op.id}:${formId}:${s.meal}`, title: `${step} · ${t.title} · ${s.meal}`, formId, formHeader: { meal: s.meal, ...(t.header.some((h) => h.key === "site") ? { site: "Kitchen" } : {}) }, role: roleFor(formId), due: at(op.date, MEAL_TIME[s.meal], step === "Production" ? 30 : 60), priority: t.category.startsWith("CCP") ? "High" : "Normal" })
       })
-      const batchTasks = cat.batches.filter((b) => b.opId === op.id && b.meal === s.meal).map((b) => add({ ...base, key: `batch:${b.id}`, title: `Prepare ${recipeOf(b.recipeId)!.name} · ${b.qty} portions · ${s.meal}`, source: { kind: "event", id: b.id, ref: b.ref, label: "Production batch" }, correlation: op.id, role: "Chef", due: at(op.date, MEAL_TIME[s.meal], 30), priority: "High" }))
+      const batchTasks = cat.batches.filter((b) => b.opId === op.id && b.meal === s.meal).map((b) => add({ ...base, key: `batch:${b.id}`, title: `Prepare ${recipeOf(b.recipeId)!.name} · ${b.qty} portions · ${s.meal}`, source: { kind: "event", id: b.id, ref: b.ref, label: "Production batch" }, correlation: op.id, role: "Head Chef", due: at(op.date, MEAL_TIME[s.meal], 30), priority: "High" }))
       add({ ...base, key: `trays:${op.id}:${s.meal}`, title: `Assemble, verify and dispatch ${s.meal} trays`, role: TRAY_LINE, due: at(op.date, MEAL_TIME[s.meal], 60), priority: "High", dependsOn: batchTasks.map((t) => t.id), note: "Starts when the batches for this meal are released." })
     })
     if (created) {

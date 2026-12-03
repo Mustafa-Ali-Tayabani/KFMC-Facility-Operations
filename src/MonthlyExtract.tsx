@@ -4,6 +4,12 @@
  * performance evaluation, maintenance & equipment fines, operational fines, attachments
  * index and the payment certificate with its six-step sign-off.
  */
+import { foodConfig } from "./food-config"
+import { cateringScoresFromLive, periodBlocker, requestApproval, vatOf, lastDayOf } from "./ss-data"
+import { ssConfig } from "./ss-config"
+import { PrintButton, type PrintDoc } from "./HousingExtras"
+import { loadForms } from "./forms-data"
+import { emit } from "./events"
 import { useEffect, useState, type ReactNode } from "react"
 import Icon from "./Icon"
 import { accountFor } from "./departments"
@@ -55,15 +61,47 @@ export const attachmentsIndex = [
   "Penalties statement (Form 21)", "Payroll sheet", "Certificate letter (مشهد)", "Tax certificate", "Commercial register", "Guarantee letter",
   "Chamber of commerce registration", "GOSI certificate",
 ]
+/** Food v2 §2.8: prepare → submit → verify counts → certify → check → approve → (above the threshold) executive approval. */
 export const extractChain = [
-  { label: "Contractor accountant", ar: "محاسب المتعهد", roles: ["Contractor Accountant"] },
-  { label: "Contractor representative", ar: "مندوب المقاول", roles: ["Contractor Management"] },
-  { label: "Head of Nutrition", ar: "رئيس قسم التغذية", roles: ["Food Safety Section"] },
-  { label: "Support Services accountant", ar: "محاسب إدارة الخدمات المساندة", roles: ["Support Services Accountant"] },
-  { label: "Support Services Director", ar: "مدير إدارة الخدمات المساندة", roles: ["Support Services Director"] },
-  { label: "Executive Director of Operations", ar: "المدير التنفيذي للتشغيل", roles: ["Executive Director of Operations"] },
+  { label: "Prepared by · Contractor accountant", ar: "محاسب المتعهد", roles: ["Contractor Accountant"] },
+  { label: "Submitted by · Contractor Project Manager", ar: "مدير مشروع المتعهد", roles: ["Contractor Project Manager"] },
+  { label: "Counts verified · KFMC Food Safety Section", ar: "قسم سلامة الغذاء", roles: ["Food Safety Section"] },
+  { label: "Certified · KFMC Head of F&N Section (شهادة الإنجاز والاستحقاق)", ar: "رئيس قسم التغذية", roles: ["KFMC Head of F&N Section"] },
+  { label: "Checked · Support Services accountant", ar: "محاسب إدارة الخدمات المساندة", roles: ["Support Services Accountant"] },
+  { label: "Approved · Support Services Director", ar: "مدير إدارة الخدمات المساندة", roles: ["Support Services Director"] },
+  { label: "Approved · Executive Director of Operations (above the threshold)", ar: "المدير التنفيذي للتشغيل", roles: ["Executive Director of Operations"] },
 ]
-const CONTRACTOR = ["Contractor Accountant", "Contractor Management"]
+/** Count verification (step 3): every verified served-meal day must be in the extract with the same counts (or an accepted dispute). */
+export function countMismatch(e: Extract): string {
+  const v = verifiedDays(e.month)
+  const notPulled = v.filter((d) => !(e.pulled?.days || []).includes(d.day))
+  if (notPulled.length) return `Counts not verified: ${notPulled.length} verified day(s) are not in the extract`
+  const accepted = (e.disputes || []).filter((x) => x.decision?.result === "Accepted")
+  const diff = v.flatMap((d) => VERIFIED_CATEGORIES.flatMap((c) => [0, 1, 2].filter((m) => !accepted.some((x) => x.day === d.day && x.category === c && x.meal === m) && (e.daily[VERIFIED_HOSPITAL]?.[c]?.[d.day - 1]?.[m] || 0) !== (d.counts[c]?.[m] || 0)).map((m) => `day ${d.day} ${c} ${["B", "L", "D"][m]}`)))
+  return diff.length ? `Counts differ from the served-meal records: ${diff.slice(0, 4).join(", ")}${diff.length > 4 ? ` +${diff.length - 4}` : ""}` : ""
+}
+/** One extract signature, enforced here rather than in the button: right role, gates passed, executive step only above the threshold. */
+export function signExtract(e: Extract, role: string, person: string, gate = ""): [Extract, string] {
+  if (e.status === "Approved") return [e, "The extract is already approved"]
+  const step = extractChain[e.step]
+  if (!step?.roles.includes(role)) return [e, `Waiting for ${step?.label} — ${role} can't sign out of order`]
+  if (gate) return [e, gate]
+  if (e.step <= 1) {
+    const p = periodBlocker(e.month)
+    if (p) return [e, p]
+  }
+  if (e.step === 2) {
+    const m = countMismatch(e)
+    if (m) return [e, m]
+  }
+  const amount = extractTotals(e).net
+  const skipExec = e.step + 1 === extractChain.length - 1 && amount <= foodConfig().execThreshold
+  const done = e.step + 1 >= extractChain.length || skipExec
+  const next: Extract = { ...e, step: e.step + 1, status: done ? "Approved" : "In review", signatures: [...e.signatures, { step: e.step, label: step.label, name: person, at: new Date().toISOString(), action: "Signed" }] }
+  if (e.step === 1) emit("extract.submitted", { month: e.month, amount, by: person }, { role, person }, { type: "extract", id: e.month, ref: `Extract ${e.month}` })
+  return [next, ""]
+}
+const CONTRACTOR = ["Contractor Accountant", "Contractor Project Manager"]
 const KFMC_FOOD = ["Food Safety Section"]
 const PRICE_EDITORS = ["Food Safety Section", "Support Services Accountant", "Support Services Director"]
 
@@ -93,6 +131,8 @@ export type Extract = {
   pulled?: { at: string; by: string; days: number[] }
   /** Contractor disputes of a verified count; KFMC accepts or rejects. */
   disputes?: Dispute[]
+  /** Where each performance score came from when the scorecard filled the table. */
+  scoreBasis?: string[]
   /** Fines are shown but not deducted until KFMC confirms the formulas (brief: don't auto-penalize). */
   finesConfirmed?: { by: string; at: string }
 }
@@ -200,7 +240,8 @@ export const extractTotals = (e: Extract) => {
   const applied = e.finesConfirmed ? pendingFines : 0
   const fines = utilities + applied + staff + other
   const due = cost - fines
-  const vat = due * 0.15
+  // Finance check: VAT base is configurable (fines before or after VAT) — Pending KFMC Finance.
+  const vat = vatOf(cost, fines).vat
   // Meals backed by verified daily records (pulled days, patient categories, Main Hospital).
   let verifiedMeals = 0
   let verifiedCost = 0
@@ -209,7 +250,7 @@ export const extractTotals = (e: Extract) => {
     verifiedMeals += n
     verifiedCost += n * (e.prices[c]?.[m] || 0)
   })))
-  return { meals, cost, utilities, performance, equipment, operational, staff, other, fines, due, vat, net: due + vat, pendingFines, applied, verifiedMeals, verifiedCost, unverifiedMeals: meals - verifiedMeals, unverifiedCost: cost - verifiedCost }
+  return { meals, cost, utilities, performance, equipment, operational, staff, other, fines, due, vat, net: vatOf(cost, fines).net, pendingFines, applied, verifiedMeals, verifiedCost, unverifiedMeals: meals - verifiedMeals, unverifiedCost: cost - verifiedCost }
 }
 const sar = (n: number) => `SAR ${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const int = (n: number) => n.toLocaleString("en")
@@ -256,12 +297,23 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
     vdays.forEach((v) => VERIFIED_CATEGORIES.forEach((c) => (daily[VERIFIED_HOSPITAL][c][v.day - 1] = [...(v.counts[c] || [0, 0, 0])])))
     // Accepted disputes keep the claimed count.
     ;(e.disputes || []).filter((x) => x.decision?.result === "Accepted").forEach((x) => (daily[VERIFIED_HOSPITAL][x.category][x.day - 1][x.meal] = x.claimed))
-    update({ ...e, daily, pulled: { at: new Date().toISOString(), by: person, days: vdays.map((v) => v.day) } }, `${vdays.length} verified day${vdays.length === 1 ? "" : "s"} pulled into the extract`)
+    // Food v2 §2.2: on-duty staff meals come from the approved cafeteria count records (F&N-OSM), not typed.
+    const duty = loadForms().records.filter((r) => r.templateId === "staff-meals" && r.status === "Approved" && (r.header.date || "").startsWith(month))
+    duty.forEach((r) => {
+      const d = Number(r.header.date.slice(8, 10)) - 1
+      const m = { Breakfast: 0, Lunch: 1, Dinner: 2 }[r.header.meal as "Lunch"] ?? 1
+      const total = Object.entries(r.values).filter(([k]) => k.endsWith(":count")).reduce((n, [, v]) => n + (Number(v) || 0), 0)
+      if (daily[VERIFIED_HOSPITAL].duty?.[d]) daily[VERIFIED_HOSPITAL].duty[d][m] = total
+    })
+    // Contractor scorecard fills the performance-evaluation table from live data (criteria without data keep the full score).
+    const live = cateringScoresFromLive(month, criteria.map((c) => c.max))
+    update({ ...e, daily, scores: live.scores, scoreBasis: live.basis, pulled: { at: new Date().toISOString(), by: person, days: vdays.map((v) => v.day) } }, `${vdays.length} verified day${vdays.length === 1 ? "" : "s"} pulled into the extract`)
   }
   const sign = () => {
     const step = extractChain[e.step]
-    const done = e.step + 1 >= extractChain.length
-    update({ ...e, step: e.step + 1, status: done ? "Approved" : "In review", signatures: [...e.signatures, { step: e.step, label: step.label, name: person, at: new Date().toISOString(), action: "Signed" }] }, done ? `Extract ${month} approved` : `Extract ${month} signed · ${step.label}`)
+    const [next, err] = signExtract(e, role, person, gate)
+    if (err) return onToast?.(err)
+    update(next, next.status === "Approved" ? `Extract ${month} approved${next.step < extractChain.length ? ` · below the SAR ${foodConfig().execThreshold.toLocaleString()} threshold, no executive approval needed` : ""}` : `Extract ${month} signed · ${step.label}`)
     setComment("")
   }
   const sendBack = () => {
@@ -319,7 +371,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                   ["Equipment & tools fines and deductions", t.equipment, true],
                   ["Operational fines and deductions", t.operational, true],
                   ["Other fines or deductions", t.other],
-                ].map(([l, v, formula]) => <tr key={String(l)} className={formula && !e.finesConfirmed ? "ex-pending" : ""}><td /><td>{l}{l === "Staff fines & deductions (attendance sheet)" && <small>Not built yet — waiting for the client to confirm scope (FN-06, contains salaries)</small>}{formula && !e.finesConfirmed && <small>Formula <b className="ct-pending">Pending KFMC confirmation</b> — shown, not deducted</small>}</td><td>{formula && !e.finesConfirmed ? <s>{sar(Number(v))}</s> : sar(Number(v))}</td></tr>)}
+                ].map(([l, v, formula]) => <tr key={String(l)} className={formula && !e.finesConfirmed ? "ex-pending" : ""}><td /><td>{l}{l === "Staff fines & deductions (attendance sheet)" && <small>Pending scope confirmation</small>}{formula && !e.finesConfirmed && <small>Formula <b className="ct-pending">Pending KFMC confirmation</b> — shown, not deducted</small>}</td><td>{formula && !e.finesConfirmed ? <s>{sar(Number(v))}</s> : sar(Number(v))}</td></tr>)}
                 <tr className="fn-total"><td /><td>Total deductions (b)</td><td>{sar(t.fines)}</td></tr>
                 <tr><td /><td>Due to contractor after deductions (a − b)</td><td>{sar(t.due)}</td></tr>
                 <tr><td /><td>{tr("VAT 15%")}</td><td>{sar(t.vat)}</td></tr>
@@ -366,6 +418,14 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                 )}
               </div>
             ) : null}
+          </article>
+          <article className="ops-panel">
+            <div className="hx-report-head">
+              <div><span className="eyebrow">{tr("Finance")}</span><h2>{tr("Payment certificate for Finance")}</h2></div>
+              <PrintButton doc={certificateDoc(e)} label={e.status === "Approved" ? tr("Print / PDF payment certificate") : tr("Print draft certificate")} />
+            </div>
+            <p className="ops-muted">{tr("VAT base")}: {ssConfig().vatBase === "fines-before-vat" ? tr("fines deducted before VAT (VAT on a − b)") : tr("fines deducted after VAT (VAT on a)")} · <b className="ct-pending">{tr("Pending KFMC Finance confirmation")}</b> · {tr("Period")} {month}-01 → {lastDayOf(month)}</p>
+            <MonthCompare e={e} />
           </article>
         </>
       )}
@@ -572,6 +632,15 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
             blank={() => ({ id: crypto.randomUUID(), violation: "", description: "", deduction: 0, fine: 0, notes: "" })}
             total={["fine", "Total fines (deductions listed separately)"]}
           />
+          {CONTRACTOR.includes(role) && e.status !== "Approved" && e.penalties.some((p) => p.fine + p.deduction > 0) && (
+            <div className="ex-waivers">
+              <strong>{tr("Dispute a penalty / request a waiver")}</strong>
+              <small className="ops-muted">{tr("Department head recommends → SS Accountant → SS Director decides. The fine is removed only if approved.")}</small>
+              {e.penalties.filter((p) => p.fine + p.deduction > 0).map((p) => (
+                <button key={p.id} className="hs-link" onClick={() => { const reason = window.prompt(`Reason for disputing “${p.violation}” (SAR ${p.fine + p.deduction})`) || ""; if (!reason.trim()) return; const a = requestApproval({ key: `waiver:${month}:${p.id}`, kind: "Penalty waiver", dept: "food", title: `${p.violation} · extract ${month}`, detail: reason, amount: p.fine + p.deduction, payload: { month, penaltyId: p.id } }, { role, person }); onToast?.(`${a.ref} sent to the KFMC Head of F&N Section`) }}>{p.violation || "Penalty"} · SAR {(p.fine + p.deduction).toLocaleString()}</button>
+              ))}
+            </div>
+          )}
         </Panel>
       )}
 
@@ -708,6 +777,57 @@ function Reconcile({ e, role, person, draft, vdays, notPulled, onPull, update }:
         </table>
         {!(e.disputes || []).length && <p className="ops-muted">No disputes.</p>}
       </Panel>
+    </>
+  )
+}
+
+/* ───────────── Payment certificate (شهادة الإنجاز والاستحقاق) and month comparison ───────────── */
+export function certificateDoc(e: Extract): PrintDoc {
+  const t = extractTotals(e)
+  const sig = (i: number) => [...e.signatures].reverse().find((x) => x.step === i && x.action !== "Returned")
+  return {
+    no: `Contract 16019447 · ${e.month}${e.status === "Approved" ? "" : " · DRAFT — not approved"}`,
+    title: "Monthly Completion & Payment Certificate",
+    titleAr: "شهادة الإنجاز والاستحقاق الشهري",
+    rows: [
+      ["Contract", "العقد", "Cooked catering · Dar Al-Moadat Medical & Scientific Co. · 16019447"],
+      ["Period", "الفترة", `${e.month}-01 → ${lastDayOf(e.month)}`],
+      ["(a) Cost of meals supplied", "(أ) قيمة الوجبات الموردة", sar(t.cost)],
+      ["Meals", "عدد الوجبات", `${int(t.meals)} · ${int(t.verifiedMeals)} backed by verified records`],
+      ["Water & electricity", "المياه والكهرباء", sar(t.utilities)],
+      ["Fines and deductions (applied)", "الغرامات والحسومات المطبقة", sar(t.applied + t.other)],
+      ["(b) Total deductions", "(ب) إجمالي الحسومات", sar(t.fines)],
+      ["Due after deductions (a − b)", "المستحق بعد الحسومات", sar(t.due)],
+      [`VAT 15% (${ssConfig().vatBase === "fines-before-vat" ? "on a − b" : "on a"})`, "ضريبة القيمة المضافة 15%", sar(t.vat)],
+      ["Net payable", "صافي المستحق", sar(t.net)],
+      ["Status", "الحالة", e.status],
+    ],
+    signs: extractChain.map((s, i) => ({ en: s.label, ar: s.ar, name: sig(i)?.name, date: sig(i) ? new Date(sig(i)!.at).toLocaleDateString("en-GB") : undefined })),
+  }
+}
+const prevMonth = (m: string) => {
+  const [y, mm] = m.split("-").map(Number)
+  const d = new Date(y, mm - 2, 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+}
+function MonthCompare({ e }: { e: Extract }) {
+  const p = loadExtract(prevMonth(e.month))
+  const a = extractTotals(e)
+  const b = extractTotals(p)
+  const history = Object.values(JSON.parse(localStorage.getItem(extractKey) || "{}") as Record<string, Extract>).sort((x, y) => y.month.localeCompare(x.month))
+  const row = (l: string, x: number, y: number, money = true) => <tr key={l}><td>{l}</td><td>{money ? sar(y) : int(y)}</td><td>{money ? sar(x) : int(x)}</td><td className={x - y > 0 ? "up" : x - y < 0 ? "down" : ""}>{x - y >= 0 ? "+" : ""}{money ? sar(x - y) : int(x - y)}{y ? ` (${Math.round(((x - y) / y) * 100)}%)` : ""}</td></tr>
+  return (
+    <>
+      <h3>{tr("Comparison with the previous month")}</h3>
+      <table className="hs-table compact">
+        <thead><tr><th /><th>{p.month}</th><th>{e.month}</th><th>{tr("Change")}</th></tr></thead>
+        <tbody>{row("Meals", a.meals, b.meals, false)}{row("Cost of meals (a)", a.cost, b.cost)}{row("Deductions (b)", a.fines, b.fines)}{row("Net payable", a.net, b.net)}</tbody>
+      </table>
+      <h3>{tr("History")}</h3>
+      <table className="hs-table compact">
+        <thead><tr><th>{tr("Month")}</th><th>{tr("Status")}</th><th>{tr("Net payable")}</th><th>{tr("Last signature")}</th></tr></thead>
+        <tbody>{history.map((h) => <tr key={h.month}><td>{h.month}</td><td>{h.status}</td><td>{sar(extractTotals(h).net)}</td><td>{h.signatures[h.signatures.length - 1]?.label || "—"}</td></tr>)}</tbody>
+      </table>
     </>
   )
 }

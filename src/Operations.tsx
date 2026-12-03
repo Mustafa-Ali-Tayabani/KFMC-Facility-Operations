@@ -42,6 +42,7 @@ import { setSimulatedOffline } from "./net"
 import { CorrectiveActionsView, DemoBanner, EngineNotices, MyApprovalsView, MyTasksView, ServiceDeskView, hasApprovals, hasTasks, unreadCount, type Ctx } from "./SharedViews"
 import { OPEN_EVENT, useEngine, type OpenTarget } from "./engine"
 import RoomsView from "./RoomsView"
+import { HkExtractView } from "./SupportViews"
 import { CalendarView, ComplianceView, GlobalSearch } from "./GlobalViews"
 import { ROOM_ROLES, UV_TECH } from "./rooms-data"
 
@@ -74,6 +75,7 @@ const symbols: Record<string, IconName> = {
   "Corrective Actions": "alert",
   "Service Desk": "wrench",
   "Room Readiness": "building",
+  "Contract Extract": "report",
   Calendar: "calendar",
   Compliance: "shield",
   "Form Settings": "menu",
@@ -128,6 +130,10 @@ const navGroups = [
     items: ["Room Readiness"],
   },
   {
+    label: "Contract",
+    items: ["Contract Extract"],
+  },
+  {
     label: "Service & quality",
     items: ["Service Requests", "Service Desk", "Corrective Actions"],
   },
@@ -178,6 +184,7 @@ const recordNames: Record<string, string> = {
   "Staff & Roster": "person",
 }
 const moduleIntros: Record<string, string> = {
+  "Contract Extract": "Zahran monthly extract: certify attendance and checklist completion before Support Services checks and approves it.",
   "Room Readiness": "Patient rooms by ward: simulated discharge, terminal cleaning (and UV when Infection Control asks), Supervisor verification and the nurse's room-ready confirmation; plus the area register.",
   "My Tasks": "Everything you must do, from the checklist schedule, returned checklists, findings and events. Every task links to its source record.",
   "My Approvals": "Everything waiting for your decision: checklist sign-offs, NCR verifications and work verifications.",
@@ -370,6 +377,7 @@ export default function Operations({
             "Room Readiness",
             "Calendar",
             ...(["Housekeeping Section Head", "Operations Manager", "General Supervisor"].includes(role) ? ["Compliance"] : []),
+            ...(role === "Housekeeping Section Head" ? ["Contract Extract"] : []),
             ...modules.filter(
               (module) =>
                 !["Issuance & Returns", "Replenishment", "Equipment"].includes(
@@ -1443,6 +1451,8 @@ export default function Operations({
             <CalendarView key={role} {...sharedCtx} />
           ) : active === "Compliance" && visibleModules.includes(active) ? (
             <ComplianceView key={role} {...sharedCtx} />
+          ) : active === "Contract Extract" && visibleModules.includes(active) ? (
+            <HkExtractView key={role} {...{ ctx: sharedCtx }} />
           ) : active === "Room Readiness" && visibleModules.includes(active) ? (
             <RoomsView key={role} {...sharedCtx} />
           ) : (ROOM_ROLES.includes(role) || role === UV_TECH) && !visibleModules.includes(active) ? (

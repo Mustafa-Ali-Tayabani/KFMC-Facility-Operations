@@ -30,7 +30,7 @@ export function ensurePpmOrders(month = ppmMonth()): number {
         location: `Main Kitchen · ${label}`, category: "Preventive maintenance", priority: "Normal",
         title: `Monthly PPM · ${label} · ${a.equipment.length} items`,
         description: `Planned for the 1st week of ${monthName(month)} (2026 PPM schedule). Record it on the PPM form for area ${label}.`,
-        requesterRole: "Contractor Management", requester: "PPM schedule",
+        requesterRole: "Contractor Project Manager", requester: "PPM schedule",
       }, SYSTEM)
       if (created) {
         made++

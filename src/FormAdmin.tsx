@@ -157,9 +157,9 @@ function TemplateList({ db, defs, onOpen, onNew }: { db: FormsDb; defs: FormDef[
 const defaultChain = (dept: string): Step[] =>
   dept === "food"
     ? [
-        { label: "Inspected by", title: "Chef / Food Safety Team", org: "Contractor", roles: ["Chef", "Food Safety Team"] },
+        { label: "Inspected by", title: "Chef / Food Safety Team", org: "Contractor", roles: ["Head Chef", "Food Safety Team"] },
         { label: "Noted by", title: "Food Safety Specialist", org: "Contractor", roles: ["Food Safety Specialist"] },
-        { label: "Reviewed by", title: "Management of Contractor", org: "SMEH", roles: ["Contractor Management"] },
+        { label: "Reviewed by", title: "Management of Contractor", org: "SMEH", roles: ["Contractor Project Manager"] },
         { label: "Approved by", title: "Food Safety Section", org: "King Fahad Medical City", roles: ["Food Safety Section"] },
       ]
     : [

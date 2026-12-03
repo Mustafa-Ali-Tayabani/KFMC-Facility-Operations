@@ -131,7 +131,7 @@ export const deskOwner: Record<EngineDept, string> = { support: "Support Coordin
 export const technicians: Record<EngineDept, string[]> = {
   support: ["Support Technician"],
   housekeeping: ["Supervisor", "Team Leader"],
-  food: ["Food Safety Team", "Chef"],
+  food: ["Food Safety Team", "Head Chef"],
   housing: ["Maintenance Supervisor"],
 }
 export const externalProviders = ["Facility maintenance contractor", "Rashid Pest Control", "Logistics provider"]

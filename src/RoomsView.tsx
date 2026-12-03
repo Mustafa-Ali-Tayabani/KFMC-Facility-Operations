@@ -11,6 +11,7 @@ import { Empty, KV, Metric, Panel, tone, when, type Ctx } from "./SharedViews"
 import { AREAS, IPC, NURSE, areaOf, cleaningTasks, confirmReady, readyBlocker, reportDamage, requestUv, roomStatus, simulateAdmission, simulateDischarge, syncRoomTasks, useRooms, type Room, type RoomStatus } from "./rooms-data"
 import { duration } from "./FormsModule"
 import { t as tr } from "./i18n"
+import { emit } from "./events"
 
 const statusTone: Record<RoomStatus, string> = { Occupied: "", "Discharged – cleaning pending": "bad", "Cleaning in progress": "warn", "Cleaned – awaiting verification": "warn", "Verified – awaiting nurse": "warn", Ready: "ok" }
 export default function RoomsView(ctx: Ctx) {
@@ -54,7 +55,10 @@ export default function RoomsView(ctx: Ctx) {
         if (!list.length) return null
         return (
           <article key={a.ward} className="ops-panel">
-            <div className="eng-head"><h2>{a.ward}</h2><small className="ops-muted">{tr(a.risk)} · {a.pattern} · {a.terminal} {tr("on discharge")}</small></div>
+            <div className="eng-head"><h2>{a.ward}</h2><small className="ops-muted">{tr(a.risk)} · {a.pattern} · {a.terminal} {tr("on discharge")}</small>
+              {/* Food v2 §5.1: a cleaner or guard who sees uncollected trays tells Food. */}
+              <button className="hs-link" onClick={() => { const r = emit("trays.uncollected", { ward: a.ward, note: `seen by ${ctx.person}` }, { role: ctx.role, person: ctx.person }, { type: "ward", id: a.ward, ref: a.ward }); ctx.onToast(r.effects.join(" · ")) }}>{tr("Report uncollected trays")}</button>
+            </div>
             <div className="rm-grid">
               {list.map((r) => {
                 const s = status(r)

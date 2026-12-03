@@ -22,11 +22,15 @@ export const CONTRACTOR = "SMEH (Dar Al-Moadat)"
 export const WARDS = ["ICU", "Ward 4A", "Ward 4B", "Ward 5A"]
 
 /* ───────────── Roles (catering) ───────────── */
-export const KITCHEN_SUP = "Kitchen Supervisor"
-export const TRAY_LINE = "Tray Line Staff"
+export const KITCHEN_SUP = "Head Chef"
+export const TRAY_LINE = "Diet Technician"
 /** Who may change a patient's diet order (Pending KFMC: clinical diet rules). Kitchen roles may not. */
-export const DIET_EDITORS = ["Clinical Dietitian", "Diet Technician"]
-export const DISTRIBUTION_ALERT = [TRAY_LINE, "Head of Food Distribution"]
+/** Diet orders are owned by the Clinical Dietitian (v2 §2.7); the Ward Nurse flags NPO, isolation and discharge. */
+export const DIET_EDITORS = ["Clinical Dietitian"]
+export const WARD_FLAGGERS = ["Ward Nurse", "Clinical Dietitian"]
+export const FOOD_SERVER = "Food Server"
+export const WARD_NURSE = "Ward Nurse"
+export const DISTRIBUTION_ALERT = ["Food Server", "Nutrition Supervisor"]
 /** Minutes after ward arrival before uncollected trays raise an alert (sample, Pending KFMC). */
 export const COLLECT_MIN = 90
 
@@ -195,7 +199,7 @@ export type Operation = {
 export type BatchStatus = "To Prepare" | "Preparing" | "Awaiting Verification" | "Released"
 export type Batch = { id: string; ref: string; opId: string; date: string; meal: Meal; recipeId: string; dietIds: string[]; qty: number; chef: string; station: string; status: BatchStatus; issued: { lotId: string; ref: string; item: string; qty: number }[]; releasedAt?: string; releasedBy?: string; history: { at: string; by: string; text: string }[] }
 export type TrayStatus = "Planned" | "Assembled" | "Verified" | "Dispatched" | "Delivered" | "Not served" | "Collected" | "Not eligible" | "Cancelled"
-export type Tray = { id: string; opId: string; date: string; meal: Meal; patientId: string; ward: string; room: string; dietId: string; items: string[]; status: TrayStatus; trolleyId?: string; reason?: string; flag?: string; history: { at: string; by: string; text: string }[] }
+export type Tray = { id: string; opId: string; date: string; meal: Meal; patientId: string; ward: string; room: string; dietId: string; items: string[]; status: TrayStatus; trolleyId?: string; reason?: string; flag?: string; nurseAck?: { by: string; at: string }; scanned?: string[]; history: { at: string; by: string; text: string }[] }
 export type Trolley = { id: string; ref: string; opId: string; date: string; meal: Meal; ward: string; status: "Loading" | "Dispatched" | "Arrived" | "Collected"; dispatchAt?: string; dispatchTemp?: string; arriveAt?: string; arriveTemp?: string; collectedAt?: string; porter?: string; alerted?: boolean; tttRecordId?: string }
 export type SelectionStatus = "Pending" | "Selected" | "Declined" | "Not distributed" | "Not eligible"
 export const SMR_REASONS = ["Sleep", "Not available", "Discharge", "NPO", "Anything (no preference)", "Others"]
@@ -484,10 +488,45 @@ export function trayBlocker(db: CateringDb, records: FormRecord[], t: Tray): str
   if (!p || p.status !== "Admitted") return "Patient no longer admitted"
   if (p.npo) return "NPO — an oral tray can't be assembled or dispatched"
   if (p.dietId !== t.dietId) return `Diet on the tray (${dietOf(t.dietId)?.name}) differs from the current order (${dietOf(p.dietId)?.name})`
+  const clash = allergyClash(p, t.items)
+  if (clash) return clash
   const notReleased = t.items.map((id) => db.batches.find((b) => b.opId === t.opId && b.meal === t.meal && b.recipeId === id)).filter((b) => !b || b.status !== "Released")
   if (notReleased.length) return `Waiting for batch release: ${notReleased.map((b) => (b ? `${b.ref} ${recipeOf(b.recipeId)?.name}` : "dish not planned")).join(", ")}`
   void records
   return ""
+}
+/** The allergen on a dish the patient is allergic to, as a tray-line message, or "". */
+export function allergyClash(p: Patient, items: string[]): string {
+  for (const id of items) {
+    const r = recipeOf(id)
+    const hit = r?.allergens.find((a) => p.allergies.includes(a))
+    if (hit) return `Allergy mismatch — ${r!.name} contains ${hit}; ${p.label} is allergic to ${hit}`
+  }
+  return ""
+}
+/**
+ * Tray line (v2 §4): the Diet Technician scans the patient label and each dish label onto the tray.
+ * A wrong patient, a dish outside the diet or an allergen the patient reacts to is blocked and logged.
+ */
+export function scanAssemble(db: CateringDb, trayId: string, patientLabel: string, scanned: string[], actor: Actor): [CateringDb, string] {
+  const t = db.trays.find((x) => x.id === trayId)!
+  const p = db.patients.find((x) => x.id === t.patientId)!
+  const err = (m: string): [CateringDb, string] => {
+    updateEngine((e) => audit(e, actor, "patient", p.id, p.label, "Tray line scan blocked", { comment: m }))
+    return [{ ...db, trays: db.trays.map((x) => (x.id === t.id ? { ...x, history: [...x.history, { at: nowIso(), by: actor.person, text: `Scan blocked · ${m}` }] } : x)) }, m]
+  }
+  if (patientLabel.trim() && patientLabel.trim() !== p.mrn && patientLabel.trim() !== p.room) return err(`Label ${patientLabel} does not match ${p.label} (${p.mrn})`)
+  if (!scanned.length) return [db, "Scan at least one dish"]
+  const clash = allergyClash(p, scanned)
+  if (clash) return err(clash)
+  const diet = dietOf(p.dietId)!
+  const off = scanned.map(recipeOf).find((r) => r && !allowed(r, diet))
+  if (off) return err(`${off.name} is not allowed on ${diet.name}`)
+  return [{ ...db, trays: db.trays.map((x) => (x.id === t.id ? { ...x, items: scanned, scanned, status: "Assembled", history: [...x.history, { at: nowIso(), by: actor.person, text: `Assembled · labels scanned (${scanned.map((id) => recipeOf(id)?.name).join(", ")})` }] } : x)) }, ""]
+}
+/** Ward Nurse acknowledges a tray that was not delivered (v2 §2.6). */
+export function nurseAcknowledge(db: CateringDb, trayId: string, actor: Actor): CateringDb {
+  return { ...db, trays: db.trays.map((t) => (t.id === trayId ? { ...t, nurseAck: { by: actor.person, at: nowIso() }, history: [...t.history, { at: nowIso(), by: actor.person, text: "Undelivered tray acknowledged by the ward nurse" }] } : t)) }
 }
 export function setTray(db: CateringDb, ids: string[], status: TrayStatus, actor: Actor, extra: Partial<Tray> = {}): CateringDb {
   return { ...db, trays: db.trays.map((t) => (ids.includes(t.id) ? { ...t, ...extra, status, history: [...t.history, { at: nowIso(), by: actor.person, text: `${status}${extra.reason ? ` · ${extra.reason}` : ""}` }] } : t)) }

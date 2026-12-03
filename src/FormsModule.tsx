@@ -1,3 +1,5 @@
+import { PrintButton, type PrintDoc } from "./HousingExtras"
+import { formArDefault } from "./i18n"
 import React, { useEffect, useMemo, useState } from "react"
 import Icon from "./Icon"
 import { accountFor, clearPendingOpen, rememberOpen, takePendingOpen } from "./departments"
@@ -38,6 +40,7 @@ import {
   type FormRecord,
   type FormTemplate,
   type FormsDb,
+  startBlocker, submitBlocker, signRecord, canEditRecord, ownersOf, type SignAction,
 } from "./forms-data"
 import Select from "./Select"
 import { isAr, t as tr, tf } from "./i18n"
@@ -133,7 +136,7 @@ const dateOf = (r: FormRecord) => r.header.date || r.createdAt.slice(0, 10)
 const GRACE_MIN = 30
 type TodaySlot = { t: FormTemplate; time: string; label: string; header: Record<string, string>; rec?: FormRecord; state: "Not started" | "Draft" | "Submitted" | "Returned" | "Overdue" | "Late"; minutesLate: number }
 /** Due slots for today (D1): each form's due times, expanded per unit for daily forms grouped by a unit list. */
-export function todaySlots(db: FormsDb, forms: FormTemplate[], now = new Date()): TodaySlot[] {
+export function todaySlots(db: FormsDb, forms: FormTemplate[], now = new Date(), role?: string): TodaySlot[] {
   const day = now.toISOString().slice(0, 10)
   const nowMin = now.getHours() * 60 + now.getMinutes()
   const out: TodaySlot[] = []
@@ -141,6 +144,10 @@ export function todaySlots(db: FormsDb, forms: FormTemplate[], now = new Date())
     const def = defOf(t.id)
     if (!def || isDisabled(t.id)) return
     def.dueTimes.forEach((slot: DueSlot) => {
+      // Weekly / monthly forms are due only on their day; site-split forms only for that site's owner.
+      if (slot.weekday !== undefined && now.getDay() !== slot.weekday) return
+      if (slot.monthDays && now.getDate() > slot.monthDays) return
+      if (role && t.siteOwners && slot.header?.[t.siteOwners.key] && !ownersOf(t, slot.header).includes(role)) return
       const unitField = t.registerKey ? t.header.find((h) => h.key === t.registerKey && h.type === "select" && h.options?.length) : undefined
       const expand = t.frequency === "Daily" && unitField && !slot.header?.[unitField.key] ? unitField.options!.map((o) => ({ ...slot.header, [unitField.key]: o })) : [slot.header || {}]
       expand.forEach((header) => {
@@ -180,7 +187,7 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
       if (target.type === "form") setOpenId(target.id)
       else {
         const t = templateById(target.id)
-        if (t && canFill(t, role)) start(t, target.header || {})
+        if (t) start(t, target.header || {})
         else toast(tr("Your role can’t fill this form"))
       }
     }
@@ -240,6 +247,13 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
       else if (profile[h.key] && (!h.options || h.options.includes(profile[h.key]))) header[h.key] = profile[h.key]
     })
     if (t.header.some((h) => h.key === "month") && !header.month) header.month = new Date().toLocaleDateString("en", { month: "long", year: "numeric" })
+    // Food v2: only the owner starts a form (the site decides the owner of kitchen / cafeteria records).
+    if (t.siteOwners && !header[t.siteOwners.key]) {
+      const mine = Object.entries(t.siteOwners.map).find(([, roles]) => roles.includes(role))
+      if (mine) header[t.siteOwners.key] = mine[0]
+    }
+    const blocked = startBlocker(t, role, header)
+    if (blocked) return toast(blocked)
     const def = defOf(t.id)
     setError([])
     setDraft({ id: crypto.randomUUID(), ref: "", templateId: t.id, rev: def ? currentRevision(def).rev : 1, header, values: {}, extraRows: {}, remarks: "", photos: [], status: "Draft", step: 0, signatures: [], createdBy: person, createdAt: new Date().toISOString() })
@@ -247,6 +261,11 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
   function persist(record: FormRecord, submit: boolean) {
     const t = templateOf(record)!
     if (submit) {
+      const notOwner = submitBlocker(t, record, role)
+      if (notOwner) {
+        setError([notOwner])
+        return
+      }
       if (isDisabled(t.id) && !record.ref) {
         setError([`${t.title} has been disabled — new records can't be submitted.`])
         return
@@ -296,33 +315,26 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
     setDraft(rec)
     toast(`${rec.ref} reopened for amendment · approved version kept`)
   }
-  function signed(record: FormRecord, approve: boolean, comment = ""): FormRecord {
+  const signed = (record: FormRecord, action: SignAction, comment = "") => signRecord(templateOf(record)!, record, { role, person }, action, comment)
+  function sign(record: FormRecord, action: SignAction, comment = "") {
     const t = templateOf(record)!
-    const step = t.chain[record.step]
-    const signature = { step: record.step, label: step.label, role, name: person, at: new Date().toISOString(), action: approve ? ("Signed" as const) : ("Returned" as const), comment }
-    const done = approve && record.step + 1 >= t.chain.length
-    return approve
-      ? { ...record, step: record.step + 1, status: done ? "Approved" : "In review", signatures: [...record.signatures, signature] }
-      : { ...record, step: 0, status: "Returned", signatures: [...record.signatures, signature], versions: [...(record.versions || []), snapshot(record, person, comment, "Returned")] }
-  }
-  function sign(record: FormRecord, approve: boolean, comment = "") {
-    const t = templateOf(record)!
-    const rec = signed(record, approve, comment)
+    const [rec, err] = signed(record, action, comment)
+    if (err) return toast(err)
     save({ ...db, records: db.records.map((r) => (r.id === rec.id ? rec : r)) })
     onFormSigned(record, rec, { role, person }, comment)
-    toast(approve ? (rec.status === "Approved" ? `${rec.ref} approved` : `${rec.ref} signed · sent to ${t.chain[rec.step].title}`) : `${rec.ref} returned to ${record.createdBy}`)
+    toast(action === "approve" ? (rec.status === "Approved" ? `${rec.ref} approved` : `${rec.ref} signed · sent to ${t.chain[rec.step].title}`) : action === "reject" ? `${rec.ref} rejected` : rec.status === "Returned" ? `${rec.ref} returned to ${record.createdBy}` : `${rec.ref} returned to ${t.chain[rec.step].title}`)
   }
   const clean = signQueue.filter((r) => !issuesOf(templateOf(r)!, r).length)
   function signAllClean() {
     const ids = new Set(clean.map((r) => r.id))
     const pairs = new Map<string, FormRecord>()
-    save({ ...db, records: db.records.map((r) => (ids.has(r.id) ? (pairs.set(r.id, signed(r, true)), pairs.get(r.id)!) : r)) })
+    save({ ...db, records: db.records.map((r) => (ids.has(r.id) ? (pairs.set(r.id, signed(r, "approve")[0]), pairs.get(r.id)!) : r)) })
     clean.forEach((r) => onFormSigned(r, pairs.get(r.id)!, { role, person }, "Signed with “Sign all without flags”"))
     setBulk(false)
     toast(`${clean.length} record${clean.length === 1 ? "" : "s"} signed`)
   }
   const openSlot = (slot: TodaySlot) => {
-    if (slot.rec && (slot.rec.status === "Draft" || slot.rec.status === "Returned") && canFill(slot.t, role)) {
+    if (slot.rec && canEditRecord(slot.t, slot.rec, role)) {
       setError([])
       setDraft(slot.rec)
     } else if (slot.rec) setOpenId(slot.rec.id)
@@ -334,7 +346,7 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
   }
   if (open) {
     const t = templateOf(open)!
-    const editable = (open.status === "Draft" || open.status === "Returned") && canFill(t, role)
+    const editable = canEditRecord(t, open, role)
     return (
       <FormViewer
         record={open}
@@ -344,7 +356,7 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
         editable={editable}
         onBack={() => setOpenId(null)}
         onEdit={() => { setDraft(open); setError([]) }}
-        onSign={(approve, comment) => sign(open, approve, comment)}
+        onSign={(action, comment) => sign(open, action, comment)}
         canAmend={open.status === "Approved" && canFill(t, role)}
         onAmend={(reason) => amend(open, reason)}
         role={role}
@@ -358,7 +370,7 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
 
   const libraryForms = (showAll && supervisor ? visible : fillable).filter((t) => !isDisabled(t.id) || showAll)
   const categories = ["All", ...new Set(libraryForms.map((t) => t.category))]
-  const slots = todaySlots(db, fillable)
+  const slots = todaySlots(db, fillable, new Date(), role)
   const tabs: [FormsTab, string][] = [
     ...(fillable.length ? ([["today", `Today${slots.filter((x) => x.state === "Overdue" || x.state === "Late").length ? ` · ${slots.filter((x) => x.state === "Overdue" || x.state === "Late").length} overdue` : ""}`]] as [FormsTab, string][]) : []),
     ...(signer ? ([["signoffs", `My sign-offs${signQueue.length ? ` · ${signQueue.length}` : ""}`]] as [FormsTab, string][]) : []),
@@ -912,7 +924,7 @@ export function FormEditor({ record, mobile, error, onChange, onCancel, onSave, 
   )
 }
 
-function FormViewer({ record, template: t, mobile, canSign, editable, onBack, onEdit, onSign, role, onSwitch, canAmend, onAmend }: { record: FormRecord; template: FormTemplate; mobile: boolean; canSign: boolean; editable: boolean; onBack: () => void; onEdit: () => void; onSign: (approve: boolean, comment?: string) => void; role: string; onSwitch?: (role: string) => void; canAmend?: boolean; onAmend?: (reason: string) => void }) {
+function FormViewer({ record, template: t, mobile, canSign, editable, onBack, onEdit, onSign, role, onSwitch, canAmend, onAmend }: { record: FormRecord; template: FormTemplate; mobile: boolean; canSign: boolean; editable: boolean; onBack: () => void; onEdit: () => void; onSign: (action: SignAction, comment?: string) => void; role: string; onSwitch?: (role: string) => void; canAmend?: boolean; onAmend?: (reason: string) => void }) {
   const engine = useEngine()
   const findings = engine.ncrs.filter((n) => n.correlation === record.id && !n.key.startsWith("route:"))
   const orders = engine.requests.filter((r) => r.correlation === record.id && !r.key.startsWith("route:"))
@@ -944,7 +956,7 @@ function FormViewer({ record, template: t, mobile, canSign, editable, onBack, on
         </div>
         <SyncBadge record={record} />
         <b className={`m-pill ${statusTone(record.status)}`}>{record.status}</b>
-        {!mobile && <button className="forms-print" onClick={() => window.print()}>{tr("Print")}</button>}
+        {!mobile && <PrintButton doc={formPrintDoc(t, record)} label={tr("Print / PDF")} />}
       </header>
       {record.status === "Draft" && isDisabled(t.id) && <div className="fx-rev-banner"><Icon name="alert" size={15} /> This form was disabled on {new Date(defOf(t.id)!.disabled!.since).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} ({defOf(t.id)!.disabled!.reason}) — this draft can't be submitted.</div>}
       {record.status === "Draft" && (() => {
@@ -1072,9 +1084,10 @@ function FormViewer({ record, template: t, mobile, canSign, editable, onBack, on
       )}
       {canSign && (
         <footer className="forms-editor-foot forms-sign">
-          <input placeholder={tr("Comment (required to return)")} value={comment} onChange={(e) => setComment(e.target.value)} />
-          <button disabled={!comment.trim()} onClick={() => onSign(false, comment)}>{tr("Return")}</button>
-          <button className="ops-primary" onClick={() => onSign(true, comment)}>
+          <input placeholder={tr(record.step === t.chain.length - 1 ? "Comment (required to return or reject)" : "Comment (required to return)")} value={comment} onChange={(e) => setComment(e.target.value)} />
+          {record.step === t.chain.length - 1 && <button className="hx-danger" disabled={!comment.trim()} onClick={() => onSign("reject", comment)}>{tr("Reject")}</button>}
+          <button disabled={!comment.trim()} onClick={() => onSign("return", comment)} title={record.step > 1 ? `Back to ${t.chain[record.step - 1].title}` : "Back to the owner for correction"}>{tr("Return")}</button>
+          <button className="ops-primary" onClick={() => onSign("approve", comment)}>
             <Icon name="check" size={15} /> Sign · {t.chain[record.step].label}
           </button>
         </footer>
@@ -1101,11 +1114,35 @@ function FormViewer({ record, template: t, mobile, canSign, editable, onBack, on
   )
 }
 
+/** Bilingual print of any form record (Food v2 §6 shared extras): English and Arabic labels side by side, values, and every signature of the chain. */
+function formPrintDoc(t: FormTemplate, rec: FormRecord): PrintDoc {
+  const ar = (en: string) => t.ar?.[en] || formArDefault(en) || ""
+  const rows: PrintDoc["rows"] = t.header.map((h) => [h.label, ar(h.label), rec.header[h.key] || "—"])
+  t.sections.forEach((sec, si) => {
+    const cols = colsOf(t, rec, si)
+    rowsOf(t, rec, si).forEach((row, ri) => {
+      const v = cols.map((c) => { const x = val(rec, si, ri, c); return x ? `${c.label}: ${x}${c.unit && !x.endsWith(c.unit) ? ` ${c.unit}` : ""}` : "" }).filter(Boolean).join(" · ")
+      const action = rec.values[cellKey(si, ri, "__action")]
+      rows.push([`${sec.title ? `${sec.title} · ` : ""}${row}`, ar(row), `${v || "—"}${action ? ` · Action: ${action}` : ""}`])
+    })
+  })
+  if (rec.remarks) rows.push(["Remarks", "ملاحظات", rec.remarks])
+  const sig = (i: number) => [...rec.signatures].reverse().find((x) => x.step === i && x.action === "Signed")
+  return {
+    no: `${t.code} · ${rec.ref || "draft"}`,
+    title: t.title,
+    titleAr: t.titleAr || ar(t.title) || t.title,
+    rows,
+    signs: t.chain.map((st, i) => ({ en: `${st.label} · ${st.title}`, ar: ar(st.label) || ar(st.title) || "", name: sig(i) ? `${sig(i)!.name}` : undefined, date: sig(i) ? new Date(sig(i)!.at).toLocaleDateString("en-GB") : undefined })),
+  }
+}
+
 /** Paper-style monthly sheet: one row per room / unit / area, one column per day, one tile per record. */
 const statusMeta: Record<FormRecord["status"], { icon: string; label: string; tone: string }> = {
   Approved: { icon: "✓", label: "Approved — full chain signed", tone: "ok" },
   "In review": { icon: "…", label: "In review — waiting for a signature", tone: "warn" },
   Returned: { icon: "↩", label: "Returned for correction", tone: "bad" },
+  Rejected: { icon: "✕", label: "Rejected at the final step", tone: "bad" },
   Draft: { icon: "✎", label: "Draft — not submitted", tone: "draft" },
 }
 const shiftTag = (shift?: string) => (!shift ? "" : shift.startsWith("6am") ? "D" : shift.startsWith("6pm") ? "N" : shift.replace(/[^0-9]/g, "") || shift[0])

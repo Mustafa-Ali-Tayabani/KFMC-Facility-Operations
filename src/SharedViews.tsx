@@ -9,7 +9,9 @@ import Select from "./Select"
 import { accountFor, accounts, rememberOpen } from "./departments"
 import { allTemplates, canFill, canSign, loadForms, templateOf, type FormRecord } from "./forms-data"
 import { duration, todaySlots, useForms } from "./FormsModule"
-import { loadHousing, needsHr, stagesFor } from "./housing-data"
+import { actsOn, loadHousing, stagesFor } from "./housing-data"
+import { HK_CHAIN, loadHk } from "./ss-data"
+import { SSApprovalsInbox } from "./SupportViews"
 import { extractChain, loadExtract } from "./MonthlyExtract"
 import { compressImage } from "./operations-data"
 import { releasedToday, syncPlanTasks } from "./catering-forms"
@@ -285,13 +287,17 @@ export function collectApprovals(db: EngineDb, records: FormRecord[], role: stri
     const last = r.signatures[r.signatures.length - 1]
     out.push({ key: r.id, type: tr("Form record"), ref: r.ref, title: `${t.code} · ${t.title}`, detail: `${t.chain[r.step].label} · step ${r.step + 1} of ${t.chain.length} · filled by ${r.createdBy}`, since: last?.at || r.createdAt, flagged: db.ncrs.some((n) => n.correlation === r.id && ncrOpen(n)), onOpen: () => openRecord({ type: "form", id: r.id }) })
   })
-  if (role === "HR Representative")
-    loadHousing().requests.filter(needsHr).forEach((q) => out.push({ key: q.id, type: tr("HR eligibility"), ref: q.ref, title: `${q.kind} · Form 8.5`, detail: tr("Verify eligibility before the Planning Unit decides"), since: q.createdAt, onOpen: () => { rememberOpen("request", q.id, "Requests"); onNavigate("Requests") } }))
   if (role !== "Resident")
-    loadHousing().requests.filter((q) => q.status === "In progress" && stagesFor(q.kind)[q.stage]?.roles.includes(role)).forEach((q) => {
+    loadHousing().requests.filter((q) => actsOn(q, role)).forEach((q) => {
       const stage = stagesFor(q.kind)[q.stage]
       out.push({ key: q.id, type: tr("Housing request"), ref: q.ref, title: `${q.kind} · ${stage.form}`, detail: stage.label, since: q.log[q.log.length - 1]?.at || q.createdAt, onOpen: () => { rememberOpen("request", q.id, "Requests"); onNavigate("Requests") } })
     })
+  ;[0, 1, 2].forEach((back) => {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - back)
+    const m = d.toISOString().slice(0, 7)
+    const hk = loadHk(m)
+    if (hk.status !== "Approved" && hk.signatures.length && HK_CHAIN[hk.step]?.roles.includes(role)) out.push({ key: `hk-${m}`, type: tr("Housekeeping extract"), ref: `HK extract ${m}`, title: tr("Zahran monthly extract"), detail: HK_CHAIN[hk.step].label, since: hk.signatures[hk.signatures.length - 1].at, onOpen: () => onNavigate(role === "Housekeeping Section Head" ? "Contract Extract" : "HK Extract") })
+  })
   const month = new Date().toISOString().slice(0, 7)
   const ex = loadExtract(month)
   if (ex.status !== "Approved" && extractChain[ex.step]?.roles.includes(role))
@@ -313,7 +319,7 @@ export function hasTasks(role: string) {
   // Housing has no desk or form tasks yet (package 6), so its roles are left out until it does.
   const desks = (["support", "housekeeping", "food"] as EngineDept[]).flatMap((d) => [deskOwner[d], ...technicians[d]])
   // Roles that receive plan tasks (package 2) or routed inspection findings (package 4).
-  const taskRoles = [UV_TECH, "Team Leader", "Supervisor", "Food Safety Specialist", "Nutrition Supervisor", "Food Safety Officer", "Kitchen Supervisor", "Tray Line Staff", ...Object.values(routeInfo).map((r) => r.role)]
+  const taskRoles = [UV_TECH, "Team Leader", "Supervisor", "Food Safety Specialist", "Nutrition Supervisor", "Food Safety Officer", "Head Chef", "Diet Technician", ...Object.values(routeInfo).map((r) => r.role)]
   return allTemplates().some((t) => canFill(t, role)) || taskRoles.includes(role) || desks.includes(role)
 }
 /** Roles that sign, verify or certify something. */
@@ -321,7 +327,7 @@ export function hasApprovals(role: string) {
   return (
     allTemplates().some((t) => t.chain.slice(1).some((s) => s.roles.includes(role))) ||
     extractChain.some((s) => s.roles.includes(role)) ||
-    ["Food Safety Section", "Housekeeping Section Head", "Nutrition Supervisor", "HR Representative"].includes(role) ||
+    ["Food Safety Section", "Housekeeping Section Head", "Nutrition Supervisor", "KFMC Head of F&N Section", "Support Services Accountant", "Support Services Director", "Executive Director of Operations"].includes(role) ||
     Object.values(deskOwner).includes(role) ||
     (["Accommodation", "Relocation", "Evacuation"] as const).some((k) => stagesFor(k).slice(1).some((st) => st.roles.includes(role) && role !== "Resident"))
   )
@@ -339,6 +345,8 @@ export function MyApprovalsView(ctx: Ctx) {
   const shown = items.filter((i) => type === "All" || i.type === type)
   return (
     <div className="hs-dash">
+      {/* Support Services approvals that reach department heads (penalty waivers, high-value maintenance). */}
+      <SSApprovalsInbox ctx={ctx} embedded />
       <div className="forms-filter">
         {["All", ...types].map((x) => <button key={x} className={type === x ? "active" : ""} onClick={() => setType(x)}>{x === "All" ? tr("All") : x} · {x === "All" ? items.length : items.filter((i) => i.type === x).length}</button>)}
       </div>
@@ -624,8 +632,14 @@ export function unreadCount(db: EngineDb, role: string, person: string) {
 }
 
 /** Shown on every screen while all data is demo data in this browser. */
+/** Clears this browser's demo data (every kfmc-* key except the language) and reloads. */
+export function resetDemo() {
+  if (!window.confirm(tr("Reset all demo data in this browser? Every request, record and change made here is cleared."))) return
+  Object.keys(localStorage).filter((k) => k.startsWith("kfmc-") && k !== "kfmc-lang").forEach((k) => localStorage.removeItem(k))
+  window.location.reload()
+}
 export function DemoBanner() {
-  return <div className="demo-banner" role="note"><i /> {tr("Demo mode · synthetic data · stored in this browser")}</div>
+  return <div className="demo-banner" role="note"><i /> {tr("Demo — data stored in this browser only")} <span>{tr("Testers on other devices don't see these changes.")}</span><button onClick={resetDemo}>{tr("Reset demo data")}</button></div>
 }
 
 /* ───────────── Record page ───────────── */
@@ -803,7 +817,7 @@ function NcrSummary({ ncr, ctx, orders }: { ncr: Ncr; ctx: Ctx; orders: ServiceR
   const [draft, setDraft] = useState({ containment: ncr.containment, rootCause: ncr.rootCause, preventive: ncr.preventive, correction: ncr.correction })
   useEffect(() => setDraft({ containment: ncr.containment, rootCause: ncr.rootCause, preventive: ncr.preventive, correction: ncr.correction }), [ncr.id, ncr.status])
   const blocker = ncrReadyBlocker({ ...ncr, ...draft })
-  const assignable = [...new Set([ncr.ownerRole, ...(ncr.dept === "housekeeping" ? ["Team Leader"] : ["Food Safety Team", "Chef", "Food Storekeeper", "Maintenance Technician", "Nutrition Supervisor"])])].filter((r) => accounts.some((a) => a.role === r))
+  const assignable = [...new Set([ncr.ownerRole, ...(ncr.dept === "housekeeping" ? ["Team Leader"] : ["Food Safety Team", "Head Chef", "Food Storekeeper", "Maintenance Technician", "Nutrition Supervisor"])])].filter((r) => accounts.some((a) => a.role === r))
   const openOrders = orders.filter((o) => o.ncrId === ncr.id && srOpen(o))
   const change = (patch: Partial<Ncr>, action: string, msg: string, extra?: (db: EngineDb) => EngineDb, note = "") => {
     updateEngine((db) => {

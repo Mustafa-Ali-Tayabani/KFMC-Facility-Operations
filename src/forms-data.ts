@@ -1,3 +1,4 @@
+import { F, cafeteriaOwner, fsoRole } from "./food-config"
 /**
  * Digital versions of the departments' official paper forms.
  * Every template is data: header fields, grid sections (rows × columns),
@@ -70,6 +71,15 @@ export type FormTemplate = {
   photoRequired?: boolean
   /** Header field used to group records in the monthly register (room, fridge, area…). */
   registerKey?: string
+  /** Food v2: the sign-off chain family (section 1) and who may only capture data (never start or submit). */
+  chainKind?: "A" | "B" | "C" | "Special" | "Extract"
+  coOwners?: string[]
+  /** Owner by header value, e.g. site Kitchen → Head Chef, Cafeteria → Cafeteria Supervisor. */
+  siteOwners?: { key: string; map: Record<string, string[]> }
+  /** Default due slots when they differ from the frequency default (5×/day, 3×/day, weekly…). */
+  slots?: DueSlot[]
+  /** Not in the v2 ownership matrix: owner kept, Pending KFMC confirmation. */
+  pendingOwner?: boolean
 }
 
 /* ───────────── Sign-off chains, as printed on the forms ───────────── */
@@ -80,13 +90,13 @@ const HK_CHAIN: Step[] = [
   { label: "Approved by", title: "Housekeeping Section Head", org: "King Fahad Medical City", roles: ["Housekeeping Section Head"] },
 ]
 const FOOD_CHAIN: Step[] = [
-  { label: "Inspected by", title: "Chef / Food Safety Team", org: "Contractor", roles: ["Chef", "Food Safety Team"] },
+  { label: "Inspected by", title: "Chef / Food Safety Team", org: "Contractor", roles: ["Head Chef", "Food Safety Team"] },
   { label: "Noted by", title: "Food Safety Specialist", org: "Contractor", roles: ["Food Safety Specialist"] },
-  { label: "Reviewed by", title: "Management of Contractor", org: "SMEH", roles: ["Contractor Management"] },
+  { label: "Reviewed by", title: "Management of Contractor", org: "SMEH", roles: ["Contractor Project Manager"] },
   { label: "Approved by", title: "Food Safety Section", org: "King Fahad Medical City", roles: ["Food Safety Section"] },
 ]
 const CLEAN_CHAIN: Step[] = [
-  { label: "Checked by", title: "Cleaning Supervisor", org: "Contractor", roles: ["Food Safety Team", "Chef"] },
+  { label: "Checked by", title: "Cleaning Supervisor", org: "Contractor", roles: ["Food Safety Team", "Head Chef"] },
   ...FOOD_CHAIN.slice(1),
 ]
 const STORE_CHAIN: Step[] = [
@@ -97,13 +107,13 @@ const STORE_CHAIN: Step[] = [
 const NUT_CHAIN: Step[] = [
   { label: "Evaluated / inspected by", title: "Nutrition Supervisor", org: "Contractor", roles: ["Nutrition Supervisor"] },
   { label: "Evaluated by", title: "Food Safety Specialist", org: "Contractor", roles: ["Food Safety Specialist"] },
-  { label: "Review & action", title: "Project Manager / Asst. Project Manager", org: "SMEH", roles: ["Contractor Management", "Asst. Project Manager"] },
+  { label: "Review & action", title: "Project Manager / Asst. Project Manager", org: "SMEH", roles: ["Contractor Project Manager", "Asst. Project Manager"] },
   { label: "Approved by", title: "KFMC Food & Nutrition Specialist", org: "King Fahad Medical City", roles: ["Food Safety Section"] },
 ]
-const FN_DEPT: Step = { label: "Approved by", title: "Food & Nutrition Services Department", org: "King Fahad Medical City", roles: ["F&N Services Department"] }
+const FN_DEPT: Step = { label: "Approved by", title: "Food & Nutrition Services Department", org: "King Fahad Medical City", roles: ["KFMC Head of F&N Section"] }
 const WASTE_CHAIN: Step[] = [
   { label: "Inspected by", title: "Food Safety Specialist", org: "Contractor", roles: ["Food Safety Team", "Food Safety Specialist"] },
-  { label: "Noted by", title: "SMEH Management", org: "SMEH", roles: ["Contractor Management"] },
+  { label: "Noted by", title: "SMEH Management", org: "SMEH", roles: ["Contractor Project Manager"] },
   { label: "Reviewed by", title: "KFMC Food & Nutrition Specialist", org: "King Fahad Medical City", roles: ["Food Safety Section"] },
   FN_DEPT,
 ]
@@ -491,7 +501,7 @@ const food: FormTemplate[] = [
     source: "Room temperature monitoring", header: [{ key: "room", label: "Room / location", type: "select", options: ["Plastic store / formula", "Dry store", "General store", "Daily store", "Bakery"] }, fh.date],
     sections: [{ title: "Readings", rows: ["5:00 AM", "1:00 PM", "9:00 PM"], recheck: 15, columns: [{ key: "temp", label: "Temp", type: "temp", unit: "°C", max: 24.5 }, { key: "humidity", label: "Humidity", type: "number", unit: "%" }] }],
     limits: ["Room temperature 24.5 °C or below", "An out-of-range reading is re-checked after 15 minutes, with the corrective action recorded"],
-    chain: [{ label: "Checked by", title: "Food Safety Specialist", org: "Contractor", roles: ["Food Safety Specialist", "Food Safety Team"] }, { label: "Reviewed by", title: "Management of Contractor", org: "SMEH", roles: ["Contractor Management"] }, FOOD_CHAIN[3]],
+    chain: [{ label: "Checked by", title: "Food Safety Specialist", org: "Contractor", roles: ["Food Safety Specialist", "Food Safety Team"] }, { label: "Reviewed by", title: "Management of Contractor", org: "SMEH", roles: ["Contractor Project Manager"] }, FOOD_CHAIN[3]],
     registerKey: "room",
   },
   {
@@ -538,7 +548,7 @@ const food: FormTemplate[] = [
     chain: [
       { label: "Treated by", title: "Pest Control Contractor", org: "Pest control company", roles: ["Pest Control Contractor"] },
       { label: "Checked by", title: "Food Safety Officer", org: "Contractor", roles: ["Food Safety Officer"] },
-      { label: "Reviewed by", title: "Project Manager", org: "SMEH", roles: ["Contractor Management"] },
+      { label: "Reviewed by", title: "Project Manager", org: "SMEH", roles: ["Contractor Project Manager"] },
       { label: "Approved by", title: "KFMC Dietician Specialist", org: "King Fahad Medical City", roles: ["Food Safety Section"] },
     ],
   },
@@ -594,7 +604,7 @@ const food: FormTemplate[] = [
       columns: [{ key: "week", label: "Planned", type: "select", options: ["1st week", "2nd week", "3rd week", "4th week"], default: "1st week" }, { key: "done", label: "PPM done", type: "yesno" }, { key: "doneOn", label: "Date done", type: "date" }],
     }],
     limits: ["Every item is planned for the 1st week of each month (2026 plan)"],
-    chain: [{ label: "Reviewed by", title: "Management of Contractor", org: "SMEH", roles: ["Contractor Management"] }, FN_DEPT],
+    chain: [{ label: "Reviewed by", title: "Management of Contractor", org: "SMEH", roles: ["Contractor Project Manager"] }, FN_DEPT],
     registerKey: "area",
   },
   {
@@ -642,7 +652,7 @@ const food: FormTemplate[] = [
     chain: [
       { label: "Noted by", title: "Food Safety Specialist", org: "Contractor", roles: ["Food Safety Specialist"] },
       { label: "Reviewed by", title: "KFMC Food & Nutrition Specialist", org: "King Fahad Medical City", roles: ["Food Safety Section"] },
-      { label: "Approved by", title: "Head of Food Distribution", org: "King Fahad Medical City", roles: ["Head of Food Distribution"] },
+      { label: "Approved by", title: "Nutrition Supervisor", org: "King Fahad Medical City", roles: ["Nutrition Supervisor"] },
     ],
   },
   {
@@ -665,7 +675,7 @@ const food: FormTemplate[] = [
       { label: "Inspected by", title: "Inspector (Nutrition Supervisor)", org: "Contractor", roles: ["Nutrition Supervisor"] },
       { label: "Review & action", title: "Asst. Project Manager", org: "SMEH", roles: ["Asst. Project Manager"] },
       { label: "Remarks by", title: "KFMC Food & Nutrition Specialist", org: "King Fahad Medical City", roles: ["Food Safety Section"] },
-      { label: "Approved by", title: "Head of Section", org: "King Fahad Medical City", roles: ["F&N Services Department"] },
+      { label: "Approved by", title: "Head of Section", org: "King Fahad Medical City", roles: ["KFMC Head of F&N Section"] },
     ],
     registerKey: "ward",
   },
@@ -709,7 +719,7 @@ const food: FormTemplate[] = [
         columns: [{ key: "trays", label: "Trays collected", type: "number" }, { key: "time", label: "Time", type: "time" }, { key: "collector", label: "Collected by (name / ID)", type: "text" }, { key: "nurse", label: "Acknowledged by nurse", type: "text" }],
       },
     ],
-    chain: [{ label: "Checked by", title: "Nutrition Supervisor", org: "Contractor", roles: ["Nutrition Supervisor"] }, { label: "Reviewed by", title: "Management", org: "SMEH", roles: ["Contractor Management"] }],
+    chain: [{ label: "Checked by", title: "Nutrition Supervisor", org: "Contractor", roles: ["Nutrition Supervisor"] }, { label: "Reviewed by", title: "Management", org: "SMEH", roles: ["Contractor Project Manager"] }],
     registerKey: "ward",
   },
   {
@@ -760,13 +770,104 @@ const food: FormTemplate[] = [
   },
 ]
 
+/* ───────────── Food v2: one owner per form and the three chains (section 1–2) ───────────── */
+const KFMC = "King Fahad Medical City"
+const step = (label: string, title: string, org: string, roles: string[]): Step => ({ label, title, org, roles })
+export const chainA = (owners: string[], fillLabel = "Inspected by"): Step[] => [
+  step(fillLabel, owners.join(" / "), "Contractor", owners),
+  step("Noted by", "Food Safety Specialist", "Contractor", [F.fss]),
+  step("Reviewed by", "Contractor Project Manager", "SMEH", [F.pm]),
+  step("Approved by", "KFMC Food Safety Section", KFMC, [F.section]),
+]
+export const chainB = (): Step[] => [
+  step("Store keeper", "Food Storekeeper", "Contractor", [F.store]),
+  step("Noted by", fsoRole() === F.fss ? "Food Safety Specialist" : "Food Safety Officer", "Contractor", [fsoRole()]),
+  step("Approved by", "KFMC Nutrition In-charge (Food Safety Section)", KFMC, [F.section]),
+]
+export const chainC = (owner: string, fillLabel = "Inspected by"): Step[] => [
+  step(fillLabel, owner, "Contractor", [owner]),
+  step("Noted by", "Asst. Project Manager", "SMEH", [F.apm]),
+  step("Reviewed by", "KFMC F&N Specialist (Clinical Dietitian)", KFMC, [F.dietitian]),
+  step("Approved by", "KFMC Head of F&N Section", KFMC, [F.head]),
+]
+const MEALS3: DueSlot[] = [{ time: "07:00", label: "Breakfast", header: { meal: "Breakfast" } }, { time: "12:00", label: "Lunch", header: { meal: "Lunch" } }, { time: "18:00", label: "Dinner", header: { meal: "Dinner" } }]
+const bySite = (slots: DueSlot[]): DueSlot[] => ["Kitchen", "Cafeteria"].flatMap((site) => slots.map((x) => ({ ...x, label: `${x.label ? `${x.label} · ` : ""}${site}`, header: { ...(x.header || {}), site } })))
+const rounds = (times: string[]): DueSlot[] => times.map((time) => ({ time, label: `${time} round` }))
+type Own = Pick<FormTemplate, "chain" | "chainKind" | "coOwners" | "siteOwners" | "slots" | "pendingOwner"> & { frequency?: FormTemplate["frequency"] }
+/** Section 2 of the v2 brief. Built at load time so the two KFMC flags take effect. */
+function ownership(): Record<string, Own> {
+  const cafe = cafeteriaOwner()
+  const site = { key: "site", map: { Kitchen: [F.chef], Cafeteria: [cafe] } }
+  const chefOrCafe = [...new Set([F.chef, cafe])]
+  const A = (o: string[], extra: Partial<Own> = {}, label?: string): Own => ({ chain: chainA(o, label), chainKind: "A", ...extra })
+  const C = (o: string, extra: Partial<Own> = {}, label?: string): Own => ({ chain: chainC(o, label), chainKind: "C", ...extra })
+  return {
+    // 2.1 / 2.2 Head Chef and Cafeteria Supervisor — production records
+    "ccp-02": A(chefOrCafe, { siteOwners: site, slots: bySite(MEALS3) }),
+    "ccp-03": A(chefOrCafe, { siteOwners: site, slots: bySite(MEALS3) }),
+    "oprp-05": A([F.chef], { slots: [{ time: "10:00" }] }),
+    "fryer-temp": A(chefOrCafe, { siteOwners: site, slots: bySite([{ time: "10:00" }]) }),
+    "oil-quality": A(chefOrCafe, { siteOwners: site, slots: bySite([{ time: "10:30" }]) }),
+    "staff-meals": A([cafe], { slots: MEALS3 }, "Counted by"),
+    // 2.3 Food Safety Team — monitoring records
+    "ccp-01": A([F.fsTeam], { slots: MEALS3 }),
+    "ccp-04": A([F.fsTeam], { coOwners: [F.dietTech, F.server], slots: MEALS3 }),
+    "oprp-02": A([F.fsTeam], { slots: rounds(["05:00", "09:00", "13:00", "17:00", "21:00"]) }),
+    "oprp-03": A([F.fsTeam], { slots: MEALS3 }),
+    "oprp-04": A([F.fsTeam], { frequency: "Per event", slots: [] }),
+    "oprp-06": A([F.fsTeam], { slots: rounds(["05:00", "09:00", "13:00", "17:00", "21:00"]) }),
+    "room-temp": A([F.fsTeam], { slots: rounds(["05:00", "13:00", "21:00"]) }, "Checked by"),
+    "hand-washing": A([F.fsTeam], { slots: [{ time: "07:00", label: "1st Shift", header: { shift: "1st Shift" } }, { time: "15:00", label: "2nd Shift", header: { shift: "2nd Shift" } }] }),
+    water: A([F.fsTeam], { slots: [{ time: "08:00" }] }),
+    atp: A([F.fsTeam], { frequency: "Weekly", slots: [{ time: "10:00", label: "Weekly ATP", weekday: 0 }] }),
+    "cleaning-schedule": A([F.fsTeam], { slots: [{ time: "16:00" }] }, "Verified by"),
+    "daily-inspection": A([F.fsTeam], { pendingOwner: true }),
+    // 2.4 Food Safety Specialist — people and equipment control
+    hygiene: { chainKind: "Special", chain: [step("Checked by", "Food Safety Specialist", "Contractor", [F.fss]), step("Noted by", "Diet Technician", "Contractor", [F.dietTech]), step("Reviewed by", "Contractor Project Manager", "SMEH", [F.pm]), step("Approved by", "KFMC Food Safety Section", KFMC, [F.section])], slots: [{ time: "08:00" }] },
+    "thermo-cal": A([F.dietTech], { slots: [{ time: "09:00", label: "Monthly calibration", monthDays: 7 }] }, "Calibrated by"),
+    "thermo-ack": { chainKind: "Special", chain: [step("Issued by", "Diet Technician", "Contractor", [F.dietTech]), step("Acknowledged by", "Thermometer holder", "Contractor", [F.fsTeam, F.chef, cafe, F.nutsup, F.store, F.server].filter((x, i, a) => a.indexOf(x) === i))], slots: [] },
+    pest: { chainKind: "Special", chain: [step("Visit logged by", "Pest Control Contractor", "Contractor", [F.pest]), step("Inspected by", fsoRole() === F.fss ? "Food Safety Specialist" : "Food Safety Officer", "Contractor", [fsoRole()]), step("Reviewed by", "Contractor Project Manager", "SMEH", [F.pm]), step("Approved by", "KFMC Clinical Dietitian", KFMC, [F.dietitian])], slots: [] },
+    ppm: { chainKind: "Special", chain: [step("Completed by", "Maintenance Technician", "Contractor", [F.maint]), step("Verified by", "Food Safety Specialist", "Contractor", [F.fss]), step("Reviewed by", "Contractor Project Manager", "SMEH", [F.pm]), step("Approved by", "KFMC Food Safety Section", KFMC, [F.section])], slots: [{ time: "09:00", label: "Monthly PPM", monthDays: 7 }] },
+    // 2.5 Food Storekeeper — Chain B
+    "oprp-01": { chain: chainB(), chainKind: "B", slots: [] },
+    "dry-receiving": { chain: chainB(), chainKind: "B", slots: [] },
+    "dry-qty": { chain: chainB(), chainKind: "B", slots: [] },
+    // 2.6 Nutrition Supervisor — Chain C
+    traceability: C(F.nutsup, { slots: MEALS3 }, "Confirmed by"),
+    "selective-menu": C(F.nutsup, { coOwners: [F.server], slots: [{ time: "10:30", label: "Menu round" }] }, "Corrective action by"),
+    "tray-trolley": C(F.nutsup, { coOwners: [F.server], slots: MEALS3 }),
+    "ward-inspection": C(F.nutsup, { slots: [{ time: "15:00" }] }),
+    "food-waste": C(F.nutsup, { slots: [{ time: "16:30" }] }),
+    "food-eval": C(F.nutsup, { slots: [{ time: "13:00", label: "Lunch sample", header: { meal: "Lunch" } }] }, "Evaluated by"),
+    // 2.7 Clinical Dietitian — KFMC side
+    "patient-meal": { chainKind: "C", chain: [step("Inspected by", "Clinical Dietitian", KFMC, [F.dietitian]), step("Review & action", "Asst. Project Manager", "SMEH", [F.apm]), step("Approved by", "KFMC Head of F&N Section", KFMC, [F.head])], slots: [{ time: "14:00", label: "Dietitian round" }] },
+  }
+}
+/** On-duty staff meal count (مناوبين): new form for the cafeteria; feeds the monthly extract. */
+const staffMeals: FormTemplate = {
+  id: "staff-meals", code: "F&N-OSM", title: "On-duty Staff Meal Count", titleAr: "عدد وجبات المناوبين", dept: "food", category: "Cafeteria", frequency: "Per meal",
+  source: "Cafeteria count sheet (مناوبين) — layout Pending KFMC confirmation", header: [fh.date, fh.meal],
+  sections: [{ title: "Meals served to on-duty staff", rows: ["Doctors on call", "Nursing", "Allied health", "Support services", "Contractor staff"], columns: [{ key: "count", label: "Meals served", type: "number", min: 0 }, { key: "kfmcIds", label: "KFMC IDs checked", type: "number", min: 0 }] }],
+  limits: ["Only staff with an active meal entitlement (KFMC ID) are served"],
+  chain: [],
+}
+const foodV2 = (() => {
+  const own = ownership()
+  return [...food, staffMeals].map((t): FormTemplate => {
+    const o = own[t.id]
+    if (!o) return t
+    const { frequency, ...rest } = o
+    return { ...t, ...rest, ...(frequency ? { frequency } : {}) }
+  })
+})()
+
 /** Built-in forms as shipped (Rev.01). Admin changes and new forms live in the registry (FormsDb.defs). */
-export const baseTemplates: FormTemplate[] = [...housekeeping, ...food]
+export const baseTemplates: FormTemplate[] = [...housekeeping, ...foodV2]
 /** @deprecated use allTemplates() — kept for callers that only need the built-in list. */
 export const templates = baseTemplates
 
 /* ───────────── Records ───────────── */
-export type Signature = { step: number; label: string; role: string; name: string; at: string; action: "Signed" | "Returned"; comment?: string }
+export type Signature = { step: number; label: string; role: string; name: string; at: string; action: "Signed" | "Returned" | "Rejected"; comment?: string }
 export type FormRecord = {
   id: string
   ref: string
@@ -776,7 +877,7 @@ export type FormRecord = {
   extraRows: Record<number, string[]>
   remarks: string
   photos: string[]
-  status: "Draft" | "In review" | "Approved" | "Returned"
+  status: "Draft" | "In review" | "Approved" | "Returned" | "Rejected"
   /** Index of the chain step waiting for a signature. */
   step: number
   signatures: Signature[]
@@ -920,6 +1021,87 @@ export function validate(t: FormTemplate, rec: FormRecord): string[] {
 
 export const canSign = (t: FormTemplate, rec: FormRecord, role: string) =>
   rec.status === "In review" && Boolean(t.chain[rec.step]?.roles.includes(role))
+
+/** Frequency as people read it: forms read several times a day show "5× daily (05:00–21:00)" rather than "Daily". */
+export function freqLabel(t: FormTemplate): string {
+  const slots = defOf(t.id)?.dueTimes || t.slots || []
+  if (slots.length > 1 && slots.every((x) => !x.header) && (t.frequency === "Daily" || t.frequency === "Per shift")) return `${slots.length}× daily (${slots[0].time}–${slots[slots.length - 1].time})`
+  return t.frequency
+}
+/* ───────────── Food v2 rules, enforced in the handlers (section 1, 6) ───────────── */
+/** Owners of a form for this header: the site owner when the form is split by site, else the chain's first step. */
+export function ownersOf(t: FormTemplate, header: Record<string, string> = {}): string[] {
+  if (t.siteOwners) {
+    const v = header[t.siteOwners.key]
+    if (v && t.siteOwners.map[v]) return t.siteOwners.map[v]
+  }
+  return t.chain[0]?.roles || []
+}
+/** Only an owner may start a form; co-owners capture data on a record the owner started. */
+export function startBlocker(t: FormTemplate, role: string, header: Record<string, string> = {}): string {
+  if (!isActive(t.id)) return `${t.code} is disabled`
+  if (t.dept === "food" && t.chainKind) {
+    if (t.coOwners?.includes(role) && !ownersOf(t, header).includes(role)) return `${role} captures data on ${t.code}; the record is started by ${ownersOf(t, header).join(" / ")}`
+    if (!ownersOf(t, header).includes(role)) return `${t.code}${t.siteOwners && header[t.siteOwners.key] ? ` (${header[t.siteOwners.key]})` : ""} is filled by ${ownersOf(t, header).join(" / ")} only`
+    return ""
+  }
+  return canFill(t, role) ? "" : `Your role can't fill ${t.code}`
+}
+/** Owner submits; a co-owner may save captured data but not submit. */
+export function submitBlocker(t: FormTemplate, rec: FormRecord, role: string): string {
+  if (t.dept !== "food" || !t.chainKind) return canFill(t, role) ? "" : `Your role can't submit ${t.code}`
+  if (!ownersOf(t, rec.header).includes(role)) return `${t.code} is submitted by ${ownersOf(t, rec.header).join(" / ")} — ${role} only captures data`
+  return ""
+}
+export const canEditRecord = (t: FormTemplate, rec: FormRecord, role: string) =>
+  (rec.status === "Draft" || rec.status === "Returned") && (ownersOf(t, rec.header).includes(role) || Boolean(t.coOwners?.includes(role)) || (!t.chainKind && canFill(t, role)))
+export type SignAction = "approve" | "return" | "reject"
+/**
+ * One sign-off step. Approve moves to the next signer (or Approved); Return goes back to the previous
+ * signer — or to the owner from step 2 — with a comment; Reject is allowed only at the final step.
+ * Nobody signs out of order: only the roles of the current step may act.
+ */
+export function signRecord(t: FormTemplate, rec: FormRecord, actor: { role: string; person: string }, action: SignAction, comment = ""): [FormRecord, string] {
+  if (rec.status !== "In review") return [rec, `${rec.ref} is ${rec.status.toLowerCase()} — nothing to sign`]
+  const st = t.chain[rec.step]
+  if (!st?.roles.includes(actor.role)) return [rec, `${rec.ref} is waiting for ${st?.title || "the next signer"} — ${actor.role} can't sign out of order`]
+  if (action !== "approve" && !comment.trim()) return [rec, "A comment is required to return or reject"]
+  const last = rec.step === t.chain.length - 1
+  if (action === "reject" && !last) return [rec, "Only the final signer can reject — return it instead"]
+  const at = new Date().toISOString()
+  const sig = { step: rec.step, label: st.label, role: actor.role, name: actor.person, at, action: action === "approve" ? ("Signed" as const) : action === "reject" ? ("Rejected" as const) : ("Returned" as const), comment: comment || undefined }
+  if (action === "approve") return [{ ...rec, step: rec.step + 1, status: last ? "Approved" : "In review", signatures: [...rec.signatures, sig] }, ""]
+  if (action === "reject") return [{ ...rec, status: "Rejected", signatures: [...rec.signatures, sig] }, ""]
+  const back = rec.step - 1
+  // Back to the previous signer; from the first follower it goes back to the owner for correction.
+  if (back >= 1) return [{ ...rec, step: back, status: "In review", signatures: [...rec.signatures, sig] }, ""]
+  return [{ ...rec, step: 0, status: "Returned", signatures: [...rec.signatures, sig], versions: [...(rec.versions || []), snapshot(rec, actor.person, comment, "Returned")] }, ""]
+}
+
+/* ───────────── Sign-off time limits (section 1) ───────────── */
+const shiftEnd = (meal?: string) => (meal === "Dinner" || meal === "Iftar" || meal === "Sahoor" ? "23:00" : "15:00")
+const addWorkdays = (from: Date, n: number) => {
+  const d = new Date(from)
+  while (n > 0) {
+    d.setDate(d.getDate() + 1)
+    if (d.getDay() <= 4) n--
+  }
+  return d
+}
+/** When the current step is due: per-meal records are noted by the end of that shift; every record is approved within 2 working days of submission. */
+export function signDue(t: FormTemplate, rec: FormRecord): Date | null {
+  if (rec.status !== "In review") return null
+  const submitted = rec.signatures.find((s) => s.step === 0 && s.action === "Signed")?.at || rec.createdAt
+  if (rec.step === 1 && t.frequency === "Per meal") {
+    const day = rec.header.date || submitted.slice(0, 10)
+    return new Date(`${day}T${shiftEnd(rec.header.meal)}:00`)
+  }
+  return addWorkdays(new Date(submitted), 2)
+}
+export const signOverdue = (t: FormTemplate, rec: FormRecord, now = new Date()) => {
+  const due = signDue(t, rec)
+  return !!due && now > due
+}
 export const canFill = (t: FormTemplate, role: string) => accessOf(t.id, role) === "Fill" && isActive(t.id)
 
 /* ───────────── Housing / store wrapper ───────────── */
@@ -931,7 +1113,7 @@ export type Access = "Fill" | "View"
 export type Revision = { rev: number; effective: string; at: string; by: string; changes: string[]; template: FormTemplate }
 export type HistoryEntry = { at: string; by: string; action: "Created" | "Revised" | "Disabled" | "Enabled" | "Access changed" | "Records moved"; detail: string }
 /** A time a form is due each day; header pre-fills the slot (meal, shift, unit…). */
-export type DueSlot = { time: string; label?: string; header?: Record<string, string> }
+export type DueSlot = { time: string; label?: string; header?: Record<string, string>; /** 0 = Sunday; slot only on that weekday (weekly forms). */ weekday?: number; /** Slot only on days 1–N of the month (monthly forms planned for the 1st week). */ monthDays?: number }
 export type FormDef = {
   id: string
   dept: FormTemplate["dept"]
@@ -946,7 +1128,7 @@ export const revLabel = (n?: number) => `Rev.${String(n || 1).padStart(2, "0")}`
 const todayIso = () => new Date().toISOString().slice(0, 10)
 /** Roles that can view every form of their department without being set in the matrix. */
 export const readOnlyRoles: Record<string, string[]> = {
-  food: ["Food Safety Section", "F&N Services Department", "Head of Food Distribution", "Contractor Management", "Kitchen Supervisor", "Clinical Dietitian"],
+  food: ["Food Safety Section", "KFMC Head of F&N Section", "Nutrition Supervisor", "Contractor Project Manager", "Head Chef", "Clinical Dietitian"],
   housekeeping: ["Supervisor", "General Supervisor", "Housekeeping Section Head", "Operations Manager", "QBS Admin"],
 }
 export const defaultFormAdmins: Record<string, string[]> = { food: ["Food Safety Section"], housekeeping: ["Housekeeping Section Head"] }
@@ -954,6 +1136,7 @@ export const defaultFormAdmins: Record<string, string[]> = { food: ["Food Safety
 export const deptRoles = (dept: string) => accounts.filter((a) => a.dept === dept).map((a) => a.role).filter((r, i, all) => all.indexOf(r) === i)
 
 function defaultDue(t: FormTemplate): DueSlot[] {
+  if (t.slots) return t.slots
   const shift = t.header.find((h) => h.key === "shift")
   if (t.frequency === "Per meal" && t.header.some((h) => h.key === "meal"))
     return [{ time: "07:00", label: "Breakfast", header: { meal: "Breakfast" } }, { time: "12:00", label: "Lunch", header: { meal: "Lunch" } }, { time: "18:00", label: "Dinner", header: { meal: "Dinner" } }]
@@ -1076,7 +1259,7 @@ function seedForms(): FormsDb {
     const t = templateById(templateId)!
     const ref = t.dept === "housekeeping" ? `HK-${++hk}` : `FN-${++fn}`
     const signatures: Signature[] = []
-    const signers: Record<string, string> = { "Team Leader": "Khalid Al-Otaibi", "Disinfection Technician": "Ibrahim Yusuf", Supervisor: "Faisal Al-Harbi", "General Supervisor": "Tariq Al-Zahrani", "Housekeeping Section Head": "Madeah Al-Shehri", Chef: "Chef Ramesh Kumar", "Food Safety Team": "Joy Santos", "Food Safety Specialist": "Hanan Al-Buraidi", "Contractor Management": "Ahmed Azab", "Food Safety Section": "Ahlam Al-Qahtani", "Food Storekeeper": "Imran Sheikh", "Nutrition Supervisor": "Aisha Al-Qarni", "F&N Services Department": "Dr. Nawal Al-Harbi", "Maintenance Technician": "Sanjay Pillai", "Diet Technician": "Mariam Al-Juhani", "Pest Control Contractor": "Rashid Pest Control", "Head of Food Distribution": "Fahad Al-Mutlaq", "Food Safety Officer": "Sameer Qureshi", "Asst. Project Manager": "Rami Khoury" }
+    const signers: Record<string, string> = { "Team Leader": "Khalid Al-Otaibi", "Disinfection Technician": "Ibrahim Yusuf", Supervisor: "Faisal Al-Harbi", "General Supervisor": "Tariq Al-Zahrani", "Housekeeping Section Head": "Madeah Al-Shehri", Chef: "Chef Ramesh Kumar", "Food Safety Team": "Joy Santos", "Food Safety Specialist": "Hanan Al-Buraidi", "Contractor Project Manager": "Ahmed Azab", "Food Safety Section": "Ahlam Al-Qahtani", "Food Storekeeper": "Imran Sheikh", "Nutrition Supervisor": "Aisha Al-Qarni", "KFMC Head of F&N Section": "Dr. Nawal Al-Harbi", "Maintenance Technician": "Sanjay Pillai", "Diet Technician": "Mariam Al-Juhani", "Pest Control Contractor": "Rashid Pest Control", "Food Safety Officer": "Sameer Qureshi", "Asst. Project Manager": "Rami Khoury" }
     const signedUpTo = status === "Approved" ? t.chain.length : status === "Draft" ? 0 : step
     for (let i = 0; i < signedUpTo; i++) {
       const role = t.chain[i].roles[0]

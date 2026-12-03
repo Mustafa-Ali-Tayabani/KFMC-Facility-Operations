@@ -3,7 +3,7 @@ import Icon from "./Icon"
 import { Drill, type Row } from "./GlobalViews"
 import { openRecord } from "./engine"
 import type { FormRecord } from "./forms-data"
-import { allTemplates, canFill, defOf, issuesOf, isDisabled, templateOf, type FormsDb } from "./forms-data"
+import { allTemplates, canFill, defOf, freqLabel, issuesOf, isDisabled, templateOf, type FormsDb } from "./forms-data"
 import { t as tr, tf } from "./i18n"
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -34,7 +34,7 @@ export function FormsSummary({ forms, dept, onNavigate, title, compact, role }: 
       <div className="ops-metrics">
         {[
           ["Today's records", todays.length, `${done.length}/${routine.length} ${mine.length ? "of my" : ""} routine forms started`.replace("  ", " "), "clipboard"],
-          ["Awaiting sign-off", review.length, [...byStep.entries()].map(([k, v]) => `${v} ${k}`).slice(0, 2).join(" · ") || "Queue clear", "check"],
+          ["Awaiting sign-off", review.length, [...byStep.entries()].map(([k, v]) => `${v} ${k}`).join(" · ") || "Queue clear", "check"],
           ["Non-conformities", flagged.length, "Records with out-of-limit values", "alert"],
           ["Approved", recs.filter((r) => r.status === "Approved").length, "Full chain signed", "shield"],
         ].map(([label, value, note, icon]) => (
@@ -57,7 +57,7 @@ export function FormsSummary({ forms, dept, onNavigate, title, compact, role }: 
               return (
                 <div key={t.id} className={`fn-due-row ${state}`}>
                   <span>{state === "missing" ? "○" : state === "ok" ? "✓" : "◐"}</span>
-                  <div><strong>{t.title}</strong><small>{t.code} · {t.frequency}</small></div>
+                  <div><strong>{t.title}</strong><small>{t.code} · {freqLabel(t)}</small></div>
                   <b>{rs.length}</b>
                 </div>
               )

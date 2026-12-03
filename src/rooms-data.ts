@@ -174,7 +174,7 @@ export function simulateDischarge(roomId: string, actor: Actor): string {
       note: `${area.risk} area → ${t.code}. Verified when the Supervisor checks the checklist.`,
     }, actor)
     if (outstanding) {
-      ;[, db] = ensureTask(db, { key: `discharge:${ev.id}:tray`, title: `Collect the tray from ${roomId} · patient discharged`, dept: "food", location: `${room.ward} · ${roomId}`, source: src, correlation: ev.id, role: "Tray Line Staff", due: hours(1), priority: "High", note: `${outstanding} delivered tray${outstanding === 1 ? "" : "s"} still in the room` }, actor)
+      ;[, db] = ensureTask(db, { key: `discharge:${ev.id}:tray`, title: `Collect the tray from ${roomId} · patient discharged`, dept: "food", location: `${room.ward} · ${roomId}`, source: src, correlation: ev.id, role: "Diet Technician", due: hours(1), priority: "High", note: `${outstanding} delivered tray${outstanding === 1 ? "" : "s"} still in the room` }, actor)
     }
     db = notify(db, "Supervisor", "task", `Discharge ${ev.ref}: ${roomId} (${room.ward}) needs ${t.code} terminal cleaning${p.isolation ? " · isolation room" : ""}`, { type: "task", id: db.tasks.find((x) => x.key === `discharge:${ev.id}:terminal`)!.id })
     if (p.isolation) db = notify(db, IPC, "task", `Isolation patient discharged from ${roomId} (${room.ward}) — decide whether UV disinfection is needed`, { type: "operation", id: ev.id })

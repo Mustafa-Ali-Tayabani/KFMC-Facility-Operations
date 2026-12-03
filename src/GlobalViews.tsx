@@ -59,7 +59,7 @@ export function GlobalSearch({ role, dept, onNavigate }: { role: string; dept: E
     ;(e.ncrs || []).forEach((n) => (all || n.dept === dept) && has(n.ref, n.description, n.location) && out.push({ group: "NCRs", text: `${n.ref} · ${n.severity}`, sub: `${n.description} · ${n.status}`, open: () => openRecord({ type: "ncr", id: n.id }) }))
     ;(e.requests || []).forEach((r) => (all || r.fromDept === dept || r.toDept === dept) && (role !== "Resident") && has(r.ref, r.title, r.location, r.category) && out.push({ group: "Requests & work orders", text: `${r.ref} · ${r.title}`, sub: `${deptLabel[r.fromDept]} → ${deptLabel[r.toDept]} · ${r.status}`, open: () => openRecord({ type: "request", id: r.id }) }))
     ;(e.tasks || []).forEach((t) => t.role === role && has(t.ref, t.title, t.location) && out.push({ group: "My tasks", text: `${t.ref} · ${t.title}`, sub: `${t.location} · ${t.status}`, open: () => openRecord({ type: "task", id: t.id }) }))
-    if ((dept === "housing" && role !== "Resident") || all) {
+    if ((dept === "housing" && role !== "Resident" && role !== "HR / Recruitment Office") || all) {
       const h = loadHousing()
       h.requests.forEach((r) => {
         const res = h.residents.find((x) => x.id === r.residentId)
@@ -206,8 +206,8 @@ export function ExecutiveDashboard({ ctx }: { ctx: Ctx }) {
     },
     {
       dept: "Housing", color: "#3d4f9a", tiles: [
-        { label: "Occupancy", value: `${live.length ? Math.round((live.filter((u) => u.status === "Occupied").length / live.length) * 100) : 0}%`, note: `${live.filter((u) => u.status === "Available").length} available to allocate`, rows: () => live.filter((u) => u.status === "Occupied").map((u) => ({ text: unitName(h, u.id), sub: h.residents.find((r) => r.id === u.residentId)?.name, status: "Occupied", open: () => ctx.onNavigate("Housing") })) },
-        { label: "Units in turnover", value: String(live.filter((u) => ["Under Preparation", "Ready", "Under Restoration", "Reserved"].includes(u.status)).length), note: "Reserved, preparing, ready, restoring", rows: () => live.filter((u) => ["Under Preparation", "Ready", "Under Restoration", "Reserved"].includes(u.status)).map((u) => ({ text: unitName(h, u.id), sub: u.cycle?.ref, status: u.status })) },
+        { label: "Occupancy", value: `${live.length ? Math.round((live.filter((u) => u.status === "Occupied").length / live.length) * 100) : 0}%`, note: `${live.filter((u) => u.status === "Vacant" || u.status === "Ready").length} free to allocate`, rows: () => live.filter((u) => u.status === "Occupied").map((u) => ({ text: unitName(h, u.id), sub: h.residents.find((r) => r.id === u.residentId)?.name, status: "Occupied", open: () => ctx.onNavigate("Housing") })) },
+        { label: "Units in turnover", value: String(live.filter((u) => ["Reserved", "Make-ready", "Vacant – pending check-out"].includes(u.status)).length), note: "Reserved, make-ready, pending check-out", rows: () => live.filter((u) => ["Reserved", "Make-ready", "Vacant – pending check-out"].includes(u.status)).map((u) => ({ text: unitName(h, u.id), sub: u.makeReady?.ref, status: u.status })) },
         { label: "Open housing requests", value: String(h.requests.filter((q) => q.status === "In progress").length), note: `${h.requests.filter((q) => q.status === "In progress" && q.kind === "Evacuation").length} evacuations`, rows: () => h.requests.filter((q) => q.status === "In progress").map((q) => ({ text: `${q.ref} · ${q.kind}`, sub: h.residents.find((x) => x.id === q.residentId)?.name, status: "In Progress", open: () => ctx.onNavigate("Housing") })) },
       ],
     },

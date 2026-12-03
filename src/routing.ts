@@ -9,13 +9,13 @@ import type { EngineDept } from "./engine"
 
 export type Route = "distribution" | "catering" | "labelling" | "housekeeping" | "ncr" | "support" | "pest"
 export const routeInfo: Record<Route, { label: string; dept: EngineDept; role: string; kind: "task" | "ncr" | "request" }> = {
-  distribution: { label: "Catering distribution task", dept: "food", role: "Tray Line Staff", kind: "task" },
+  distribution: { label: "Catering distribution task", dept: "food", role: "Diet Technician", kind: "task" },
   catering: { label: "Catering task", dept: "food", role: "Nutrition Supervisor", kind: "task" },
   labelling: { label: "Catering labelling task", dept: "food", role: "Nutrition Supervisor", kind: "task" },
   housekeeping: { label: "Housekeeping cleaning task", dept: "housekeeping", role: "Supervisor", kind: "task" },
   ncr: { label: "Food safety NCR", dept: "food", role: "Food Safety Specialist", kind: "ncr" },
   support: { label: "Support work order", dept: "support", role: "Support Coordinator", kind: "request" },
-  pest: { label: "Pest-control request", dept: "support", role: "Support Coordinator", kind: "request" },
+  pest: { label: "UV & fumigation request (Housekeeping)", dept: "housekeeping", role: "Supervisor", kind: "task" },
 }
 
 /** Row of F&N-WIC-2025 → who fixes it (sample routing, Pending KFMC). */

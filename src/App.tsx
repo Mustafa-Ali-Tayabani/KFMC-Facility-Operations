@@ -1,3 +1,6 @@
+import { migrateRoleNames } from "./food-config"
+migrateRoleNames()
+import { officialTitle } from "./housing-data"
 import { FormEvent, useEffect, useState } from "react"
 import { LangSwitch } from "./TopbarTools"
 import Operations from "./Operations"
@@ -5,6 +8,8 @@ import DeptWorkspace from "./DeptWorkspace"
 import Icon, { type IconName } from "./Icon"
 import DeviceFrame from "./DeviceFrame"
 import { bootEngine } from "./form-links"
+import { demoMode } from "./ss-config"
+import { escalationSweep, syncMaintenanceApprovals } from "./ss-data"
 import { accountFor, accounts, departments, deptOf, type Account, type AppKind, type DeptId } from "./departments"
 
 type AppMode = "entry" | "login" | "web" | "mobile"
@@ -70,8 +75,9 @@ function Login({ dept, kind, onKind, onDept, onBack, onSuccess }: { dept: DeptId
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
   useEffect(() => {
-    setUsername(available[0]?.username || "")
-    setPassword(available[0]?.password || "")
+    const keep = accounts.find((a) => a.username === username && a.dept === dept && a.apps.includes(kind))
+    setUsername(keep?.username || available[0]?.username || "")
+    setPassword(keep?.password || available[0]?.password || "")
     setError("")
   }, [dept, kind])
 
@@ -151,11 +157,16 @@ function Login({ dept, kind, onKind, onDept, onBack, onSuccess }: { dept: DeptId
             <div><span>Demo accounts · {info.name}</span><i /></div>
             <p>Choose a role to fill the details</p>
             <div className="demo-chips">
-              {available.map((a) => (
-                <button type="button" key={a.username} className={a.username === username ? "active" : ""} onClick={() => { setUsername(a.username); setPassword(a.password); setError("") }}>
-                  {a.role}
-                </button>
-              ))}
+              {/* Every role of the department, so the chip count matches the landing card; roles on the other app carry a tag and switch to it. */}
+              {accounts.filter((a) => a.dept === dept).map((a) => {
+                const other = !a.apps.includes(kind)
+                return (
+                  <button type="button" key={a.username} title={officialTitle(a.role)} className={`${a.username === username ? "active" : ""} ${other ? "other-app" : ""}`} onClick={() => { if (other) onKind(a.apps[0]); setUsername(a.username); setPassword(a.password); setError("") }}>
+                    {a.role}
+                    {other && <em className="chip-tag">{a.apps[0] === "mobile" ? "Mobile app" : "Web"}</em>}
+                  </button>
+                )
+              })}
             </div>
           </div>
         </form>
@@ -175,8 +186,14 @@ export default function App() {
   const persist = (s: Session) => window.sessionStorage.setItem("qbs-session", JSON.stringify(s))
   // Shared engine: raise findings for records submitted before it existed, escalate overdue items.
   useEffect(() => {
-    bootEngine()
-    const timer = window.setInterval(bootEngine, 60000)
+    const boot = () => {
+      bootEngine()
+      escalationSweep()
+      syncMaintenanceApprovals()
+    }
+    boot()
+    document.body.classList.toggle("no-demo", !demoMode())
+    const timer = window.setInterval(boot, 60000)
     return () => window.clearInterval(timer)
   }, [])
   useEffect(() => {
@@ -228,6 +245,8 @@ export default function App() {
     openLogin(dept, mode === "mobile" ? "mobile" : "web")
   }
   function changeDemoRole(nextRole: string) {
+    // DEMO_MODE off: no role switching — each step is signed by a user who signed in with that role.
+    if (!demoMode()) return
     const next = accountFor(nextRole)
     if (!next) return
     const nextMode = next.apps.includes(mode as AppKind) ? mode : next.apps[0]

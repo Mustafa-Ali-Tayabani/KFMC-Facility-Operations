@@ -1,3 +1,5 @@
+import { logEvent } from "./events"
+import { signOverdue } from "./forms-data"
 /**
  * Connects the digital forms to the shared engine: a submitted form with out-of-limit readings or
  * "Not done" steps raises NCRs (and a work order when equipment is at fault), a returned form
@@ -48,12 +50,25 @@ function routeFinding(db: EngineDb, rec: FormRecord, t: FormTemplate, s: number,
   const inspector = t.chain[0].roles[0]
   // Nobody checks their own work: when the inspector also owns the fix, the form's KFMC verifier checks it.
   const checker = info.role === inspector ? t.chain[t.chain.length - 1].roles[0] : inspector
+  // Food v2 event bus: a dirty pantry / fridge and a pest sighting are cross-department events to Housekeeping.
+  if (routed.route === "pest") {
+    const [, next, created] = ensureTask(db, {
+      key, title: `UV & fumigation request · ${where}`, dept: "housekeeping", location: where, source, role: "Supervisor",
+      due: new Date(Date.now() + 8 * 3600000).toISOString(), priority: "Urgent", formId: "hk-uv-fumigation", formHeader: { area: where },
+      note: `${t.code} finding: ${row}${obs ? ` — ${obs}` : ""}. The visit record comes back to the Food pest sheet.`, verifierRole: checker,
+    }, actor)
+    if (created) logEvent("pest.sighted", `Pest sighted · ${where}: ${row}`, actor, [`Housekeeping: UV & fumigation request for ${where}`], { type: "form", id: rec.id, ref: rec.ref })
+    return [next, created ? "task" : ""]
+  }
   if (info.kind === "task") {
+    const pantry = routed.route === "housekeeping"
     const [, next, created] = ensureTask(db, {
       key, title: `${routed.action} · ${where}`, dept: info.dept, location: where, source, role: info.role,
       due: new Date(Date.now() + 4 * 3600000).toISOString(), priority: "High",
+      ...(pantry ? { formId: "hk-ward-hallway", formHeader: { area: where } } : {}),
       note: `${t.code} finding: ${row}${obs ? ` — ${obs}` : ""}`, verifierRole: checker,
     }, actor)
+    if (created && pantry) logEvent("ward.pantry_issue", `Pantry / fridge issue on ${where}: ${row}`, actor, [`Housekeeping: service request on the ward hallway & pantry checklist (${where})`], { type: "form", id: rec.id, ref: rec.ref })
     return [next, created ? "task" : ""]
   }
   if (info.kind === "ncr") {
@@ -65,8 +80,8 @@ function routeFinding(db: EngineDb, rec: FormRecord, t: FormTemplate, s: number,
     return [next, created ? "ncr" : ""]
   }
   const [, next, created] = ensureRequest(db, {
-    key, kind: routed.route === "pest" ? "Service request" : "Work order", fromDept: "food", toDept: "support", source,
-    location: where, category: routed.route === "pest" ? "Pest control" : "Equipment repair", priority: routed.route === "pest" ? "Urgent" : "High",
+    key, kind: "Work order", fromDept: "food", toDept: "support", source,
+    location: where, category: "Equipment repair", priority: "High",
     title: `${routed.action} · ${where}`, description: `${t.code} finding: ${row}${obs ? ` — ${obs}` : ""}`, requesterRole: inspector, requester: rec.createdBy,
   }, actor)
   return [next, created ? "request" : ""]
@@ -75,9 +90,10 @@ function routeFinding(db: EngineDb, rec: FormRecord, t: FormTemplate, s: number,
 /** Who corrects and who verifies a finding on each kind of form (verifier is always KFMC). */
 export function ncrRoles(t: FormTemplate): { owner: string; verifiers: string[] } {
   if (t.dept === "housekeeping") return { owner: "Supervisor", verifiers: ["Housekeeping Section Head"] }
-  if (t.category === "Patient meals") return { owner: "Nutrition Supervisor", verifiers: ["Food Safety Section"] }
-  if (t.category === "Stores") return { owner: "Food Safety Officer", verifiers: ["Food Safety Section"] }
-  return { owner: "Food Safety Specialist", verifiers: ["Food Safety Section"] }
+  // Food v2 §1: the form's owner corrects; the Food Safety Specialist closes it with evidence (KFMC when the owner is the Specialist).
+  const owner = t.chain[0]?.roles[0] || "Food Safety Specialist"
+  if (owner === "Food Safety Specialist") return { owner, verifiers: ["Food Safety Section"] }
+  return { owner, verifiers: ["Food Safety Specialist"] }
 }
 /** Sample severity scale — Pending KFMC confirmation. */
 export const severityOf = (t: FormTemplate): Severity => (t.category === "CCP records" ? "Critical" : t.category === "OPRP records" ? "Major" : "Minor")
@@ -233,8 +249,19 @@ export function onFormEvent(rec: FormRecord, actor: Actor, action: string, comme
  * submitted before the engine existed (sample data), so the registers are not empty and agree
  * with the forms. Runs once.
  */
+/** Section 1 time limits: an overdue sign-off reminds the current signer once and shows on the Support Services dashboard. */
+function escalateSignoffs() {
+  const KEY = "kfmc-signoff-escalated"
+  const done = new Set<string>(JSON.parse(localStorage.getItem(KEY) || "[]"))
+  const due = loadForms().records.filter((r) => r.status === "In review").map((r) => ({ r, t: templateOf(r) })).filter((x) => x.t && signOverdue(x.t, x.r) && !done.has(`${x.r.id}:${x.r.step}`))
+  if (!due.length) return
+  updateEngine((e) => due.reduce((n, { r, t }) => t!.chain[r.step].roles.reduce((m, role) => notify(m, role, "sla", `Overdue sign-off · ${r.ref} ${t!.code} — waiting for ${t!.chain[r.step].title} since ${new Date(r.signatures[r.signatures.length - 1]?.at || r.createdAt).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}`, { type: "form", id: r.id }), n), e))
+  due.forEach(({ r }) => done.add(`${r.id}:${r.step}`))
+  localStorage.setItem(KEY, JSON.stringify([...done].slice(-2000)))
+}
 export function bootEngine() {
   ensurePpmOrders()
+  escalateSignoffs()
   const db = loadEngine()
   if (db.backfilled) {
     const escalated = escalateOverdue(db)

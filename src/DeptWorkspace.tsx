@@ -14,17 +14,21 @@ import {
   ResidentsView,
   UtilitiesView,
   NoticesView,
-  noticeAudience,
+  unreadFor,
   UnitsView,
   WaitingListView,
   overdueEvacuations,
   useHousing,
 } from "./HousingViews"
-import { isLive, stagesFor, type RequestKind } from "./housing-data"
+import { DocumentsView, HousingAuditView, HrDashboard, HrInboxView, MaintDashboard, MaintenanceView, ReportsView, SettingsView, UnitWorkView } from "./HousingExtras"
+import { R_HR, R_MAINT, R_RESIDENT, actsOn, isLive, type RequestKind } from "./housing-data"
+import { housingNav } from "./housing-rules"
+import { CommandDashboard, ComplianceNCView, ContractsView, DailySummaries, EscalationsView, ExecutiveSummary, ExtractsHub, FinanceDashboard, FoodKpisView, HkExtractView, HkOperationsView, ManagementPack, PaymentCertificates, PenaltiesView, SSApprovalsInbox, SSSettings, ScorecardsView, ssNav } from "./SupportViews"
+import { CafeteriaView, EventLog, FoodSettings, OverdueSignoffs, StaffRegisterView } from "./FoodV2Views"
 import Select from "./Select"
 import { LangSwitch, NetSwitch } from "./TopbarTools"
 import { t as tr, tf } from "./i18n"
-import { AuditLogView, CorrectiveActionsView, DemoBanner, EngineBell, MyApprovalsView, MyTasksView, ServiceDeskView, collectApprovals, hasApprovals, hasTasks, type Ctx } from "./SharedViews"
+import { resetDemo, AuditLogView, CorrectiveActionsView, DemoBanner, EngineBell, MyApprovalsView, MyTasksView, ServiceDeskView, collectApprovals, hasApprovals, hasTasks, type Ctx } from "./SharedViews"
 import { OPEN_EVENT, ncrOpen, useEngine, type EngineDept, type OpenTarget } from "./engine"
 import { templateById } from "./forms-data"
 import { CalendarView, ComplianceView, ContractorsView, ExecutiveDashboard, GlobalSearch } from "./GlobalViews"
@@ -49,10 +53,10 @@ const NAV: Record<string, NavItem> = {
   "Waiting List": { key: "Waiting List", label: "Waiting List", icon: "clock", intro: "MAXIMO waiting list ranked by score, with planned units, done plans and plans rejected by residents." },
   Movements: { key: "Movements", label: "Movement Log", icon: "arrow", intro: "New arrivals, live-ins, relocations, live-outs and final exits." },
   Notifications: { key: "Notifications", label: "Notifications", icon: "bell", intro: "Copies of approved accommodation and relocation forms sent to the cc list, and notices to residents." },
-  "Daily Report": { key: "Daily Report", label: "Daily Report", icon: "report", intro: "Per-hospital daily report in the same Masterlist + Movement format the housing groups send today." },
+  "Daily Report": { key: "Daily Report", label: "Housing Daily Report", icon: "report", intro: "Per-hospital daily report in the same Masterlist + Movement format the housing groups send today." },
   Forms: { key: "Forms", label: "Food Safety Records", icon: "clipboard", intro: "HACCP CCP / OPRP and PRP records with critical limits and the Inspected → Noted → Reviewed → Approved chain." },
   "Form Admin": { key: "Form Admin", label: "Forms", icon: "menu", intro: "Form templates, revisions, sign-off chains and who can fill, view or sign each form." },
-  Extract: { key: "Extract", label: "Monthly Extract", icon: "trend", intro: "Monthly catering extract: meal counts × contract prices, penalties and deductions, and the payment sign-off chain." },
+  Extract: { key: "Extract", label: "Catering Extract", icon: "trend", intro: "Monthly catering extract: meal counts × contract prices, penalties and deductions, and the payment sign-off chain." },
   "HK Forms": { key: "HK Forms", label: "Housekeeping Checklists", icon: "clipboard", intro: "Official Zahran / KFMC housekeeping checklists and their sign-off status." },
   "Food Forms": { key: "Food Forms", label: "Food Safety Records", icon: "clipboard", intro: "Food & Nutrition HACCP records across the kitchen, stores and wards." },
   Housing: { key: "Housing", label: "Housing Overview", icon: "building", intro: "Occupancy, requests and evacuations across all housing groups." },
@@ -73,6 +77,31 @@ const NAV: Record<string, NavItem> = {
   Contractors: { key: "Contractors", label: "Contractors", icon: "people", intro: "Contractor profiles, obligations and monthly scorecards from the records: KPIs, SLAs, open findings and repeated failures." },
   Compliance: { key: "Compliance", label: "Compliance & Audits", icon: "shield", intro: "The month's audit pack: every official form, its records, sign-off state, out-of-limit values and audit trail. Every number opens its records." },
   Utilities: { key: "Utilities", label: "Utilities", icon: "trend", intro: "Electricity and water bills per unit. A resident with unpaid bills is not cleared at evacuation (Housing terms 8.10 §6)." },
+  "Unit Work": { key: "Unit Work", label: "Make-ready & Inspections", icon: "wrench", intro: "Units being made ready (checklist with photos), check-out inspections after a move-out, and evacuation inspections (Form 8.3)." },
+  Maintenance: { key: "Maintenance", label: "Maintenance Requests", icon: "wrench", intro: "Residents' maintenance requests: routed to the Maintenance Supervisor, assigned to a technician, confirmed and rated by the resident." },
+  Documents: { key: "Documents", label: "My Documents", icon: "clipboard", intro: "Iqama, family card, contract and marriage certificate with expiry dates. You get a reminder 30 days before a document expires." },
+  "HR Inbox": { key: "HR Inbox", label: "HR Inbox", icon: "inbox", intro: "Movements sent by Housing: acknowledge each record or send a query back. Exit rows carry the damage value and clearance status." },
+  Reports: { key: "Reports", label: "Housing Reports", icon: "trend", intro: "Occupancy trend, vacancy aging, make-ready turnaround, request cycle time, waiting days and monthly movements — each exportable to Excel." },
+  Settings: { key: "Settings", label: "Rules & Settings", icon: "menu", intro: "Eligibility rules, stage targets (SLA) on the Sunday–Thursday week, holidays and the damage price list." },
+  "Approvals Inbox": { key: "Approvals Inbox", label: "Approvals Inbox", icon: "inbox", intro: "Everything waiting for your signature from any department: extracts, Housing overrides and unlocks, damage and penalty waivers, high-value maintenance." },
+  "Compliance & NCs": { key: "Compliance & NCs", label: "Compliance & Non-conformities", icon: "alert", intro: "One list for all departments: Food HACCP breaches, Housekeeping findings and Housing SLA breaches — owner, due date, corrective action, evidence and verification." },
+  Escalations: { key: "Escalations", label: "Escalations", icon: "trend", intro: "The red list and every escalation on the event bus: signer overdue → supervisor → department head → Director → Executive Director." },
+  Scorecards: { key: "Scorecards", label: "Contractor Scorecards", icon: "trend", intro: "Monthly score per contractor from live records; it fills the extract's performance-evaluation penalties." },
+  Contracts: { key: "Contracts", label: "Contracts", icon: "clipboard", intro: "One card per contract: value, period, price list, penalty table and contractor documents with expiry alerts." },
+  Extracts: { key: "Extracts", label: "Monthly Extracts", icon: "report", intro: "Every contract's monthly extract on the same chain model, with period close." },
+  "HK Extract": { key: "HK Extract", label: "Housekeeping Extract", icon: "report", intro: "Zahran housekeeping monthly extract: manpower statement, scorecard deduction, penalties, certification by the Housekeeping Section Head and the payment certificate." },
+  Penalties: { key: "Penalties", label: "Penalties & Waivers", icon: "alert", intro: "Fines per contract and the waivers or disputes raised by contractors." },
+  "Payment Certificates": { key: "Payment Certificates", label: "Payment Certificates", icon: "report", intro: "Approved extracts with their bilingual payment certificate for Finance." },
+  "HK Operations": { key: "HK Operations", label: "Housekeeping Operations", icon: "grid", intro: "Read-only: task board, service requests, staffing and shift coverage, stock alerts." },
+  "Food KPIs": { key: "Food KPIs", label: "Food Patient-meal KPIs", icon: "activity", intro: "Read-only patient-meal KPIs from live records." },
+  "Housing Requests": { key: "Housing Requests", label: "Housing Requests", icon: "clipboard", intro: "Read-only Housing request pipeline: every request with its stage and time limit." },
+  "Management Pack": { key: "Management Pack", label: "Management Pack", icon: "report", intro: "Monthly management pack across all departments — print / PDF or Excel." },
+  "Daily Summaries": { key: "Daily Summaries", label: "Daily Summaries", icon: "report", intro: "Housekeeping and Food daily summaries." },
+  "SS Settings": { key: "SS Settings", label: "Settings", icon: "menu", intro: "DEMO_MODE, optional roles, VAT base, thresholds." },
+  Cafeteria: { key: "Cafeteria", label: "Cafeteria & Staff Meals", icon: "people", intro: "Staff-meal entitlement by KFMC ID — started and ended by Housing movements — and the on-duty meal count that feeds the extract." },
+  "Staff Register": { key: "Staff Register", label: "Staff Register", icon: "people", intro: "Food handlers without a login, kept in the shared People Master: shift, contractor, health-certificate expiry and the last hygiene check." },
+  "Food Settings": { key: "Food Settings", label: "Food Settings", icon: "menu", intro: "The KFMC role flags (Cafeteria Supervisor post, Food Safety Officer merge, executive threshold) and the form ownership matrix." },
+  "Housing Audit": { key: "Housing Audit", label: "Audit Trail", icon: "activity", intro: "Every housing action — who, when, old → new value and comment. Append-only." },
   "Audit Log": { key: "Audit Log", label: "Audit Log", icon: "activity", intro: "Every create, submit, sign, return, assign and close, with who, when, old → new and the reason." },
 }
 const SUPPORT_DESK = ["Support Coordinator", "Support Technician"]
@@ -83,37 +112,33 @@ const myWork = (role: string) => {
 }
 
 function navFor(dept: Props["dept"], role: string): { label: string; items: string[] }[] {
-  if (dept === "housing") {
-    if (role === "Resident") return [{ label: "My housing", items: ["Dashboard", "Requests", "Service Desk", "Notifications"] }]
-    if (role === "HR Representative") return [{ label: "HR", items: ["Requests", "My Approvals"] }]
-    if (role === "Maintenance Supervisor") return [{ label: "Housing", items: ["Dashboard", "Requests", "Units"] }, ...myWork(role), { label: "Service", items: ["Service Desk"] }]
-    return [
-      { label: "Overview", items: ["Dashboard"] },
-      ...myWork(role),
-      { label: "Housing operations", items: ["Requests", "Waiting List", "Movements", "Notifications"] },
-      { label: "Service", items: ["Service Desk"] },
-      { label: "Master data", items: ["Units", "Residents", "Utilities"] },
-      { label: "Reports", items: ["Daily Report"] },
-    ]
-  }
+  // Housing: built from the permission matrix — a role never sees a screen it can't use.
+  if (dept === "housing") return housingNav(role)
   if (dept === "food") {
-    const contract = ["Contractor Management", "Contractor Accountant", "Food Safety Section", "F&N Services Department"].includes(role)
+    const contract = ["Contractor Project Manager", "Contractor Accountant", "Food Safety Section", "KFMC Head of F&N Section"].includes(role)
     const screens = cateringScreens(role)
     const pick = (keys: string[]) => keys.filter((k) => screens.includes(k))
     const groups = [
       { label: "Daily operation", items: pick(["Daily Operation", "Production Board", "Trays & Distribution", "Catering Report"]) },
       { label: "Patients & stores", items: pick(["Patients & Diets", "Menus & Recipes", "Stores & Inventory"]) },
     ].filter((g) => g.items.length)
+    const light = ["Food Server", "Ward Nurse"].includes(role)
+    const cafe = ["Cafeteria Supervisor", "Head Chef", "Food Safety Section", "Contractor Project Manager"].includes(role)
+    const register = ["Food Safety Specialist", "Head Chef", "Food Safety Section", "Contractor Project Manager", "Nutrition Supervisor", "Cafeteria Supervisor"].includes(role)
+    if (light) return [{ label: "My work", items: ["Dashboard", ...myWork(role).flatMap((g) => g.items).filter((x) => x !== "Calendar"), ...groups.flatMap((g) => g.items)] }]
     return [
       { label: "Overview", items: ["Dashboard"] },
       ...myWork(role),
       ...groups,
-      { label: "Food safety", items: [...pick(["Monitoring Centre"]), "Forms", ...(role === "Contractor Accountant" ? [] : ["Corrective Actions"]), ...pick(["Equipment & Calibration"])] },
+      ...(cafe ? [{ label: "Cafeteria", items: ["Cafeteria"] }] : []),
+      { label: "Food safety", items: [...pick(["Monitoring Centre"]), "Forms", ...(role === "Contractor Accountant" ? [] : ["Corrective Actions"]), ...pick(["Equipment & Calibration"]), ...(register ? ["Staff Register"] : [])] },
       { label: "Service", items: ["Service Desk"] },
       ...(contract ? [{ label: "Contract", items: ["Extract"] }] : []),
-      ...(isFormAdmin("food", role) ? [{ label: "Settings", items: ["Form Admin", "Compliance", "Contractors", "Audit Log"] }] : []),
+      ...(isFormAdmin("food", role) ? [{ label: "Settings", items: ["Form Admin", "Food Settings", "Compliance", "Contractors", "Audit Log"] }] : []),
     ]
   }
+  const ss = ssNav(role)
+  if (ss) return ss
   if (SUPPORT_DESK.includes(role)) return [{ label: "Overview", items: ["Dashboard"] }, ...myWork(role), { label: "Support services", items: ["Service Desk", "Corrective Actions", ...(role === "Support Coordinator" ? ["Contractors"] : [])] }]
   return [
     { label: "Overview", items: ["Dashboard"] },
@@ -136,6 +161,8 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
   const [toast, setToast] = useState("")
   const [menu, setMenu] = useState(false)
   const [intent, setIntent] = useState<RequestKind | undefined>()
+  const [reqFilter, setReqFilter] = useState<string | undefined>()
+  const [reqSeq, setReqSeq] = useState(0)
   const [housing, saveHousing] = useHousing()
   const [forms] = useForms()
   const engine = useEngine()
@@ -164,7 +191,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     if (!items.includes(active)) setActive(items.includes("Dashboard") ? "Dashboard" : items[0])
   }, [role])
   useEffect(() => {
-    if (active !== "Requests") setIntent(undefined)
+    if (active !== "Requests") { setIntent(undefined); setReqFilter(undefined) }
     window.history.replaceState(null, "", `#${encodeURIComponent(active)}`)
   }, [active])
   useEffect(() => {
@@ -176,13 +203,36 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     saveHousing(next)
     setToast(msg)
   }
-  const nav = NAV[active] || NAV.Dashboard
+  /** Food v2: owners see "My forms today", followers "Waiting for my signature". */
+  const FOOD_LABELS: Record<string, string> = { "My Tasks": "My forms today", "My Approvals": "Waiting for my signature" }
+  const labelOf = (key: string) => (dept === "food" && FOOD_LABELS[key]) || NAV[key].label
+  const nav0 = NAV[active] || NAV.Dashboard
+  const nav = { ...nav0, label: labelOf(nav0.key) }
   const accounts = rolesOf(dept)
-  const housingQueue = housing.requests.filter((q) => q.status === "In progress" && stagesFor(q.kind)[q.stage]?.roles.includes(role)).length
-  const unreadNotices = dept === "housing" ? (housing.notices || []).filter(noticeAudience(role, person)).filter((n) => !n.read).length : 0
+  const actor = { role, person }
+  const meId = housing.residents.find((r) => r.name === person)?.id
+  const housingQueue = housing.requests.filter((q) => actsOn(q, role, meId)).length
+  const unreadNotices = dept === "housing" ? unreadFor(housing, role, person) : 0
+  /** "Requests?overdue" opens the Requests list on a filter. */
+  const go = (m: string) => {
+    const [key, filter] = m.split("?")
+    setReqFilter(filter)
+    if (key === "Requests") setReqSeq((n) => n + 1)
+    setActive(key)
+  }
+  const openRequest = (id: string) => {
+    const screen = dept === "executive" ? "Housing Requests" : "Requests"
+    rememberOpen("request", id, screen)
+    go(screen)
+  }
+  const housingBadge = (key: string) =>
+    key === "Unit Work" ? housing.units.filter((u) => u.status === "Make-ready" || u.status === "Vacant – pending check-out").length + housing.requests.filter((q) => q.kind === "Evacuation" && q.status === "In progress" && q.stage === 1).length
+    : key === "HR Inbox" ? housing.movements.filter((m) => m.sentToHR && !m.hr).length
+    : key === "Maintenance" ? housing.maintenance.filter((m) => (role === R_MAINT ? m.status === "Submitted" || m.status === "Assigned" : role === R_RESIDENT ? m.residentId === meId && m.status === "Fixed" : false)).length
+    : 0
   const approvals = items.includes("My Approvals") ? collectApprovals(engine, forms.records, role, setActive).length : 0
   const openNcrs = engine.ncrs.filter((n) => ncrOpen(n) && (n.ownerRole === role || n.assignee === role)).length
-  const badge = (key: string) => (key === "Requests" ? housingQueue : key === "Notifications" ? unreadNotices : key === "My Approvals" ? approvals : key === "Corrective Actions" ? openNcrs : 0)
+  const badge = (key: string) => (key === "Requests" ? housingQueue : key === "Notifications" ? unreadNotices : key === "My Approvals" ? approvals : key === "Corrective Actions" ? openNcrs : dept === "housing" ? housingBadge(key) : 0)
   const ctx: Ctx = { role, person, dept: engineDept, mobile, onToast: setToast, onNavigate: setActive, onSwitchRole: onRoleChange }
   const shared =
     active === "My Tasks" ? <MyTasksView key={role} {...ctx} />
@@ -207,26 +257,51 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
   let content: ReactNode = shared
   if (shared) {
     /* shared screen */
-  } else if (dept === "housing") {
-    if (active === "Dashboard") content = role === "Resident" ? <ResidentHome db={housing} person={person} onNavigate={setActive} onCreate={(kind) => { setIntent(kind); setActive("Requests") }} /> : <HousingDashboard db={housing} onNavigate={setActive} />
-    else if (active === "Units") content = <UnitsView db={housing} role={role} onSave={commitHousing} />
-    else if (active === "Residents") content = <ResidentsView db={housing} role={role} onSave={commitHousing} />
-    else if (active === "Requests") content = <RequestsView key={intent || "list"} db={housing} role={role} person={person} mobile={mobile} onSave={commitHousing} initialCreate={intent} onSwitchRole={onRoleChange} />
-    else if (active === "Waiting List") content = <WaitingListView db={housing} role={role} onSave={commitHousing} />
-    else if (active === "Movements") content = <MovementsView db={housing} role={role} onSave={commitHousing} />
-    else if (active === "Daily Report") content = <DailyReportView db={housing} role={role} onSave={commitHousing} />
-    else if (active === "Utilities") content = <UtilitiesView db={housing} role={role} onSave={commitHousing} />
-    else if (active === "Notifications") content = <NoticesView db={housing} role={role} person={person} onSave={commitHousing} />
+  } else if (dept === "housing" && items.includes(active)) {
+    if (active === "Dashboard") content = role === R_RESIDENT ? <ResidentHome db={housing} actor={actor} onNavigate={go} onOpenRequest={openRequest} onCreate={(kind) => { setIntent(kind); go("Requests") }} /> : role === R_HR ? <HrDashboard db={housing} onNavigate={go} /> : role === R_MAINT ? <MaintDashboard db={housing} onNavigate={go} /> : <HousingDashboard db={housing} role={role} onNavigate={go} onOpenRequest={openRequest} />
+    else if (active === "Units") content = <UnitsView db={housing} actor={actor} onSave={commitHousing} />
+    else if (active === "Residents") content = <ResidentsView db={housing} actor={actor} onSave={commitHousing} />
+    else if (active === "Requests") content = <RequestsView key={`${intent || "list"}-${reqSeq}`} db={housing} actor={actor} mobile={mobile} onSave={commitHousing} initialCreate={intent} initialFilter={reqFilter} onSwitchRole={onRoleChange} />
+    else if (active === "Waiting List") content = <WaitingListView db={housing} actor={actor} onSave={commitHousing} onOpenRequest={openRequest} />
+    else if (active === "Movements") content = <MovementsView db={housing} actor={actor} onSave={commitHousing} />
+    else if (active === "Daily Report") content = <DailyReportView db={housing} actor={actor} onSave={commitHousing} />
+    else if (active === "Utilities") content = <UtilitiesView db={housing} actor={actor} onSave={commitHousing} />
+    else if (active === "Notifications") content = <NoticesView db={housing} actor={actor} onSave={commitHousing} />
+    else if (active === "Unit Work") content = <UnitWorkView db={housing} actor={actor} onSave={commitHousing} onOpenRequest={openRequest} />
+    else if (active === "Maintenance") content = <MaintenanceView db={housing} actor={actor} onSave={commitHousing} />
+    else if (active === "Documents") content = <DocumentsView db={housing} actor={actor} onSave={commitHousing} />
+    else if (active === "HR Inbox") content = <HrInboxView db={housing} actor={actor} onSave={commitHousing} />
+    else if (active === "Reports") content = <ReportsView db={housing} />
+    else if (active === "Settings") content = <SettingsView key={JSON.stringify(housing.settings).length} db={housing} actor={actor} onSave={commitHousing} />
+    else if (active === "Housing Audit") content = <HousingAuditView db={housing} />
   } else if (dept === "food") {
     if (active === "Dashboard") content = <FormsSummary forms={forms} dept="food" role={role} onNavigate={setActive} title="Food & Nutrition · today" />
     else if (active === "Forms") content = <FormsModule key={role} dept="food" role={role} person={person} mobile={mobile} onToast={setToast} onSwitchRole={onRoleChange} />
     else if (active === "Extract") content = <MonthlyExtract role={role} person={person} onToast={setToast} onSwitchRole={onRoleChange} />
     else if (active === "Form Admin" && isFormAdmin("food", role)) content = <FormAdmin dept="food" role={role} person={person} onToast={setToast} />
+    else if (active === "Cafeteria") content = <CafeteriaView role={role} onNavigate={setActive} />
+    else if (active === "Staff Register") content = <StaffRegisterView />
+    else if (active === "Food Settings") content = <FoodSettings actor={actor} />
   } else {
-    if (active === "Dashboard") content = <><ExecutiveDashboard ctx={ctx} /><ExecutiveOverview housing={housing} forms={forms} onNavigate={setActive} /></>
+    if (active === "Dashboard") content = role === "Support Services Director" ? <><CommandDashboard ctx={ctx} /><ExecutiveDashboard ctx={ctx} /><OverdueSignoffs /><EventLog limit={12} /></> : role === "Executive Director of Operations" ? <ExecutiveSummary ctx={ctx} /> : role === "Support Services Accountant" ? <FinanceDashboard ctx={ctx} /> : role === "Quality / Infection Control Officer" ? <ComplianceNCView ctx={ctx} /> : role === "Contract Administrator" ? <ContractsView ctx={ctx} /> : <><ExecutiveDashboard ctx={ctx} /><OverdueSignoffs /><EventLog limit={12} /><ExecutiveOverview housing={housing} forms={forms} onNavigate={setActive} /></>
+    else if (active === "Approvals Inbox") content = <SSApprovalsInbox ctx={ctx} />
+    else if (active === "Compliance & NCs") content = <ComplianceNCView ctx={ctx} />
+    else if (active === "Escalations") content = <EscalationsView ctx={ctx} />
+    else if (active === "Scorecards") content = <ScorecardsView />
+    else if (active === "Contracts") content = <ContractsView ctx={ctx} />
+    else if (active === "Extracts") content = <ExtractsHub ctx={ctx} />
+    else if (active === "HK Extract") content = <HkExtractView ctx={ctx} />
+    else if (active === "Penalties") content = <PenaltiesView ctx={ctx} />
+    else if (active === "Payment Certificates") content = <PaymentCertificates />
+    else if (active === "HK Operations") content = <HkOperationsView ctx={ctx} />
+    else if (active === "Food KPIs") content = <FoodKpisView ctx={ctx} />
+    else if (active === "Housing Requests") content = <RequestsView db={housing} actor={actor} mobile={mobile} onSave={commitHousing} initialFilter="all" />
+    else if (active === "Management Pack") content = <ManagementPack />
+    else if (active === "Daily Summaries") content = <DailySummaries ctx={ctx} />
+    else if (active === "SS Settings") content = <SSSettings ctx={ctx} />
     else if (active === "HK Forms") content = <FormsModule key="hk" dept="housekeeping" role={role} person={person} mobile={mobile} tab="records" onToast={setToast} onSwitchRole={onRoleChange} />
     else if (active === "Food Forms") content = <FormsModule key="fn" dept="food" role={role} person={person} mobile={mobile} tab="records" onToast={setToast} onSwitchRole={onRoleChange} />
-    else if (active === "Housing") content = <HousingDashboard db={housing} onNavigate={(m) => setActive(m === "Units" || m === "Requests" || m === "Waiting List" ? "Housing" : m)} />
+    else if (active === "Housing") content = <HousingDashboard db={housing} role={role} onOpenRequest={openRequest} onNavigate={(m) => setActive(m.startsWith("Requests") && items.includes("Housing Requests") ? "Housing Requests" : ["Units", "Requests", "Waiting List", "Requests?overdue"].includes(m) ? "Housing" : m.split("?")[0])} />
     else if (active === "Extract") content = <MonthlyExtract role={role} person={person} onToast={setToast} onSwitchRole={onRoleChange} />
     else if (active === "Daily Report") content = <DailyReportView db={housing} />
   }
@@ -250,7 +325,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
                 {g.items.map((key) => (
                   <button key={key} className={active === key ? "selected" : ""} onClick={() => setActive(key)}>
                     <span><Icon name={NAV[key].icon} size={17} /></span>
-                    {NAV[key].label}
+                    {labelOf(key)}
                     {badge(key) > 0 && <b>{badge(key)}</b>}
                   </button>
                 ))}
@@ -296,6 +371,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
                 {accounts.map((a) => <option key={a.role}>{a.role}</option>)}
               </Select>
               {accounts.find((a) => a.role === role)?.apps.includes("mobile") && <button onClick={() => onSwitch("mobile")}>{tr("Mobile view")}</button>}
+              <ResetDemo />
               <span className="ops-avatar" title={person}>{person.replace(/^(Dr\.|Eng\.|Chef) /, "").split(" ").map((s) => s[0]).slice(0, 2).join("")}</span>
               <button onClick={onSignOut}>{tr("Sign out")}</button>
             </div>
@@ -316,10 +392,10 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
         </main>
         {mobile && (
           <nav className="m-tabbar" aria-label="Primary">
-            {items.slice(0, 4).map((key) => (
+            {items.slice(0, role === R_RESIDENT ? 5 : 4).map((key) => (
               <button key={key} className={`m-tab ${active === key && !menu ? "selected" : ""}`} onClick={() => { setActive(key); setMenu(false) }}>
                 <span><Icon name={NAV[key].icon} size={21} /></span>
-                <b>{key === "Dashboard" ? "Home" : NAV[key].label.replace(/^My /, "").split(" ")[0]}</b>
+                <b>{key === "Dashboard" ? "Home" : labelOf(key).replace(/^My /, "").split(" ")[0]}</b>
               </button>
             ))}
             {accounts.find((a) => a.role === role)?.apps.includes("web") && (
@@ -336,6 +412,11 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
   )
 }
 
+/** Demo data control in the role menu (feature K). */
+function ResetDemo() {
+  return <button className="hx-reset" title={tr("Clear every change made in this browser and start from the demo data again")} onClick={resetDemo}>{tr("Reset demo data")}</button>
+}
+
 function ExecutiveOverview({ housing, forms, onNavigate }: { housing: ReturnType<typeof useHousing>[0]; forms: ReturnType<typeof useForms>[0]; onNavigate: (m: string) => void }) {
   const live = housing.units.filter(isLive)
   const occ = live.filter((u) => u.status === "Occupied").length
@@ -346,7 +427,7 @@ function ExecutiveOverview({ housing, forms, onNavigate }: { housing: ReturnType
     { dept: "food" as const, key: "Food Forms" },
   ].map(({ dept, key }) => {
     const recs = forms.records.filter((r) => r.ref.startsWith(dept === "housekeeping" ? "HK" : "FN"))
-    return { dept, key, review: recs.filter((r) => r.status === "In review").length, approved: recs.filter((r) => r.status === "Approved").length, returned: recs.filter((r) => r.status === "Returned").length, total: recs.length }
+    return { dept, key, review: recs.filter((r) => r.status === "In review").length, approved: recs.filter((r) => r.status === "Approved").length, returned: recs.filter((r) => r.status === "Returned").length, draft: recs.filter((r) => r.status === "Draft").length, rejected: recs.filter((r) => r.status === "Rejected").length, total: recs.length }
   })
   return (
     <div className="hs-dash">
@@ -357,7 +438,7 @@ function ExecutiveOverview({ housing, forms, onNavigate }: { housing: ReturnType
             <button key={c.dept} className="ops-panel exec-card" style={{ ["--dept" as string]: info.color }} onClick={() => onNavigate(c.key)}>
               <span className="eyebrow">{info.name} · {info.contractor}</span>
               <strong>{c.total} records</strong>
-              <small>{c.review} awaiting sign-off · {c.returned} returned · {c.approved} approved</small>
+              <small>{c.draft} draft + {c.review} awaiting sign-off + {c.returned} returned + {c.rejected} rejected + {c.approved} approved = {c.total}</small>
               <span className="hs-bar"><i style={{ width: `${c.total ? (c.approved / c.total) * 100 : 0}%` }} /></span>
             </button>
           )

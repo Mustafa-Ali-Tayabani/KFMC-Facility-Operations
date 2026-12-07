@@ -232,9 +232,17 @@ export const defaultUtilityTypes = (): UtilityType[] => [
 ]
 /** One charge on a bill: the utility, the consumption read from the meter or statement (optional) and the SAR amount. */
 export type BillLine = { type: string; reading?: number; amount: number }
-export type UtilityBill = { id: string; unitId: string; residentId: string; month: string; lines: BillLine[]; source?: "Seed" | "Manual" | "Import"; addedBy?: string; addedAt?: string; paid?: { at: string; by: string } }
+export type UtilityBill = { id: string; unitId: string; residentId: string; month: string; lines: BillLine[]; /** Payment due date (YYYY-MM-DD). */ due?: string; source?: "Seed" | "Manual" | "Import"; addedBy?: string; addedAt?: string; paid?: { at: string; by: string } }
 export const billTotal = (b: Pick<UtilityBill, "lines">) => Math.round(b.lines.reduce((n, l) => n + l.amount, 0) * 100) / 100
 export const billAmount = (b: Pick<UtilityBill, "lines">, type: string) => b.lines.find((l) => l.type === type)
+/** Default due date: the 15th of the month after the billing month. Pending KFMC confirmation. */
+export const defaultDue = (month: string) => { const [y, m] = month.split("-").map(Number); const d = new Date(Date.UTC(y, m, 15)); return d.toISOString().slice(0, 10) }
+/** Whole days past the due date for an unpaid bill (0 when not overdue). */
+export const daysOverdue = (b: Pick<UtilityBill, "due" | "month" | "paid">, today = new Date().toISOString().slice(0, 10)) => {
+  if (b.paid) return 0
+  const due = b.due || defaultDue(b.month)
+  return today > due ? Math.round((Date.parse(today) - Date.parse(due)) / 86400000) : 0
+}
 export const utilityTypes = (db: Pick<HousingDb, "settings">) => db.settings.utilityTypes || defaultUtilityTypes()
 
 /* ───────────── Maintenance requests (feature F) ───────────── */
@@ -804,7 +812,7 @@ export function seedBills(db: Pick<HousingDb, "units" | "residents">): UtilityBi
       { type: "sewage", reading: m3, amount: m3 * 2 },
     ]
     if (i % 3 === 0) lines.push({ type: "gas", reading: 6 + (i % 9), amount: (6 + (i % 9)) * 1.5 })
-    out.push({ id: `B-${r.id}-${month}`, unitId: r.unitId!, residentId: r.id, month, lines, source: "Seed", ...(unpaid ? {} : { paid: { at: `${month}-25T10:00:00Z`, by: "Payroll deduction" } }) })
+    out.push({ id: `B-${r.id}-${month}`, unitId: r.unitId!, residentId: r.id, month, lines, due: defaultDue(month), source: "Seed", ...(unpaid ? {} : { paid: { at: `${month}-25T10:00:00Z`, by: "Payroll deduction" } }) })
   }))
   return out
 }

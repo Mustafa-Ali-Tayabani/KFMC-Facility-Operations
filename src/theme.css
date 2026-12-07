@@ -471,3 +471,10 @@
 .ct-who { display: block; font-size: 12px; color: #475467; margin-top: 2px; }
 .ops-mobile .ct-todo li { grid-template-columns: 1fr; gap: 6px; }
 .ops-mobile .ct-todo > header { flex-direction: column; align-items: stretch; }
+/* Mobile: board stages stacked top to bottom; an empty stage collapses to its heading. */
+.ops-mobile .ct-board { grid-template-columns: 1fr; overflow: visible; gap: 10px; }
+.ops-mobile .ct-col { min-height: 0; }
+.ops-mobile .ct-col:not(:has(.ct-cardwrap)) { padding: 8px 10px; }
+.ops-mobile .ct-col:not(:has(.ct-cardwrap)) header { color: #98a2b3; }
+.ops-mobile .ct-next-act { flex-direction: column; align-items: stretch; }
+.ops-mobile .ct-next-act button { width: 100%; justify-content: center; }

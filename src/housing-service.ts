@@ -10,7 +10,7 @@ import { emit } from "./events"
 import { requestApproval } from "./ss-data"
 import {
   R_ADMIN, R_COORD, R_HPRR, R_HR, R_MAINT, R_PLAN, R_RESIDENT, R_SUP,
-  actsOn, ccList, currentSigners, nextRegisterRef, stagesFor, unitName, unpaidBills, officialTitle, billTotal, utilityTypes,
+  actsOn, ccList, currentSigners, nextRegisterRef, stagesFor, unitName, unpaidBills, officialTitle, billTotal, utilityTypes, defaultDue,
   type BillLine, type UtilityBill,
   type HousingAudit, type HousingDb, type HousingRequest, type HousingSettings, type Inspection, type InspectionItem, type MaintCategory, type MaintRequest,
   type Movement, type MovementType, type Photo, type PlanDecision, type Resident, type ResidentDoc, type DocType, type Unit, type UnitStatus, type UnitUse, type WaitingEntry,
@@ -650,7 +650,7 @@ const occupantOf = (db: HousingDb, unitId: string) => {
   const u = db.units.find((x) => x.id === unitId)
   return db.residents.find((r) => r.id === u?.residentId) || db.residents.find((r) => r.unitId === unitId)
 }
-export type BillInput = { unitId: string; month: string; lines: BillLine[] }
+export type BillInput = { unitId: string; month: string; lines: BillLine[]; due?: string }
 /**
  * Adds a month's utility charges to a unit. A unit has one bill per month: charges for a type that
  * is already on the unpaid bill replace it (a corrected statement), new types are added. A paid bill
@@ -662,6 +662,8 @@ export function saveBill(db: HousingDb, actor: Actor, f: BillInput, source: "Man
   if (f.month > now().slice(0, 7)) return fail(db, "The billing month can't be in the future.")
   const u = db.units.find((x) => x.id === f.unitId)
   if (!u) return fail(db, "Choose the unit.")
+  if (f.due && (!/^\d{4}-\d{2}-\d{2}$/.test(f.due) || isNaN(Date.parse(f.due)))) return fail(db, `Due date "${f.due}" is not a date (YYYY-MM-DD).`)
+  if (f.due && f.due < `${f.month}-01`) return fail(db, "The due date can't be before the billing month.")
   const r = occupantOf(db, u.id)
   if (!r) return fail(db, `${unitName(db, u.id)} has no resident to bill.`)
   const types = utilityTypes(db)
@@ -675,7 +677,7 @@ export function saveBill(db: HousingDb, actor: Actor, f: BillInput, source: "Man
   const existing = db.bills.find((b) => b.unitId === u.id && b.month === f.month && b.residentId === r.id)
   if (existing?.paid) return fail(db, `${unitName(db, u.id)} · ${f.month} is already paid — it can't be changed.`)
   const merged: BillLine[] = existing ? [...existing.lines.filter((l) => !lines.some((n) => n.type === l.type)), ...lines] : lines
-  const bill: UtilityBill = { ...(existing || { id: `B-${r.id}-${f.month}`, unitId: u.id, residentId: r.id, month: f.month }), lines: merged, source, addedBy: actor.person, addedAt: now() }
+  const bill: UtilityBill = { ...(existing || { id: `B-${r.id}-${f.month}`, unitId: u.id, residentId: r.id, month: f.month }), lines: merged, due: f.due || existing?.due || defaultDue(f.month), source, addedBy: actor.person, addedAt: now() }
   const d = { ...db, bills: existing ? db.bills.map((b) => (b.id === existing.id ? bill : b)) : [bill, ...db.bills] }
   const what = lines.map((l) => `${types.find((t) => t.key === l.type)!.label} SAR ${l.amount}`).join(" · ")
   return { db: addAudit(d, actor, "resident", r.id, r.name, `Utility bill ${f.month} ${existing ? "updated" : "added"} (${source.toLowerCase()})`, { comment: what }), msg: `${unitName(db, u.id)} · ${f.month} ${existing ? "updated" : "saved"} — SAR ${billTotal(bill)}` }
@@ -698,7 +700,7 @@ function csvCells(line: string) {
 }
 /**
  * Imports a CSV of utility charges — one row per unit, month and type:
- * month, unit, type, consumption, amount. The unit is the full unit name as the app shows it
+ * month, unit, type, consumption, amount and optionally due (YYYY-MM-DD). The unit is the full unit name as the app shows it
  * (e.g. "G-34 · 204-A") or the unit id; the type is the label or key. A blank amount is worked out
  * from consumption × the type's rate. Good rows are saved; bad rows are listed and skipped.
  */
@@ -709,7 +711,7 @@ export function importBills(db: HousingDb, actor: Actor, text: string): Out & { 
   if (rows.length < 2) return { ...fail(db, "The file has no rows. Use the template: month, unit, type, consumption, amount."), problems, saved: 0 }
   const head = rows[0].map((h) => norm(h))
   const col = (...names: string[]) => head.findIndex((h) => names.some((n) => h.startsWith(n)))
-  const ci = { month: col("month"), unit: col("unit"), type: col("type", "utility"), reading: col("consumption", "reading", "usage"), amount: col("amount", "sar") }
+  const ci = { month: col("month"), unit: col("unit"), type: col("type", "utility"), reading: col("consumption", "reading", "usage"), amount: col("amount", "sar"), due: col("due", "duedate") }
   if (ci.month < 0 || ci.unit < 0 || ci.type < 0 || (ci.amount < 0 && ci.reading < 0)) return { ...fail(db, "Missing columns. The header must have month, unit, type and consumption and/or amount."), problems, saved: 0 }
   const byName = new Map<string, string>()
   db.units.forEach((u) => { byName.set(norm(unitName(db, u.id)), u.id); byName.set(norm(u.id), u.id) })
@@ -727,8 +729,10 @@ export function importBills(db: HousingDb, actor: Actor, text: string): Out & { 
     if (reading !== undefined && !(reading >= 0)) return problems.push(`Row ${line}: consumption "${r[ci.reading]}" is not a number`)
     const amount = rawAmount !== "" && rawAmount !== undefined ? Number(rawAmount) : reading !== undefined ? Math.round(reading * t.rate * 100) / 100 : NaN
     if (!(amount >= 0)) return problems.push(`Row ${line}: no amount and no consumption to price`)
+    const due = ci.due >= 0 && r[ci.due] ? r[ci.due] : undefined
     const key = `${unitId}|${month}`
-    const g = groups.get(key) || { unitId, month, lines: [] }
+    const g: BillInput = groups.get(key) || { unitId, month, lines: [] }
+    if (due) g.due = due
     g.lines = [...g.lines.filter((l) => l.type !== t.key), { type: t.key, reading, amount }]
     groups.set(key, g)
   })

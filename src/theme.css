@@ -478,3 +478,18 @@
 .ops-mobile .ct-col:not(:has(.ct-cardwrap)) header { color: #98a2b3; }
 .ops-mobile .ct-next-act { flex-direction: column; align-items: stretch; }
 .ops-mobile .ct-next-act button { width: 100%; justify-content: center; }
+
+/* Demand: manual +/- trays per ward × diet, reopen */
+.ct-adj-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.ct-adj { display: inline-flex; align-items: center; gap: 4px; background: #f6f7f9; border: 1px solid var(--line, #e4e7ec); border-radius: 8px; padding: 2px 4px 2px 8px; font-size: 12px; }
+.ct-adj em { font-style: normal; color: #475467; margin-right: 2px; }
+.ct-adj b { min-width: 16px; text-align: center; }
+.ops-content .ct-adj button { width: 24px; height: 24px; padding: 0; border-radius: 6px; border: 1px solid var(--line, #e4e7ec); background: #fff; font-size: 14px; line-height: 1; display: grid; place-items: center; }
+.ct-adj small { font-size: 11px; font-weight: 700; color: #9a5c0c; }
+.ct-adj.changed { background: #fff8eb; border-color: #f3d19c; }
+.ct-adj-hint { font-size: 12px; margin: 6px 0 0; }
+.ct-adj-reason { display: grid; gap: 6px; margin-top: 8px; font-size: 12px; font-weight: 600; color: #475467; }
+.ct-adj-reason label { display: grid; gap: 4px; }
+.ct-adj-reason input { height: 34px; border: 1px solid var(--line, #e4e7ec); border-radius: 8px; padding: 0 10px; font-size: 13px; font-weight: 400; }
+.ops-mobile .ct-adj { font-size: 13px; }
+.ops-mobile .ct-adj button { width: 30px; height: 30px; }

@@ -52,6 +52,11 @@ import {
   setTray,
   todayIso,
   totalDemand,
+  adjustDemand,
+  demandAdjusted,
+  demandCount,
+  reopenDemand,
+  setAdjustReason,
   trayBlocker,
   trayItems,
   updateCatering,
@@ -177,6 +182,8 @@ export function DailyOperationView(ctx: Ctx) {
   const date = todayIso()
   const op = operationFor(cat, date)
   const [ramadan, setRamadan] = useState(false)
+  const [reopenFor, setReopenFor] = useState<Meal | null>(null)
+  const [reopenWhy, setReopenWhy] = useState("")
   useEffect(() => syncPlanTasks(forms.records, cat), [forms, cat])
   if (!op)
     return (
@@ -222,7 +229,7 @@ export function DailyOperationView(ctx: Ctx) {
         {steps.map(([l, done, d]) => <li key={l} className={done ? "done" : ""}><span>{done ? <Icon name="check" size={13} /> : "·"}</span><strong>{tr(l)}</strong><small>{d}</small></li>)}
       </ol>
       <div className="ct-sessions">
-        {op.sessions.map((s) => (
+        {op.sessions.map((s) => { const editing = can(ctx, R.demand) && !s.final; return (
           <article key={s.meal} className="ops-panel ct-session">
             <header><h3>{tr(s.meal)}</h3><b className={`m-pill ${s.final ? "ok" : s.demand.length ? "warn" : ""}`}>{s.final ? tr("Demand final") : s.demand.length ? tr("Demand loaded") : tr("No demand yet")}</b></header>
             <div className="ct-chips">{s.menu.map((id) => <span key={id}>{recipeOf(id)?.name}</span>)}</div>
@@ -233,20 +240,57 @@ export function DailyOperationView(ctx: Ctx) {
                   {WARDS.map((w) => {
                     const rows = s.demand.filter((d) => d.ward === w)
                     if (!rows.length) return null
-                    return <tr key={w}><td>{w}</td><td><small>{rows.map((d) => `${dietOf(d.dietId)?.name} ${d.count}`).join(" · ")}</small></td><td><strong>{rows.reduce((n, d) => n + d.count, 0)}</strong></td></tr>
+                    return (
+                      <tr key={w}>
+                        <td>{w}</td>
+                        <td>
+                          {editing ? (
+                            <span className="ct-adj-list">
+                              {rows.map((d) => (
+                                <span key={d.dietId} className={`ct-adj ${d.adjust ? "changed" : ""}`}>
+                                  <em>{dietOf(d.dietId)?.name}</em>
+                                  <button aria-label={tr("One tray fewer")} disabled={demandCount(d) === 0} onClick={() => updateCatering((db) => adjustDemand(db, op.id, s.meal, d.ward, d.dietId, -1))}>−</button>
+                                  <b>{demandCount(d)}</b>
+                                  <button aria-label={tr("One tray more")} onClick={() => updateCatering((db) => adjustDemand(db, op.id, s.meal, d.ward, d.dietId, 1))}>+</button>
+                                  {d.adjust ? <small>{d.adjust > 0 ? "+" : ""}{d.adjust}</small> : null}
+                                </span>
+                              ))}
+                            </span>
+                          ) : (
+                            <small>{rows.map((d) => `${dietOf(d.dietId)?.name} ${demandCount(d)}${d.adjust ? ` (${d.adjust > 0 ? "+" : ""}${d.adjust})` : ""}`).join(" · ")}</small>
+                          )}
+                        </td>
+                        <td><strong>{rows.reduce((n, d) => n + demandCount(d), 0)}</strong></td>
+                      </tr>
+                    )
                   })}
-                  <tr><td colSpan={2}><strong>{tr("Total oral trays")}</strong><small>{tr("NPO and discharged patients are excluded")}</small></td><td><strong>{totalDemand(s)}</strong></td></tr>
+                  <tr><td colSpan={2}><strong>{tr("Total oral trays")}</strong><small>{tr("NPO and discharged patients are excluded")}{demandAdjusted(s) ? ` · ${tr("includes manual adjustments")}` : ""}</small></td><td><strong>{totalDemand(s)}</strong></td></tr>
                 </tbody>
               </table></div>
+            )}
+            {editing && s.demand.length > 0 && <p className="ops-muted ct-adj-hint">{tr("Use − / + for trays the diet orders don't show yet (late admission, extra portion). Manual adjustment:")} <Pending /></p>}
+            {editing && demandAdjusted(s) && (
+              <label className="ct-adj-reason">{tr("Reason for the adjustment")}<input value={s.adjustReason || ""} placeholder={tr("e.g. 2 late admissions on Ward 4A")} onChange={(e) => { const v = e.target.value; updateCatering((db) => setAdjustReason(db, op.id, s.meal, v)) }} /></label>
+            )}
+            {s.final && reopenFor === s.meal && (
+              <div className="ct-adj-reason">
+                <label>{tr("Why reopen the demand?")}<input autoFocus value={reopenWhy} placeholder={tr("e.g. diet order changed after finalizing")} onChange={(e) => setReopenWhy(e.target.value)} /></label>
+                <div className="ct-next-act">
+                  <button onClick={() => { setReopenFor(null); setReopenWhy("") }}>{tr("Cancel")}</button>
+                  <button className="ops-primary" disabled={!reopenWhy.trim()} onClick={() => { let err = ""; updateCatering((db) => { const [out, e] = reopenDemand(db, op.id, s.meal, actor, reopenWhy); err = e; return out }); ctx.onToast(err || tr("Demand reopened — reload or adjust, then finalize again")); setReopenFor(null); setReopenWhy("") }}>{tr("Reopen demand")}</button>
+                </div>
+              </div>
             )}
             <footer className="eng-actions">
               {s.mtRecordId && <button onClick={() => openRecord({ type: "form", id: s.mtRecordId! })}><Icon name="clipboard" size={13} /> F&N-MT</button>}
               {can(ctx, R.demand) && !s.final && <button onClick={() => { updateCatering((db) => loadDemand(db, op.id, s.meal, actor)); ctx.onToast(tr("Demand loaded from the diet orders")) }}>{s.demand.length ? tr("Reload demand") : tr("Load demand")}</button>}
-              {can(ctx, R.demand) && !s.final && <button className="ops-primary" disabled={!s.demand.length} onClick={() => { const err = finalizeDemand(op.id, s.meal, actor); ctx.onToast(err || tr("Demand finalized · Meal Traceability record filed")) }}>{tr("Finalize demand")}</button>}
+              {can(ctx, R.demand) && !s.final && <button className="ops-primary" disabled={!s.demand.length || (demandAdjusted(s) && !(s.adjustReason || "").trim())} title={demandAdjusted(s) && !(s.adjustReason || "").trim() ? tr("Give a reason for the manual tray adjustment") : ""} onClick={() => { const err = finalizeDemand(op.id, s.meal, actor); ctx.onToast(err || tr("Demand finalized · Meal Traceability record filed")) }}>{tr("Finalize demand")}</button>}
               {!can(ctx, R.demand) && !s.final && <span className="ops-muted">{tr("Diet Technician loads and finalizes demand")}</span>}
+              {can(ctx, R.demand) && s.final && op.status === "Planning" && reopenFor !== s.meal && <button onClick={() => setReopenFor(s.meal)}>{tr("Reopen demand")}</button>}
+              {can(ctx, R.demand) && s.final && op.status !== "Planning" && <span className="ops-muted">{tr("Plan released — demand is locked; diet changes show on the trays")}</span>}
             </footer>
           </article>
-        ))}
+        )})}
       </div>
       <article className="ops-panel">
         <div className="eng-head">

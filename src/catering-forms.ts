@@ -12,6 +12,7 @@ import {
   ITEM_HOME,
   KITCHEN_SUP,
   TRAY_LINE,
+  demandCount,
   dietOf,
   loadCatering,
   operationFor,
@@ -56,15 +57,17 @@ export function finalizeDemand(opId: string, meal: Meal, actor: Actor): string {
   const op = loadCatering().operations.find((o) => o.id === opId)!
   const s = op.sessions.find((x) => x.meal === meal)!
   if (!s.demand.length) return "Load the demand first"
+  if (s.demand.some((d) => d.adjust) && !(s.adjustReason || "").trim()) return "Give a reason for the manual tray adjustment"
   const t = templateById("traceability")!
   const values: Record<string, string> = {}
   s.demand.forEach((d) => {
     const r = t.sections[0].rows.indexOf(dietOf(d.dietId)!.mtRow)
     if (r < 0) return
     const key = cellKey(0, r, `w${d.ward}`)
-    values[key] = String(Number(values[key] || 0) + d.count)
+    values[key] = String(Number(values[key] || 0) + demandCount(d))
   })
-  const rec = fileFormRecord("traceability", { date: op.date, hospital: FACILITY, meal }, values, {}, actor, `Diet demand finalized from the diet orders · ${op.ref}`)
+  const adj = s.demand.filter((d) => d.adjust).map((d) => `${d.ward} ${dietOf(d.dietId)?.name} ${d.adjust! > 0 ? "+" : ""}${d.adjust}`)
+  const rec = fileFormRecord("traceability", { date: op.date, hospital: FACILITY, meal }, values, {}, actor, `Diet demand finalized from the diet orders · ${op.ref}${adj.length ? ` · manual adjustment: ${adj.join(", ")} — ${s.adjustReason}` : ""}${s.reopened?.length ? ` · reopened: ${s.reopened[s.reopened.length - 1].reason}` : ""}`)
   updateCatering((db) => setFinal(db, opId, meal, rec.id))
   return ""
 }

@@ -176,8 +176,9 @@ export const ITEM_HOME: Record<string, { kind: StockLot["kind"]; location: strin
 }
 
 /* ───────────── Daily operation ───────────── */
-export type DemandRow = { ward: string; dietId: string; count: number }
-export type Session = { meal: Meal; menu: string[]; demand: DemandRow[]; demandAt?: string; demandBy?: string; final: boolean; mtRecordId?: string }
+/** count = patients from the diet orders; adjust = manual +/- trays (late admissions, extras) — Pending KFMC confirmation. */
+export type DemandRow = { ward: string; dietId: string; count: number; adjust?: number }
+export type Session = { meal: Meal; menu: string[]; demand: DemandRow[]; demandAt?: string; demandBy?: string; final: boolean; mtRecordId?: string; adjustReason?: string; reopened?: { at: string; by: string; reason: string }[] }
 export type Operation = {
   id: string
   ref: string
@@ -289,10 +290,29 @@ export function demandFrom(db: CateringDb): DemandRow[] {
   })
   return [...rows.values()].sort((a, b) => a.ward.localeCompare(b.ward) || a.dietId.localeCompare(b.dietId))
 }
-export const totalDemand = (s: Session) => s.demand.reduce((n, r) => n + r.count, 0)
+/** Trays for one demand line after the manual adjustment. */
+export const demandCount = (d: DemandRow) => Math.max(0, d.count + (d.adjust || 0))
+export const totalDemand = (s: Session) => s.demand.reduce((n, r) => n + demandCount(r), 0)
+export const demandAdjusted = (s: Session) => s.demand.some((d) => d.adjust)
 const patchOp = (db: CateringDb, id: string, f: (o: Operation) => Operation): CateringDb => ({ ...db, operations: db.operations.map((o) => (o.id === id ? f(o) : o)) })
 export function loadDemand(db: CateringDb, opId: string, meal: Meal, actor: Actor): CateringDb {
-  return patchOp(db, opId, (o) => ({ ...o, sessions: o.sessions.map((s) => (s.meal === meal ? { ...s, demand: demandFrom(db), demandAt: nowIso(), demandBy: actor.person } : s)) }))
+  // Reload keeps the manual adjustments of lines that still exist.
+  return patchOp(db, opId, (o) => ({ ...o, sessions: o.sessions.map((s) => (s.meal === meal ? { ...s, demand: demandFrom(db).map((d) => ({ ...d, adjust: s.demand.find((x) => x.ward === d.ward && x.dietId === d.dietId)?.adjust })), demandAt: nowIso(), demandBy: actor.person } : s)) }))
+}
+/** Manual +/- trays on one ward × diet line (before the demand is finalized). */
+export function adjustDemand(db: CateringDb, opId: string, meal: Meal, ward: string, dietId: string, delta: number): CateringDb {
+  return patchOp(db, opId, (o) => ({ ...o, sessions: o.sessions.map((s) => (s.meal !== meal || s.final ? s : { ...s, demand: s.demand.map((d) => (d.ward === ward && d.dietId === dietId ? { ...d, adjust: Math.max(-d.count, (d.adjust || 0) + delta) || undefined } : d)) })) }))
+}
+export function setAdjustReason(db: CateringDb, opId: string, meal: Meal, reason: string): CateringDb {
+  return patchOp(db, opId, (o) => ({ ...o, sessions: o.sessions.map((s) => (s.meal === meal ? { ...s, adjustReason: reason } : s)) }))
+}
+/** Reopen a finalized demand while the plan is not yet released (reason kept on the session). */
+export function reopenDemand(db: CateringDb, opId: string, meal: Meal, actor: Actor, reason: string): [CateringDb, string] {
+  const op = db.operations.find((o) => o.id === opId)
+  if (!op) return [db, "No operation"]
+  if (op.status !== "Planning") return [db, "The plan is released — demand is locked"]
+  if (!reason.trim()) return [db, "Give a reason to reopen the demand"]
+  return [patchOp(db, opId, (o) => ({ ...o, sessions: o.sessions.map((s) => (s.meal === meal ? { ...s, final: false, reopened: [...(s.reopened || []), { at: nowIso(), by: actor.person, reason }] } : s)) })), ""]
 }
 export const setFinal = (db: CateringDb, opId: string, meal: Meal, mtRecordId: string | undefined): CateringDb =>
   patchOp(db, opId, (o) => ({ ...o, sessions: o.sessions.map((s) => (s.meal === meal ? { ...s, final: true, mtRecordId } : s)) }))
@@ -327,11 +347,14 @@ export function planSession(db: CateringDb, op: Operation, s: Session, actor: Ac
   s.menu.forEach((rid) => {
     if (out.batches.some((b) => b.opId === op.id && b.meal === s.meal && b.recipeId === rid)) return
     const trays = out.trays.filter((t) => t.opId === op.id && t.meal === s.meal && t.items.includes(rid))
-    if (!trays.length) return
+    // Manual demand adjustments add (or remove) portions for the diets this dish suits.
+    const extra = s.demand.reduce((n, d) => n + (d.adjust && allowed(recipeOf(rid)!, dietOf(d.dietId)!) ? d.adjust : 0), 0)
+    const qty = Math.max(0, trays.length + extra)
+    if (!qty) return
     let ref: string
     ;[ref, out] = next(out, "BAT")
     const station = recipeOf(rid)!.category === "Salad" || recipeOf(rid)!.category === "Dessert" ? "Cold kitchen" : "Hot kitchen"
-    out = { ...out, batches: [...out.batches, { id: uid(), ref, opId: op.id, date: op.date, meal: s.meal, recipeId: rid, dietIds: [...new Set(trays.map((t) => t.dietId))], qty: trays.length, chef: "Chef Ramesh Kumar", station, status: "To Prepare", issued: [], history: [{ at: nowIso(), by: actor.person, text: `Planned · ${trays.length} portions` }] }] }
+    out = { ...out, batches: [...out.batches, { id: uid(), ref, opId: op.id, date: op.date, meal: s.meal, recipeId: rid, dietIds: [...new Set([...trays.map((t) => t.dietId), ...s.demand.filter((d) => (d.adjust || 0) > 0 && allowed(recipeOf(rid)!, dietOf(d.dietId)!)).map((d) => d.dietId)])], qty, chef: "Chef Ramesh Kumar", station, status: "To Prepare", issued: [], history: [{ at: nowIso(), by: actor.person, text: `Planned · ${qty} portions${extra ? ` (${extra > 0 ? "+" : ""}${extra} manual adjustment)` : ""}` }] }] }
   })
   return out
 }

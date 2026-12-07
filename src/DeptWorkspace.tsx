@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react"
 import Icon, { type IconName } from "./Icon"
-import { deptOf, rememberOpen, rolesOf, type DeptId } from "./departments"
+import { deptOf, rememberOpen, roleGroups, rolesOf, type DeptId } from "./departments"
 import FormsModule, { useForms } from "./FormsModule"
 import FormAdmin from "./FormAdmin"
 import { isFormAdmin } from "./forms-data"
@@ -371,7 +371,11 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
               <EngineBell role={role} person={person} />
               <LangSwitch />
               <Select className="role-switcher" aria-label="Demonstration role" value={role} onChange={(e) => onRoleChange(e.target.value)}>
-                {accounts.map((a) => <option key={a.role}>{a.role}</option>)}
+                {roleGroups(dept).map((g, i) => (
+                  <optgroup key={g.stage} label={`${i + 1} · ${g.stage}`}>
+                    {g.accounts.map((a) => <option key={a.role}>{a.role}</option>)}
+                  </optgroup>
+                ))}
               </Select>
               {accounts.find((a) => a.role === role)?.apps.includes("mobile") && <button onClick={() => onSwitch("mobile")}>{tr("Mobile view")}</button>}
               <ResetDemo />

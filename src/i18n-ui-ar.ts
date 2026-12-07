@@ -3867,4 +3867,9 @@ export const UI_AR: Record<string, string> = {
   "waiting for my signature": "بانتظار توقيعي",
   "waiting for your signature, all departments": "بانتظار توقيعك من كل الأقسام",
   "Catering Extract": "مستخلص الإعاشة",
+  "Sign-offs": "الاعتمادات",
+  "Repairs": "الصيانة",
+  "Alerts": "التنبيهات",
+  "Production": "الإنتاج",
+  "Patients": "المرضى",
 }

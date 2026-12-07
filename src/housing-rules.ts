@@ -66,7 +66,7 @@ export function housingNav(role: string): { label: string; items: string[] }[] {
       return [
         { label: "Overview", items: ["Dashboard"] },
         { label: "Housing operations", items: ["Requests", "Waiting List", "Movements", "Notifications"] },
-        { label: "Master data", items: ["Units", "Residents"] },
+        { label: "Master data", items: ["Units", "Residents", "Utilities"] },
         { label: "Reports", items: ["Daily Report", "Reports"] },
         { label: "Settings", items: ["Settings"] },
       ]
@@ -81,7 +81,7 @@ export function housingNav(role: string): { label: string; items: string[] }[] {
       return [
         { label: "Overview", items: ["Dashboard"] },
         { label: "Housing operations", items: ["Requests", "Waiting List", "Movements", "Notifications"] },
-        { label: "Master data", items: ["Units", "Residents"] },
+        { label: "Master data", items: ["Units", "Residents", "Utilities"] },
         { label: "Reports", items: ["Daily Report", "Reports"] },
         { label: "Administration", items: ["Settings", "Housing Audit"] },
       ]

@@ -76,7 +76,7 @@ const NAV: Record<string, NavItem> = {
   Calendar: { key: "Calendar", label: "Calendar", icon: "calendar", intro: "Your week: tasks with due times, the PPM plan, catering days, discharges, housing move-ins and month end. Each entry opens its record." },
   Contractors: { key: "Contractors", label: "Contractors", icon: "people", intro: "Contractor profiles, obligations and monthly scorecards from the records: KPIs, SLAs, open findings and repeated failures." },
   Compliance: { key: "Compliance", label: "Compliance & Audits", icon: "shield", intro: "The month's audit pack: every official form, its records, sign-off state, out-of-limit values and audit trail. Every number opens its records." },
-  Utilities: { key: "Utilities", label: "Utilities", icon: "trend", intro: "Electricity and water bills per unit. A resident with unpaid bills is not cleared at evacuation (Housing terms 8.10 §6)." },
+  Utilities: { key: "Utilities", label: "Utilities", icon: "trend", intro: "Monthly utility charges per unit — electricity, water, sewage, gas and any other type Housing bills. A resident with unpaid bills is not cleared at evacuation (Housing terms 8.10 §6)." },
   "Unit Work": { key: "Unit Work", label: "Make-ready & Inspections", icon: "wrench", intro: "Units being made ready (checklist with photos), check-out inspections after a move-out, and evacuation inspections (Form 8.3)." },
   Maintenance: { key: "Maintenance", label: "Maintenance Requests", icon: "wrench", intro: "Residents' maintenance requests: routed to the Maintenance Supervisor, assigned to a technician, confirmed and rated by the resident." },
   Documents: { key: "Documents", label: "My Documents", icon: "clipboard", intro: "Iqama, family card, contract and marriage certificate with expiry dates. You get a reminder 30 days before a document expires." },
@@ -206,6 +206,9 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
   /** Food v2: owners see "My forms today", followers "Waiting for my signature". */
   const FOOD_LABELS: Record<string, string> = { "My Tasks": "My forms today", "My Approvals": "Waiting for my signature" }
   const labelOf = (key: string) => (dept === "food" && FOOD_LABELS[key]) || NAV[key].label
+  /** Short names for the phone's bottom tab bar. */
+  const TAB_SHORT: Record<string, string> = { Dashboard: "Home", "My Tasks": dept === "food" ? "Forms" : "Tasks", "My Approvals": "Sign-offs", "Trays & Distribution": "Trays", "Patients & Diets": "Patients", "Unit Work": "Make-ready", "Maintenance": "Repairs", Documents: "Documents", Notifications: "Alerts", Requests: "Requests", "Daily Operation": "Today", "Production Board": "Production", Calendar: "Calendar" }
+  const tabLabel = (key: string) => TAB_SHORT[key] || labelOf(key).replace(/^My /, "").split(" ")[0]
   const nav0 = NAV[active] || NAV.Dashboard
   const nav = { ...nav0, label: labelOf(nav0.key) }
   const accounts = rolesOf(dept)
@@ -395,7 +398,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
             {items.slice(0, role === R_RESIDENT ? 5 : 4).map((key) => (
               <button key={key} className={`m-tab ${active === key && !menu ? "selected" : ""}`} onClick={() => { setActive(key); setMenu(false) }}>
                 <span><Icon name={NAV[key].icon} size={21} /></span>
-                <b>{key === "Dashboard" ? "Home" : labelOf(key).replace(/^My /, "").split(" ")[0]}</b>
+                <b>{tabLabel(key)}</b>
               </button>
             ))}
             {accounts.find((a) => a.role === role)?.apps.includes("web") && (

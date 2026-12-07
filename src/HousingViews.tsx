@@ -4,13 +4,13 @@ import Icon from "./Icon"
 import { accountFor, clearPendingOpen, takePendingOpen } from "./departments"
 import {
   housingKey, loadHousing, saveHousing, ccList, housingTerms, housingTermsAr, relocationReasons, stagesFor, unitName, unitStatuses, unitUses, isLive, floorName, otherReasons,
-  residentState, blockingRequest, openRequestOf, mapMovementType, unpaidBills, hrState, currentSigners, actsOn, unitKindOf, maxOccupants, unitKinds, officialTitle,
+  residentState, blockingRequest, openRequestOf, mapMovementType, unpaidBills, hrState, currentSigners, actsOn, unitKindOf, maxOccupants, unitKinds, officialTitle, billTotal, utilityTypes,
   R_ADMIN, R_COORD, R_HPRR, R_MAINT, R_PLAN, R_RESIDENT, R_SUP, R_HR,
-  type UnitUse, type RegisterStatus, type HousingDb, type HousingRequest, type Movement, type RequestKind, type Resident, type Unit, type UnitStatus, type WaitingEntry, type PlanDecision, type InspectionItem, type Photo, type UnitKind,
+  type UnitUse, type RegisterStatus, type HousingDb, type HousingRequest, type Movement, type RequestKind, type Resident, type Unit, type UnitStatus, type WaitingEntry, type PlanDecision, type InspectionItem, type Photo, type UnitKind, type UtilityType, type BillLine,
 } from "./housing-data"
 import { can, consistencyProblems, defaultProcess, docStatus, eligibility, overdueFor, overdueRequests, profileFor, requiredDocs, slaOf, unitBuckets, unitChoices, VACANT_GROUP, MAINT_GROUP, baselineFor } from "./housing-rules"
 import {
-  approve, assignUnit, requestDamageWaiver, countersignHandover, declineUnit, editMovement, editUnit, evacEndorse, evacInspect, markBillPaid, planWaiting, rejectPlan, rejectRequest, residentHandover, resubmit, returnRequest, saveResident, sendToHR, setUnitStatus, submitRequest, sweep, unlockMovement, noticeAudience, MANUAL_STATUSES,
+  approve, assignUnit, requestDamageWaiver, countersignHandover, declineUnit, editMovement, editUnit, evacEndorse, evacInspect, markBillPaid, saveBill, importBills, saveSettings, planWaiting, rejectPlan, rejectRequest, residentHandover, resubmit, returnRequest, saveResident, sendToHR, setUnitStatus, submitRequest, sweep, unlockMovement, noticeAudience, MANUAL_STATUSES,
   type Actor, type AssignForm,
 } from "./housing-service"
 import Select from "./Select"
@@ -1071,7 +1071,7 @@ function RequestPanel({ db, q, actor, canAct, onClose, onSave, onSwitch }: { db:
       action = (
         <>
           <h3>Housing clearance</h3>
-          {bills.length > 0 && <div className="form-error"><Icon name="alert" size={16} /> Not cleared until utility bills are paid (8.10 §6): {bills.map((b) => `${b.month} SAR ${b.electricity + b.water}`).join(", ")}</div>}
+          {bills.length > 0 && <div className="form-error"><Icon name="alert" size={16} /> Not cleared until utility bills are paid (8.10 §6): {bills.map((b) => `${b.month} SAR ${billTotal(b)}`).join(", ")}</div>}
           <DecisionBar note={note} setNote={setNote} approveLabel="Sign clearance" approveDisabled={bills.length > 0} onApprove={() => apply(approve(db, actor, q, { note }), done)} onReturn={() => apply(returnRequest(db, actor, q, note), done)} onReject={() => apply(rejectRequest(db, actor, q, note), done)} returnTo={stages[1].label} />
         </>
       )
@@ -1422,7 +1422,7 @@ export function ResidentHome({ db, actor, onNavigate, onCreate, onOpenRequest }:
           <span className="eyebrow">Clearance</span>
           {evac && <p><strong>{evac.ref}</strong> · {evac.status === "In progress" ? stagesFor("Evacuation")[evac.stage].label : evac.status}</p>}
           {evac?.damageValue !== undefined && <p>Inspection: {[...(evac.maintenance || []), ...(evac.missing || [])].join(" · ") || "no charges"} · damage value <b>SAR {evac.damageValue}</b></p>}
-          {unpaidBills(db, me.id).length > 0 && <p className="hs-field-error">Unpaid utility bills: {unpaidBills(db, me.id).map((b) => `${b.month} SAR ${b.electricity + b.water}`).join(", ")} — clearance waits for payment.</p>}
+          {unpaidBills(db, me.id).length > 0 && <p className="hs-field-error">Unpaid utility bills: {unpaidBills(db, me.id).map((b) => `${b.month} SAR ${billTotal(b)}`).join(", ")} — clearance waits for payment.</p>}
           {exitMove && <p>HR clearance: {exitMove.clearance || "—"} · <b className={`m-pill ${hrTone(hrState(exitMove))}`}>{hrState(exitMove)}</b></p>}
         </article>
       )}
@@ -1458,31 +1458,98 @@ export const unreadFor = (db: HousingDb, role: string, person: string) => {
 }
 
 /* ───────────── Utilities ───────────── */
+const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7) }
+const sarFmt = (n: number) => `SAR ${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`
+function downloadCsv(name: string, rows: (string | number)[][]) {
+  const csv = rows.map((r) => r.map((c) => (/[",\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : c)).join(",")).join("\n")
+  const a = document.createElement("a")
+  a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }))
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
+
 export function UtilitiesView({ db, actor, onSave }: { db: HousingDb; actor: Actor; onSave: Save }) {
   const [filter, setFilter] = useState<"unpaid" | "all">("unpaid")
-  const { error, apply } = useApply(onSave)
-  const bills = db.bills.filter((b) => filter === "all" || !b.paid).sort((a, b) => b.month.localeCompare(a.month))
+  const [month, setMonth] = useState("")
+  const [type, setType] = useState("")
+  const [panel, setPanel] = useState<"" | "add" | "import" | "types">("")
+  const [problems, setProblems] = useState<string[]>([])
+  const { error, setError, apply } = useApply(onSave)
+  const types = utilityTypes(db)
+  const label = (k: string) => types.find((t) => t.key === k)?.label || k
   const editable = can(actor.role, "bills.edit")
+  const months = [...new Set(db.bills.map((b) => b.month))].sort().reverse()
+  const bills = db.bills
+    .filter((b) => (filter === "all" || !b.paid) && (!month || b.month === month) && (!type || b.lines.some((l) => l.type === type && l.amount > 0)))
+    .sort((a, b) => b.month.localeCompare(a.month))
   const unpaid = db.bills.filter((b) => !b.paid)
+  // Columns: every active type plus any inactive type that still has charges in view.
+  const cols = types.filter((t) => t.active || bills.some((b) => b.lines.some((l) => l.type === t.key)))
+  const template = () => {
+    const m = month || lastMonth()
+    const active = types.filter((t) => t.active)
+    const occupied = db.units.filter((u) => db.residents.some((r) => r.unitId === u.id))
+    downloadCsv(`utilities-${m}.csv`, [["month", "unit", "type", "consumption", "amount"], ...occupied.flatMap((u) => active.map((t) => [m, unitName(db, u.id), t.label, "", ""]))])
+  }
+  const exportBills = () => downloadCsv(`utility-bills${month ? `-${month}` : ""}.csv`, [["month", "unit", "resident", "kfmc id", ...cols.flatMap((t) => [`${t.label} (${t.unit})`, `${t.label} SAR`]), "total SAR", "status"], ...bills.map((b) => { const r = residentOf(db, b.residentId); return [b.month, unitName(db, b.unitId), r?.name || "", r?.kfmcId || "", ...cols.flatMap((t) => { const l = b.lines.find((x) => x.type === t.key); return [l?.reading ?? "", l?.amount ?? ""] }), billTotal(b), b.paid ? `Paid · ${b.paid.by}` : "Unpaid"] })])
+  const toggle = (p: typeof panel) => { setPanel(panel === p ? "" : p); setProblems([]); setError("") }
   return (
     <div>
+      <div className="hs-alert ok ut-how">
+        <Icon name="clipboard" size={16} />
+        <span><strong>How bills get in:</strong> each month the Housing Coordinator downloads the template, fills the consumption or amount per unit and utility from the meter readings / provider statements, and imports it — or adds a single bill by hand. Charges for a type already on an unpaid bill replace it. Types and rates are set under <em>Utility types</em>. <b className="m-pill warn">Pending KFMC confirmation</b> — provider feed (SEC / NWC) and payroll deduction are not connected.</span>
+      </div>
       <div className="forms-toolbar">
         <div className="forms-filter">
           <button className={filter === "unpaid" ? "active" : ""} onClick={() => setFilter("unpaid")}>Unpaid · {unpaid.length}</button>
           <button className={filter === "all" ? "active" : ""} onClick={() => setFilter("all")}>All bills · {db.bills.length}</button>
         </div>
-        <span className="ops-muted">SAR {unpaid.reduce((n, b) => n + b.electricity + b.water, 0).toLocaleString()} outstanding · residents with unpaid bills are not cleared at evacuation (8.10 §6)</span>
+        <Select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month"><option value="">All months</option>{months.map((m) => <option key={m}>{m}</option>)}</Select>
+        <Select value={type} onChange={(e) => setType(e.target.value)} aria-label="Utility type"><option value="">All utilities</option>{types.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</Select>
+        <div className="hs-new">
+          {editable && <button className="ops-primary" onClick={() => toggle("add")}><Icon name="plus" size={15} /> Add bill</button>}
+          {editable && <button onClick={() => toggle("import")}><Icon name="inbox" size={15} /> Import CSV</button>}
+          <button onClick={exportBills}><Icon name="report" size={15} /> Export</button>
+          <button onClick={() => toggle("types")}>Utility types · {types.filter((t) => t.active).length}</button>
+        </div>
       </div>
+      <p className="ops-muted ut-sum">{sarFmt(unpaid.reduce((n, b) => n + billTotal(b), 0))} outstanding across {new Set(unpaid.map((b) => b.residentId)).size} residents · residents with unpaid bills are not cleared at evacuation (8.10 §6)</p>
       <ErrorLine text={error} />
-      <table className="hs-table">
-        <thead><tr><th>Month</th><th>Unit</th><th>Resident</th><th>Electricity</th><th>Water</th><th>Total</th><th>Status</th><th /></tr></thead>
+      {panel === "add" && <BillForm db={db} types={types.filter((t) => t.active)} onCancel={() => setPanel("")} onSubmit={(f) => apply(saveBill(db, actor, f), () => setPanel(""))} />}
+      {panel === "import" && (
+        <div className="ut-card">
+          <h3>Import utility charges</h3>
+          <p className="ops-muted">CSV columns: <code>month, unit, type, consumption, amount</code> — one row per unit, month and utility. Leave <code>amount</code> blank to price it from consumption × the type's rate. The unit is written as the app shows it (e.g. {unitName(db, db.units.find((u) => u.residentId)?.id)}).</p>
+          <div className="hs-new ut-left">
+            <button onClick={template}><Icon name="report" size={15} /> Download template ({month || lastMonth()})</button>
+            <label className="ops-primary ut-file"><Icon name="inbox" size={15} /> Choose CSV file<input type="file" accept=".csv,text/csv" onChange={async (e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ""
+              if (!file) return
+              const out = importBills(db, actor, await file.text())
+              setProblems(out.problems)
+              apply(out)
+            }} /></label>
+          </div>
+          {problems.length > 0 && <div className="ut-problems"><strong>{problems.length} row(s) skipped</strong><ul>{problems.slice(0, 30).map((p) => <li key={p}>{p}</li>)}</ul>{problems.length > 30 && <small>… and {problems.length - 30} more</small>}</div>}
+        </div>
+      )}
+      {panel === "types" && <UtilityTypesPanel db={db} actor={actor} apply={apply} />}
+      <table className="hs-table ut-table">
+        <thead><tr><th>Month</th><th>Unit</th><th>Resident</th>{cols.map((t) => <th key={t.key}>{t.label}</th>)}<th>Total</th><th>Status</th><th /></tr></thead>
         <tbody>
           {bills.slice(0, 300).map((b) => {
             const r = residentOf(db, b.residentId)
+            const unit = (k: string) => types.find((t) => t.key === k)?.unit
             return (
               <tr key={b.id}>
-                <td>{b.month}</td><td>{unitName(db, b.unitId)}</td><td>{r?.name}<small>{r?.kfmcId}</small></td>
-                <td>SAR {b.electricity}</td><td>SAR {b.water}</td><td><strong>SAR {b.electricity + b.water}</strong></td>
+                <td>{b.month}{b.source && b.source !== "Seed" && <small>{b.source}</small>}</td><td className="hx-unitcell">{unitName(db, b.unitId)}</td><td>{r?.name}<small>{r?.kfmcId}</small></td>
+                {cols.map((t) => {
+                  const l = b.lines.find((x) => x.type === t.key)
+                  return <td key={t.key}>{l ? <>{sarFmt(l.amount)}{l.reading !== undefined && <small>{l.reading.toLocaleString()} {unit(t.key)}</small>}</> : <span className="ops-muted">—</span>}</td>
+                })}
+                <td><strong>{sarFmt(billTotal(b))}</strong></td>
                 <td><b className={`m-pill ${b.paid ? "ok" : "bad"}`}>{b.paid ? "Paid" : "Unpaid"}</b>{b.paid && <small>{b.paid.by}</small>}</td>
                 <td>{!b.paid && editable && <button className="eng-link" onClick={() => apply(markBillPaid(db, actor, b.id))}>Mark paid</button>}</td>
               </tr>
@@ -1490,7 +1557,92 @@ export function UtilitiesView({ db, actor, onSave }: { db: HousingDb; actor: Act
           })}
         </tbody>
       </table>
-      {!bills.length && <div className="forms-empty"><Icon name="check" size={22} /><strong>No unpaid bills</strong></div>}
+      {bills.length > 300 && <p className="ops-muted">Showing 300 of {bills.length} — filter by month or utility, or export the full list.</p>}
+      {!bills.length && <div className="forms-empty"><Icon name="check" size={22} /><strong>{filter === "unpaid" ? "No unpaid bills" : "No bills match"}</strong></div>}
+      {type && <p className="ops-muted">Filtered to bills with a {label(type)} charge.</p>}
+    </div>
+  )
+}
+
+function BillForm({ db, types, onSubmit, onCancel }: { db: HousingDb; types: UtilityType[]; onSubmit: (f: { unitId: string; month: string; lines: BillLine[] }) => void; onCancel: () => void }) {
+  const [unitText, setUnitText] = useState("")
+  const [month, setMonth] = useState(lastMonth())
+  const [vals, setVals] = useState<Record<string, { reading: string; amount: string }>>({})
+  const occupied = useMemo(() => db.units.filter((u) => db.residents.some((r) => r.unitId === u.id)).map((u) => ({ id: u.id, name: unitName(db, u.id) })), [db])
+  const unit = occupied.find((u) => u.name === unitText)
+  const resident = unit && (db.residents.find((r) => r.id === db.units.find((x) => x.id === unit.id)?.residentId) || db.residents.find((r) => r.unitId === unit.id))
+  const set = (k: string, f: "reading" | "amount", v: string) => setVals({ ...vals, [k]: { ...(vals[k] || { reading: "", amount: "" }), [f]: v } })
+  const amountOf = (t: UtilityType) => { const v = vals[t.key]; if (!v) return 0; if (v.amount !== "") return Number(v.amount); return v.reading !== "" ? Math.round(Number(v.reading) * t.rate * 100) / 100 : 0 }
+  const lines: BillLine[] = types.filter((t) => vals[t.key] && (vals[t.key].amount !== "" || vals[t.key].reading !== "")).map((t) => ({ type: t.key, amount: amountOf(t), ...(vals[t.key].reading !== "" ? { reading: Number(vals[t.key].reading) } : {}) }))
+  return (
+    <div className="ut-card">
+      <h3>Add a utility bill</h3>
+      <div className="hs-form-grid">
+        <label className="hs-field">Unit<input list="ut-units" value={unitText} onChange={(e) => setUnitText(e.target.value)} placeholder="Type to search occupied units" />
+          <datalist id="ut-units">{occupied.map((u) => <option key={u.id} value={u.name} />)}</datalist>
+          {unitText && !unit && <small className="hs-field-error">Pick a unit from the list</small>}
+          {resident && <small>Billed to {resident.name} · {resident.kfmcId}</small>}
+        </label>
+        <label className="hs-field">Billing month<input type="month" value={month} max={new Date().toISOString().slice(0, 7)} onChange={(e) => setMonth(e.target.value)} /></label>
+      </div>
+      <table className="hs-table ut-lines">
+        <thead><tr><th>Utility</th><th>Consumption</th><th>Amount (SAR)</th></tr></thead>
+        <tbody>
+          {types.map((t) => (
+            <tr key={t.key}>
+              <td><strong>{t.label}</strong><small>{t.rate ? `SAR ${t.rate} / ${t.unit}` : "Fixed charge"}</small></td>
+              <td><div className="ut-unit"><input inputMode="decimal" value={vals[t.key]?.reading || ""} onChange={(e) => set(t.key, "reading", e.target.value)} placeholder="0" /><span>{t.unit}</span></div></td>
+              <td><input inputMode="decimal" value={vals[t.key]?.amount || ""} onChange={(e) => set(t.key, "amount", e.target.value)} placeholder={vals[t.key]?.reading ? String(amountOf(t)) : "0"} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="forms-editor-foot">
+        <span className="ops-muted">Total {sarFmt(lines.reduce((n, l) => n + l.amount, 0))} · a blank amount is priced from consumption × rate</span>
+        <button onClick={onCancel}>Cancel</button>
+        <button className="ops-primary" disabled={!unit || !lines.length} onClick={() => unit && onSubmit({ unitId: unit.id, month, lines })}>Save bill</button>
+      </div>
+    </div>
+  )
+}
+
+function UtilityTypesPanel({ db, actor, apply }: { db: HousingDb; actor: Actor; apply: (o: ReturnType<typeof saveSettings>) => boolean }) {
+  const editable = can(actor.role, "settings.edit")
+  const [rows, setRows] = useState<UtilityType[]>(utilityTypes(db))
+  const [draft, setDraft] = useState({ label: "", unit: "", rate: "" })
+  const patch = (k: string, p: Partial<UtilityType>) => setRows(rows.map((r) => (r.key === k ? { ...r, ...p } : r)))
+  const add = () => {
+    const key = draft.label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+    if (!key || rows.some((r) => r.key === key)) return
+    setRows([...rows, { key, label: draft.label.trim(), unit: draft.unit.trim() || "unit", rate: Number(draft.rate) || 0, active: true }])
+    setDraft({ label: "", unit: "", rate: "" })
+  }
+  return (
+    <div className="ut-card">
+      <h3>Utility types</h3>
+      <p className="ops-muted">Which utilities are billed to residents and the rate used to price a consumption reading. Rates shown are placeholders <b className="m-pill warn">Pending KFMC confirmation</b>.{!editable && " Only Housing Planning or the Housing Administration can change them."}</p>
+      <table className="hs-table ut-lines">
+        <thead><tr><th>Utility</th><th>Unit</th><th>Rate (SAR / unit)</th><th>Billed</th></tr></thead>
+        <tbody>
+          {rows.map((t) => (
+            <tr key={t.key}>
+              <td>{editable ? <input value={t.label} onChange={(e) => patch(t.key, { label: e.target.value })} /> : t.label}</td>
+              <td>{editable ? <input value={t.unit} onChange={(e) => patch(t.key, { unit: e.target.value })} /> : t.unit}</td>
+              <td>{editable ? <input inputMode="decimal" value={t.rate} onChange={(e) => patch(t.key, { rate: Number(e.target.value) || 0 })} /> : t.rate}</td>
+              <td><label className="ut-check"><input type="checkbox" disabled={!editable} checked={t.active} onChange={(e) => patch(t.key, { active: e.target.checked })} /> {t.active ? "Yes" : "No"}</label></td>
+            </tr>
+          ))}
+          {editable && (
+            <tr>
+              <td><input value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} placeholder="New type, e.g. Waste collection" /></td>
+              <td><input value={draft.unit} onChange={(e) => setDraft({ ...draft, unit: e.target.value })} placeholder="month" /></td>
+              <td><input inputMode="decimal" value={draft.rate} onChange={(e) => setDraft({ ...draft, rate: e.target.value })} placeholder="0" /></td>
+              <td><button onClick={add} disabled={!draft.label.trim()}><Icon name="plus" size={14} /> Add</button></td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      {editable && <div className="forms-editor-foot"><button className="ops-primary" onClick={() => apply(saveSettings(db, actor, { ...db.settings, utilityTypes: rows }, "Utility types"))}>Save utility types</button></div>}
     </div>
   )
 }

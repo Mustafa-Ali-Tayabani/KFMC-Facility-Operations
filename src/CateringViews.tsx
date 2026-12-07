@@ -4,15 +4,16 @@
  * Recipes, Stores & Inventory, Food Safety Monitoring Centre, Equipment & Calibration and the
  * Daily Catering Report.
  */
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 import Icon from "./Icon"
 import Select from "./Select"
 import { useForms } from "./FormsModule"
-import { allTemplates, issuesOf, templateById, templateOf, type FormRecord } from "./forms-data"
+import { allTemplates, issuesOf, ownersOf, templateById, templateOf, type FormRecord } from "./forms-data"
 import { ppmAreas } from "./ppm-data"
-import { openRecord, ncrOpen, srOpen, taskDone, isOverdue, useEngine, updateEngine, audit, routedItems, type Actor } from "./engine"
+import { openRecord, ncrOpen, srOpen, taskDone, isOverdue, useEngine, updateEngine, audit, routedItems, type Actor, type OpenTarget } from "./engine"
 import { Empty, KV, Metric, Panel, tone, when, type Ctx } from "./SharedViews"
 import {
+  type CheckState,
   ALLERGENS,
   COLLECT_MIN,
   CONTRACTOR,
@@ -67,9 +68,10 @@ import {
   type Trolley,
 } from "./catering-data"
 import { VERIFIER, servedCounts, verifyBlocker, verifyDay } from "./certification"
-import { fileDispatchRecord, fileFormRecord, fileTrolleyRecord, finalizeDemand, receiveDelivery, releasePlan, syncPlanTasks } from "./catering-forms"
+import { demoFillReadings, fileDispatchRecord, fileFormRecord, fileTrolleyRecord, finalizeDemand, receiveDelivery, releasePlan, syncPlanTasks } from "./catering-forms"
 import { t as tr } from "./i18n"
 import { emit } from "./events"
+import { demoMode } from "./ss-config"
 
 const actorOf = (ctx: Ctx): Actor => ({ role: ctx.role, person: ctx.person })
 const hm = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "—")
@@ -95,6 +97,45 @@ const R = {
   menu: [FOOD_SERVER, "Nutrition Supervisor"],
 }
 const can = (ctx: Ctx, roles: string[]) => roles.includes(ctx.role)
+/** Demo shortcut: hand the next step to the role that does it (hidden when demo mode is off). */
+function SwitchStep({ ctx, role, verb, screen, open }: { ctx: Ctx; role: string; verb: string; screen?: string; open?: OpenTarget }) {
+  if (!ctx.onSwitchRole || ctx.role === role || !demoMode()) return null
+  return <button className="forms-switch" onClick={() => { ctx.onSwitchRole!(role); if (screen) ctx.onNavigate?.(screen); if (open) setTimeout(() => openRecord(open), 150) }}>{tr("Switch to")} {tr(role)} &amp; {tr(verb)} <Icon name="arrow" size={13} /></button>
+}
+/** Meal / ward picked on the tray and production screens survive a demo role switch. */
+function useStickyState<T extends string>(key: string, initial: T): [T, (v: T) => void] {
+  const [v, setV] = useState<T>(() => (sessionStorage.getItem(key) as T) || initial)
+  return [v, (x: T) => { sessionStorage.setItem(key, x); setV(x) }]
+}
+/** Who clears a check that blocks release: the form owner fills / re-checks, the Food Safety Specialist verifies. */
+function checkOwner(c: CheckState): { role: string; verb: string } {
+  if (c.state === "awaiting") return { role: "Food Safety Specialist", verb: "verify" }
+  return { role: ownersOf(templateById(c.check.formId)!, { site: "Kitchen" })[0] || KITCHEN_SUP, verb: c.state === "failed" ? "re-check" : "fill" }
+}
+function checkTarget(c: CheckState, meal: Meal): OpenTarget {
+  if (c.recordId) return { type: "form", id: c.recordId }
+  const t = templateById(c.check.formId)!
+  return { type: "start", id: c.check.formId, header: { ...(t.header.some((h) => h.key === "meal") ? { meal } : {}), ...(t.header.some((h) => h.key === "site") ? { site: "Kitchen" } : {}) } }
+}
+/** The one button for a blocking check: act now if it is your step, else hand it to the role that does it. */
+function CheckAct({ ctx, c, meal }: { ctx: Ctx; c: CheckState; meal: Meal }) {
+  const { role, verb } = checkOwner(c)
+  const target = checkTarget(c, meal)
+  if (ctx.role === role) return <button className="ops-primary" onClick={() => openRecord(target)}>{tr(c.state === "awaiting" ? "Open & sign" : c.state === "failed" ? "Record the re-check" : c.recordId ? "Fill the reading" : "Start the form")}</button>
+  return demoMode() && ctx.onSwitchRole ? <SwitchStep ctx={ctx} role={role} verb={verb} screen="Forms" open={target} /> : <button onClick={() => openRecord(target)}>{tr("Open record")}</button>
+}
+/** Move several batches at once (bulk actions on the board). */
+function moveBatches(ctx: Ctx, ids: string[], status: Batch["status"], text: string) {
+  const at = new Date().toISOString()
+  const db = updateCatering((d) => ({ ...d, batches: d.batches.map((x) => (ids.includes(x.id) ? { ...x, status, history: [...x.history, { at, by: ctx.person, text }] } : x)) }))
+  db.batches.filter((b) => ids.includes(b.id)).forEach((b) => updateEngine((e) => audit(e, actorOf(ctx), "batch", b.id, b.ref, text, { to: status })))
+}
+/** Release one batch for service: status, history and audit together. */
+function releaseBatches(ctx: Ctx, ids: string[]) {
+  const at = new Date().toISOString()
+  const db = updateCatering((d) => ({ ...d, batches: d.batches.map((x) => (ids.includes(x.id) ? { ...x, status: "Released" as const, releasedAt: at, releasedBy: ctx.person, history: [...x.history, { at, by: ctx.person, text: "Released for service" }] } : x)) }))
+  db.batches.filter((b) => ids.includes(b.id)).forEach((b) => updateEngine((e) => audit(e, actorOf(ctx), "batch", b.id, b.ref, "Released for service", { to: "Released" })))
+}
 function Pending({ text = "Pending KFMC confirmation" }: { text?: string }) {
   return <b className="ct-pending">{tr(text)}</b>
 }
@@ -251,16 +292,77 @@ export function ProductionBoard(ctx: Ctx) {
   const cat = useCatering()
   const [forms] = useForms()
   const op = operationFor(cat, todayIso())
-  const [meal, setMeal] = useState<Meal>(defaultMeal(op))
+  const [meal, setMeal] = useStickyState<Meal>("kfmc-ct-meal", defaultMeal(op))
   const [openId, setOpenId] = useState<string | null>(null)
   useEffect(() => syncPlanTasks(forms.records, cat), [forms, cat])
   if (!op || op.status === "Planning") return <NoOperation ctx={ctx} />
   const batches = cat.batches.filter((b) => b.opId === op.id && b.meal === meal)
   const open = cat.batches.find((b) => b.id === openId)
+  const awaiting = batches.filter((b) => b.status === "Awaiting Verification")
+  const ready = awaiting.filter((b) => !releaseBlocker(forms.records, b))
+  const releaser = can(ctx, R.releaseBatch)
+  const cook = can(ctx, R.cook)
+  const open_ = batches.filter((b) => b.status !== "Released")
+  const toPrepare = batches.filter((b) => b.status === "To Prepare")
+  const preparing = batches.filter((b) => b.status === "Preparing")
+  // Blocking checks of the batches in progress, one line per form record (or per form still to start).
+  const todo: { key: string; c: CheckState; ref: string; rows: string[]; dishes: string[] }[] = []
+  batches.filter((b) => b.status === "Preparing" || b.status === "Awaiting Verification").forEach((b) => batchChecks(forms.records, b).filter((c) => c.state !== "passed").forEach((c) => {
+    const key = `${c.recordId || c.check.formId}:${c.state}`
+    const g = todo.find((x) => x.key === key) || (todo.push({ key, c, ref: forms.records.find((x) => x.id === c.recordId)?.ref || "", rows: [], dishes: [] }), todo[todo.length - 1])
+    if (!g.rows.includes(c.check.row)) g.rows.push(c.check.row)
+    const dish = recipeOf(b.recipeId)!.name
+    if (!g.dishes.includes(dish)) g.dishes.push(dish)
+  }))
+  const startAll = () => {
+    const actor = actorOf(ctx)
+    let short = 0
+    const db = updateCatering((d) => toPrepare.reduce((acc, b) => {
+      if (b.issued.length) return acc
+      const [out, e] = issueFefo(acc, b.id, actor)
+      if (e) short++
+      return e ? acc : out
+    }, d))
+    const ids = db.batches.filter((b) => toPrepare.some((x) => x.id === b.id) && b.issued.length).map((b) => b.id)
+    moveBatches(ctx, ids, "Preparing", "Ingredients issued (FEFO) · preparation started")
+    ctx.onToast(`${ids.length} ${tr("batches started")}${short ? ` · ${short} ${tr("short of stock")}` : ""}`)
+  }
   return (
     <div className="hs-dash">
       <MealTabs op={op} meal={meal} setMeal={setMeal} count={(m) => cat.batches.filter((b) => b.opId === op.id && b.meal === m && b.status !== "Released").length} />
       <p className="ops-muted">{tr("A batch moves to Released only when every check its recipe needs has a reading on the official form, within limit and verified by the Food Safety Specialist. A missing reading is never a pass. Release authority:")} <Pending /></p>
+      {open_.length > 0 && (
+        <div className="ct-next">
+          <span>{toPrepare.length} {tr("to prepare")} · {preparing.length} {tr("preparing")} · <b>{ready.length}</b> {tr("of")} {awaiting.length} {tr("ready to release")}</span>
+          <div className="ct-next-act">
+            {cook && toPrepare.length > 0 && <button onClick={startAll}>{tr("Issue & start all")} · {toPrepare.length}</button>}
+            {cook && preparing.length > 0 && <button className="ops-primary" onClick={() => { moveBatches(ctx, preparing.map((b) => b.id), "Awaiting Verification", "Cooked · readings recorded, sent for verification"); ctx.onToast(`${preparing.length} ${tr("batches sent for verification")}`) }}>{tr("Send all for verification")} · {preparing.length}</button>}
+            {!cook && toPrepare.length + preparing.length > 0 && <SwitchStep ctx={ctx} role={KITCHEN_SUP} verb="cook" />}
+            {releaser && awaiting.length > 0 && <button className="ops-primary" disabled={!ready.length} title={ready.length ? "" : tr("Fill the readings below first")} onClick={() => { releaseBatches(ctx, ready.map((b) => b.id)); ctx.onToast(`${ready.length} ${tr("batches released")}`) }}><Icon name="check" size={15} /> {tr("Release all ready")} · {ready.length}</button>}
+            {!releaser && ready.length > 0 && <SwitchStep ctx={ctx} role="Food Safety Specialist" verb="release" />}
+          </div>
+        </div>
+      )}
+      {todo.length > 0 && (
+        <div className="ops-panel ct-todo">
+          <header>
+            <div><strong>{tr("Readings needed before release")} · {todo.length}</strong><small>{tr("One line per form record — fill it once and it covers every dish listed.")}</small></div>
+            {demoMode() && <button className="forms-switch" title={tr("Demo only: files in-limit readings on the official forms, signed by the owner and verified by the Food Safety Specialist")} onClick={() => { const n = demoFillReadings(batches.filter((b) => b.status === "Preparing" || b.status === "Awaiting Verification")); ctx.onToast(`${tr("Demo readings filed on")} ${n} ${tr("form records")}`) }}>{tr("Demo: fill all readings")} · {todo.length}</button>}
+          </header>
+          <ul>
+            {todo.map((g) => (
+              <li key={g.key}>
+                <b className={`m-pill ${g.c.state === "failed" ? "bad" : "warn"}`}>{tr(g.c.state === "failed" ? "Failed" : g.c.state === "awaiting" ? "To verify" : "Missing")}</b>
+                <div>
+                  <strong>{g.c.code} · {tr(templateById(g.c.check.formId)!.title)}{g.ref ? ` · ${g.ref}` : ""}</strong>
+                  <small>{g.rows.join(", ")} · {tr("for")} {g.dishes.join(", ")} · {tr(checkOwner(g.c).role)}</small>
+                </div>
+                <CheckAct ctx={ctx} c={g.c} meal={meal} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="ct-board">
         {COLUMNS.map((col) => (
           <section key={col} className="ct-col">
@@ -268,14 +370,19 @@ export function ProductionBoard(ctx: Ctx) {
             {batches.filter((b) => b.status === col).map((b) => {
               const checks = batchChecks(forms.records, b)
               const r = recipeOf(b.recipeId)!
+              const blocker = b.status === "Awaiting Verification" ? releaseBlocker(forms.records, b) : ""
               return (
-                <button key={b.id} className="ct-card" onClick={() => setOpenId(b.id)}>
-                  <strong>{r.name}</strong>
-                  <small>{b.ref} · {b.qty} {tr("portions")} · {b.station}</small>
-                  <small>{b.dietIds.map((d) => dietOf(d)?.name).join(", ")}</small>
-                  <span className="ct-checks">{checks.map((c, i) => <i key={i} className={c.state} title={c.detail}>{c.code.replace("KFMC-FSMS-", "")} · {c.check.row}</i>)}</span>
-                  {!b.issued.length && b.status !== "Released" && <em className="ct-warn">{tr("Ingredients not issued")}</em>}
-                </button>
+                <div key={b.id} className="ct-cardwrap">
+                  <button className="ct-card" onClick={() => setOpenId(b.id)}>
+                    <strong>{r.name}</strong>
+                    <small>{b.ref} · {b.qty} {tr("portions")} · {b.station}</small>
+                    <small>{b.dietIds.map((d) => dietOf(d)?.name).join(", ")}</small>
+                    <span className="ct-checks">{checks.map((c, i) => <i key={i} className={c.state} title={c.detail}>{c.code.replace("KFMC-FSMS-", "")} · {c.check.row}</i>)}</span>
+                    {!b.issued.length && b.status !== "Released" && <em className="ct-warn">{tr("Ingredients not issued")}</em>}
+                    {blocker && <em className="ct-why"><Icon name="alert" size={12} /> {blocker}</em>}
+                  </button>
+                  {b.status === "Awaiting Verification" && releaser && <button className="ct-card-act ops-primary" disabled={Boolean(blocker)} title={blocker} onClick={() => { releaseBatches(ctx, [b.id]); ctx.onToast(`${b.ref} · ${tr("Released")}`) }}>{tr("Release batch")}</button>}
+                </div>
               )
             })}
           </section>
@@ -314,8 +421,9 @@ function BatchPanel({ ctx, batch: b, records, onClose }: { ctx: Ctx; batch: Batc
           <li key={i} className={c.state === "passed" ? "ok" : c.state === "failed" ? "bad" : "warn"}>
             <strong>{c.code} · {c.check.row} · {tr(c.state === "passed" ? "Passed" : c.state === "failed" ? "Failed" : c.state === "awaiting" ? "Awaiting verification" : "Missing")}</strong>
             <small>{c.detail}</small>
+            {c.state !== "passed" && <small className="ct-who">{tr(checkOwner(c).verb === "verify" ? "Verified by" : "Filled by")}: <b>{tr(checkOwner(c).role)}</b> · {tr(templateById(c.check.formId)!.title)}</small>}
             <span className="ct-inline">
-              {c.recordId ? <button onClick={() => openRecord({ type: "form", id: c.recordId! })}>{tr("Open record")}</button> : <button onClick={() => { const t = templateById(c.check.formId)!; openRecord({ type: "start", id: c.check.formId, header: { ...(t.header.some((h) => h.key === "meal") ? { meal: b.meal } : {}), ...(t.header.some((h) => h.key === "site") ? { site: "Kitchen" } : {}) } }) }}>{tr("Record the reading")}</button>}
+              {c.state === "passed" ? <button onClick={() => openRecord(checkTarget(c, b.meal))}>{tr("Open record")}</button> : <CheckAct ctx={ctx} c={c} meal={b.meal} />}
             </span>
           </li>
         ))}
@@ -333,8 +441,8 @@ function BatchPanel({ ctx, batch: b, records, onClose }: { ctx: Ctx; batch: Batc
         {b.status !== "Released" && !b.issued.length && can(ctx, R.issue) && <button onClick={issue}>{tr("Issue ingredients (FEFO)")}</button>}
         {b.status === "To Prepare" && can(ctx, R.cook) && <button disabled={!b.issued.length} title={b.issued.length ? "" : tr("Issue the ingredients first")} onClick={() => move("Preparing", "Preparation started")}>{tr("Start preparing")}</button>}
         {b.status === "Preparing" && can(ctx, R.cook) && <button className="ops-primary" onClick={() => move("Awaiting Verification", "Cooked · readings recorded, sent for verification")}>{tr("Cooked · send for verification")}</button>}
-        {b.status === "Awaiting Verification" && can(ctx, R.releaseBatch) && <button className="ops-primary" disabled={Boolean(blocker)} title={blocker} onClick={() => move("Released", "Released for service")}>{tr("Release batch")}</button>}
-        {b.status === "Awaiting Verification" && !can(ctx, R.releaseBatch) && <span className="ops-muted">{tr("Released by the Food Safety Specialist")}</span>}
+        {b.status === "Awaiting Verification" && can(ctx, R.releaseBatch) && <button className="ops-primary" disabled={Boolean(blocker)} title={blocker} onClick={() => { releaseBatches(ctx, [b.id]); ctx.onToast(`${b.ref} · ${tr("Released")}`) }}>{tr("Release batch")}</button>}
+        {b.status === "Awaiting Verification" && !blocker && <SwitchStep ctx={ctx} role="Food Safety Specialist" verb="release" />}
       </footer>
       {b.status !== "Released" && blocker && <p className="ct-block"><Icon name="alert" size={14} /> {tr("Release blocked")}: {blocker}</p>}
       <ol className="eng-timeline">{b.history.map((h, i) => <li key={i}><time>{when(h.at)}</time><div><strong>{h.text}</strong><small>{h.by}</small></div></li>)}</ol>
@@ -347,8 +455,8 @@ export function TraysView(ctx: Ctx) {
   const cat = useCatering()
   const [forms] = useForms()
   const op = operationFor(cat, todayIso())
-  const [meal, setMeal] = useState<Meal>(defaultMeal(op))
-  const [ward, setWard] = useState(WARDS[0])
+  const [meal, setMeal] = useStickyState<Meal>("kfmc-ct-meal", defaultMeal(op))
+  const [ward, setWard] = useStickyState("kfmc-ct-ward", WARDS[0])
   const [temp, setTemp] = useState("68")
   const [reason, setReason] = useState<Record<string, string>>({})
   const [scan, setScan] = useState<{ tray: string; label: string; items: string[]; error?: string } | null>(null)
@@ -367,6 +475,17 @@ export function TraysView(ctx: Ctx) {
   const save = (fn: (db: CateringDb) => CateringDb, msg: string) => { updateCatering(fn); ctx.onToast(msg) }
   const setTrolley = (patch: Partial<Trolley>) => (db: CateringDb): CateringDb => ({ ...db, trolleys: db.trolleys.map((x) => (x.id === trolley.id ? { ...x, ...patch } : x)) })
   const canDispatch = oral.length > 0 && oral.every((t) => t.status === "Verified")
+  // What still stands between this trolley and dispatch, and who does it.
+  const waitingBatch = oral.filter((t) => ["Planned", "Assembled"].includes(t.status) && trayBlocker(cat, forms.records, t).startsWith("Waiting for batch release"))
+  const otherBlock = oral.filter((t) => ["Planned", "Assembled"].includes(t.status) && !waitingBatch.includes(t) && !ready(t))
+  const toAssemble = oral.filter((t) => t.status === "Planned" && ready(t))
+  const toVerify = oral.filter((t) => t.status === "Assembled" && ready(t))
+  const steps: { done: boolean; label: string; who: string; action?: ReactNode }[] = trolley.status !== "Loading" ? [] : [
+    { done: !waitingBatch.length, label: waitingBatch.length ? `${waitingBatch.length} ${tr("trays wait for batch release")}` : tr("Batches released"), who: "Food Safety Specialist", action: waitingBatch.length ? <>{ctx.onNavigate && cateringScreens(ctx.role).includes("Production Board") && <button onClick={() => ctx.onNavigate!("Production Board")}>{tr("Open Production Board")}</button>}<SwitchStep ctx={ctx} role="Food Safety Specialist" verb="release" screen="Production Board" /></> : null },
+    { done: !toAssemble.length && !waitingBatch.length, label: toAssemble.length ? `${toAssemble.length} ${tr("trays to scan & assemble")}` : tr("Trays assembled"), who: TRAY_LINE, action: toAssemble.length ? (can(ctx, R.assemble) ? <button className="ops-primary" onClick={() => save((db) => toAssemble.reduce((d, t) => scanAssemble(d, t.id, "", t.items, actor)[0], db), tr("Ready trays scanned and assembled"))}>{tr("Scan & assemble all")} · {toAssemble.length}</button> : <SwitchStep ctx={ctx} role={TRAY_LINE} verb="assemble" screen="Trays & Distribution" />) : null },
+    { done: !toVerify.length && !toAssemble.length && !waitingBatch.length, label: toVerify.length ? `${toVerify.length} ${tr("trays to verify against the diet order")}` : tr("Trays verified"), who: "Nutrition Supervisor", action: toVerify.length ? (can(ctx, R.verifyTray) ? <button className="ops-primary" onClick={() => save((db) => setTray(db, toVerify.map((t) => t.id), "Verified", actor), tr("Assembled trays verified against the diet orders"))}>{tr("Verify all")} · {toVerify.length}</button> : <SwitchStep ctx={ctx} role="Nutrition Supervisor" verb="verify" screen="Trays & Distribution" />) : null },
+    { done: false, label: canDispatch ? tr("Ready to dispatch") : tr("Dispatch the trolley"), who: TRAY_LINE, action: canDispatch && !can(ctx, R.dispatch) ? <SwitchStep ctx={ctx} role={TRAY_LINE} verb="dispatch" screen="Trays & Distribution" /> : null },
+  ]
   const late = trolley.status === "Arrived" && trolley.arriveAt && Date.now() - new Date(trolley.arriveAt).getTime() > COLLECT_MIN * 60000
   return (
     <div className="hs-dash">
@@ -386,12 +505,22 @@ export function TraysView(ctx: Ctx) {
           </div>
           <b className={`m-pill ${tone(trolley.status === "Collected" ? "Closed" : trolley.status, Boolean(late))}`}>{tr(trolley.status)}</b>
         </div>
+        {steps.length > 0 && (
+          <ol className="ct-guide">
+            {steps.map((st, i) => (
+              <li key={i} className={st.done ? "done" : steps.findIndex((x) => !x.done) === i ? "current" : ""}>
+                <span>{st.done ? <Icon name="check" size={12} /> : i + 1}</span>
+                <div><strong>{st.label}</strong><small>{tr(st.who)}</small></div>
+                {!st.done && st.action && <div className="ct-guide-act">{st.action}</div>}
+              </li>
+            ))}
+          </ol>
+        )}
+        {otherBlock.length > 0 && <p className="ct-block"><Icon name="alert" size={14} /> {otherBlock.length} {tr("trays blocked — see the reason under each tray (diet change, allergy, NPO)")}</p>}
         <div className="eng-actions ct-trolley">
-          {trolley.status === "Loading" && can(ctx, R.assemble) && <button onClick={() => save((db) => oral.filter((t) => t.status === "Planned" && ready(t)).reduce((d, t) => scanAssemble(d, t.id, "", t.items, actor)[0], db), tr("Ready trays scanned and assembled"))}>{tr("Scan & assemble all ready trays")}</button>}
-          {trolley.status === "Loading" && can(ctx, R.verifyTray) && <button onClick={() => save((db) => setTray(db, oral.filter((t) => t.status === "Assembled" && ready(t)).map((t) => t.id), "Verified", actor), tr("Assembled trays verified against the diet orders"))}>{tr("Verify assembled trays")}</button>}
           {trolley.status === "Loading" && can(ctx, R.dispatch) && (
             <>
-              <input inputMode="decimal" value={temp} onChange={(e) => setTemp(e.target.value)} aria-label={tr("Hot food temperature at dispatch (°C)")} />
+              <label className="ct-temp">{tr("Hot food at dispatch")}<input inputMode="decimal" value={temp} onChange={(e) => setTemp(e.target.value)} aria-label={tr("Hot food temperature at dispatch (°C)")} /><span>°C</span></label>
               <button className="ops-primary" disabled={!canDispatch} title={canDispatch ? "" : tr("Every oral tray must be verified first")} onClick={() => save((db) => setTray(setTrolley({ status: "Dispatched", dispatchAt: new Date().toISOString(), dispatchTemp: temp, porter: ctx.person })(db), oral.map((t) => t.id), "Dispatched", actor, { trolleyId: trolley.id }), `${trolley.ref} ${tr("dispatched")}`)}>{tr("Dispatch trolley")}</button>
             </>
           )}

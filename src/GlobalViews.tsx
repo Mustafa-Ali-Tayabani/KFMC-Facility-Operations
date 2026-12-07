@@ -310,10 +310,10 @@ export function ContractorsView(ctx: Ctx) {
           <h3>{tr("Obligations")}</h3>
           <ul className="ctr-list">{c.obligations.map((o) => <li key={o}>{o}</li>)}</ul>
           <h3>{tr("Monthly scorecard")} · {month}</h3>
-          <table className="hs-table compact">
+          <div className="forms-table-wrap"><table className="hs-table compact">
             <thead><tr><th>KPI</th><th>{tr("Value")}</th><th>{tr("Basis")}</th><th>{tr("Target")}</th></tr></thead>
             <tbody>{scorecard(c, month, engine, forms.records).map((k) => <tr key={k.kpi}><td><strong>{k.kpi}</strong></td><td><b>{k.value}</b></td><td>{k.basis}</td><td><b className="ct-pending">{tr("Pending KFMC")}</b></td></tr>)}</tbody>
-          </table>
+          </table></div>
           {c.dept !== "support" && (
             <>
               <h3>{tr("Findings")} · {tr("open")}</h3>
@@ -366,7 +366,7 @@ export function ComplianceView(ctx: Ctx) {
         ))}
       </div>
       <article className="ops-panel">
-        <table className="hs-table">
+        <div className="forms-table-wrap"><table className="hs-table">
           <thead><tr><th>{tr("Form")}</th><th>{tr("Frequency")}</th><th>{tr("Records")}</th><th>{tr("Approved")}</th><th>{tr("In review")}</th><th>{tr("Returned")}</th><th>{tr("Out of limit")}</th><th>{tr("Audit trail")}</th></tr></thead>
           <tbody>
             {templates.map((t) => {
@@ -374,7 +374,7 @@ export function ComplianceView(ctx: Ctx) {
               if (!list.length && t.frequency === "Per event") return null
               const bad = list.filter((r) => issuesOf(t, r).length)
               return (
-                <tr key={t.id} onClick={() => setDrill({ title: `${t.code} · ${t.title}`, rows: list.map(row) })}>
+                <tr className="clickable" key={t.id} onClick={() => setDrill({ title: `${t.code} · ${t.title}`, rows: list.map(row) })}>
                   <td><strong>{t.code}</strong><small>{t.title}</small></td>
                   <td>{t.frequency}</td>
                   <td>{list.length || <b className="m-pill bad">{tr("None")}</b>}</td>
@@ -387,7 +387,7 @@ export function ComplianceView(ctx: Ctx) {
               )
             })}
           </tbody>
-        </table>
+        </table></div>
         <p className="ops-muted">{tr("Tasks this month")}: {verifiedTasks.length} · {verifiedTasks.filter(taskClosed).length} {tr("closed")}. {tr("Retention and electronic-signature policy")}: <b className="ct-pending">{tr("Pending KFMC confirmation")}</b></p>
       </article>
       {drill && <Drill title={drill.title} rows={drill.rows} onClose={() => setDrill(null)} />}

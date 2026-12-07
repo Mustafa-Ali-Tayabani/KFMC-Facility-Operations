@@ -186,7 +186,7 @@ export function DailyOperationView(ctx: Ctx) {
             <header><h3>{tr(s.meal)}</h3><b className={`m-pill ${s.final ? "ok" : s.demand.length ? "warn" : ""}`}>{s.final ? tr("Demand final") : s.demand.length ? tr("Demand loaded") : tr("No demand yet")}</b></header>
             <div className="ct-chips">{s.menu.map((id) => <span key={id}>{recipeOf(id)?.name}</span>)}</div>
             {s.demand.length > 0 && (
-              <table className="hs-table ct-demand">
+              <div className="forms-table-wrap"><table className="hs-table ct-demand">
                 <thead><tr><th>{tr("Ward")}</th><th>{tr("Diets")}</th><th>{tr("Trays")}</th></tr></thead>
                 <tbody>
                   {WARDS.map((w) => {
@@ -196,7 +196,7 @@ export function DailyOperationView(ctx: Ctx) {
                   })}
                   <tr><td colSpan={2}><strong>{tr("Total oral trays")}</strong><small>{tr("NPO and discharged patients are excluded")}</small></td><td><strong>{totalDemand(s)}</strong></td></tr>
                 </tbody>
-              </table>
+              </table></div>
             )}
             <footer className="eng-actions">
               {s.mtRecordId && <button onClick={() => openRecord({ type: "form", id: s.mtRecordId! })}><Icon name="clipboard" size={13} /> F&N-MT</button>}
@@ -224,7 +224,7 @@ function Readiness({ records, date }: { records: FormRecord[]; date: string }) {
     <article className="ops-panel">
       <h2>{tr("Kitchen readiness")}</h2>
       <p className="ops-muted">{tr("Hygiene, hand washing, water, room temperature, thermometer custody and pest control. A failure raises an NCR to the supervisor; whether it stops production is")} <Pending /></p>
-      <table className="hs-table">
+      <div className="forms-table-wrap"><table className="hs-table">
         <tbody>
           {READINESS.map((id) => {
             const t = templateById(id)!
@@ -232,7 +232,7 @@ function Readiness({ records, date }: { records: FormRecord[]; date: string }) {
             const ncrs = rec ? engine.ncrs.filter((n) => n.correlation === rec.id && ncrOpen(n)) : []
             const state = !rec ? "missing" : ncrs.length || issuesOf(t, rec).length ? "flagged" : rec.status === "Draft" ? "draft" : "ok"
             return (
-              <tr key={id} onClick={() => rec && openRecord({ type: "form", id: rec.id })}>
+              <tr className="clickable" key={id} onClick={() => rec && openRecord({ type: "form", id: rec.id })}>
                 <td><strong>{t.title}</strong><small>{t.code} · {t.frequency}</small></td>
                 <td>{rec ? `${rec.ref} · ${rec.status}` : tr("Not recorded today")}</td>
                 <td><b className={`m-pill ${state === "ok" ? "ok" : state === "missing" ? "" : state === "flagged" ? "bad" : "warn"}`}>{state === "ok" ? tr("Ready") : state === "missing" ? tr("Missing") : state === "flagged" ? `${tr("Area flagged")}${ncrs.length ? ` · ${ncrs.map((n) => n.ref).join(", ")}` : ""}` : tr("Draft")}</b></td>
@@ -240,7 +240,7 @@ function Readiness({ records, date }: { records: FormRecord[]; date: string }) {
             )
           })}
         </tbody>
-      </table>
+      </table></div>
     </article>
   )
 }
@@ -321,14 +321,14 @@ function BatchPanel({ ctx, batch: b, records, onClose }: { ctx: Ctx; batch: Batc
         ))}
       </ol>
       <h3>{tr("Production sheet")}</h3>
-      <table className="hs-table">
+      <div className="forms-table-wrap"><table className="hs-table">
         <thead><tr><th>{tr("Ingredient")}</th><th>{tr("Needed")}</th><th>{tr("Issued (lot)")}</th></tr></thead>
         <tbody>
           {r.ingredients.map((g) => (
             <tr key={g.item}><td>{g.item}</td><td>{+(g.perPortion * b.qty).toFixed(2)} {g.unit}</td><td>{b.issued.filter((i) => i.item === g.item).map((i) => `${i.ref} · ${+i.qty.toFixed(2)}`).join(", ") || "—"}</td></tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
       <footer className="eng-actions">
         {b.status !== "Released" && !b.issued.length && can(ctx, R.issue) && <button onClick={issue}>{tr("Issue ingredients (FEFO)")}</button>}
         {b.status === "To Prepare" && can(ctx, R.cook) && <button disabled={!b.issued.length} title={b.issued.length ? "" : tr("Issue the ingredients first")} onClick={() => move("Preparing", "Preparation started")}>{tr("Start preparing")}</button>}
@@ -420,7 +420,7 @@ export function TraysView(ctx: Ctx) {
           {trolley.tttRecordId && <button onClick={() => openRecord({ type: "form", id: trolley.tttRecordId! })}>F&N-TTT</button>}
         </div>
         <p className="ops-muted">{tr("Dispatching a trolley does not mark patients as served: each tray is recorded delivered or not served on the ward.")}</p>
-        <table className="hs-table">
+        <div className="forms-table-wrap"><table className="hs-table">
           <thead><tr><th>{tr("Room")}</th><th>{tr("Diet")}</th><th>{tr("Items")}</th><th>{tr("Status")}</th><th /></tr></thead>
           <tbody>
             {trays.map((t) => {
@@ -449,7 +449,7 @@ export function TraysView(ctx: Ctx) {
               )
             })}
           </tbody>
-        </table>
+        </table></div>
       </article>
       {scan && (() => {
         const t = cat.trays.find((x) => x.id === scan.tray)!
@@ -496,11 +496,11 @@ function DietOrders({ ctx }: { ctx: Ctx }) {
   return (
     <article className="ops-panel">
       <div className="forms-filter">{["All", ...WARDS].map((w) => <button key={w} className={ward === w ? "active" : ""} onClick={() => setWard(w)}>{w === "All" ? tr("All wards") : w}</button>)}</div>
-      <table className="hs-table">
+      <div className="forms-table-wrap"><table className="hs-table">
         <thead><tr><th>{tr("Patient")}</th><th>{tr("Ward / room")}</th><th>{tr("Authorized diet")}</th><th>{tr("Allergies")}</th><th>{tr("Flags")}</th><th>{tr("Status")}</th></tr></thead>
         <tbody>
           {list.map((p) => (
-            <tr key={p.id} onClick={() => setOpenId(p.id)}>
+            <tr className="clickable" key={p.id} onClick={() => setOpenId(p.id)}>
               <td><strong>{p.label}</strong><small>{p.mrn}</small></td>
               <td>{p.ward}<small>{p.room}</small></td>
               <td>{dietOf(p.dietId)?.name}</td>
@@ -510,7 +510,7 @@ function DietOrders({ ctx }: { ctx: Ctx }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
       {open && <PatientPanel ctx={ctx} p={open} editor={editor} onClose={() => setOpenId(null)} />}
     </article>
   )
@@ -586,7 +586,7 @@ function SelectiveMenu({ ctx }: { ctx: Ctx }) {
         <div className="forms-filter">{(["Lunch", "Dinner"] as Meal[]).map((m) => <button key={m} className={meal === m ? "active" : ""} onClick={() => setMeal(m)}>{tr(m)}</button>)}{WARDS.map((w) => <button key={w} className={ward === w ? "active" : ""} onClick={() => setWard(w)}>{w}</button>)}</div>
         {editor && <button onClick={fileSmr}>{tr("File exceptions on F&N-SMR")}</button>}
       </div>
-      <table className="hs-table">
+      <div className="forms-table-wrap"><table className="hs-table">
         <thead><tr><th>{tr("Patient")}</th><th>{tr("Diet")}</th><th>{tr("Choices allowed for the diet")}</th><th>{tr("Status")}</th></tr></thead>
         <tbody>
           {patients.map((p) => {
@@ -617,7 +617,7 @@ function SelectiveMenu({ ctx }: { ctx: Ctx }) {
             )
           })}
         </tbody>
-      </table>
+      </table></div>
       {exceptions.length > 0 && (
         <>
           <h3>{tr("Exceptions for supervisor review")}</h3>
@@ -639,7 +639,7 @@ function DietManual() {
   return (
     <article className="ops-panel">
       <p className="ops-muted">{tr("The 19 diets of the Food Evaluation Form (F&N-FEF), each with its Meal Traceability (F&N-MT) row. Allows / excludes and the menu rules are samples.")} <Pending /></p>
-      <table className="hs-table">
+      <div className="forms-table-wrap"><table className="hs-table">
         <thead><tr><th>{tr("Diet")}</th><th>F&N-MT</th><th>{tr("Texture")}</th><th>{tr("Allows")}</th><th>{tr("Excludes")}</th><th>{tr("Menu dishes allowed")}</th></tr></thead>
         <tbody>
           {DIETS.map((d) => (
@@ -650,7 +650,7 @@ function DietManual() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </article>
   )
 }
@@ -665,7 +665,7 @@ export function MenusView() {
       <p className="ops-muted"><Pending text={SAMPLE} /> {tr("Cycle length, dishes, portions and recipes are placeholders until KFMC supplies the approved cycle menu, standard recipes and allergen list.")}</p>
       <article className="ops-panel">
         <h2>{tr("Cycle menu")} · {CYCLE.length} {tr("days")} · v1</h2>
-        <div className="ops-table-wrap">
+        <div className="forms-table-wrap">
           <table className="hs-table">
             <thead><tr><th>{tr("Day")}</th>{MEALS.map((m) => <th key={m}>{tr(m)}</th>)}</tr></thead>
             <tbody>
@@ -695,7 +695,7 @@ export function MenusView() {
         <Panel title={r.name} eyebrow={`${tr("Standard recipe")} · v${r.version} · ${tr(SAMPLE)}`} onClose={() => setOpenId(null)}>
           <KV rows={[["Category", tr(r.category)], ["Portion", r.portion], ["Texture", tr(r.texture)], ["Allergens", r.allergens.join(", ") || "—"], ["Method", r.method], ["Diets allowed", DIETS.filter((d) => allowed(r, d)).map((d) => d.name).join(", ")]]} />
           <h3>{tr("Ingredients per portion")}</h3>
-          <table className="hs-table"><tbody>{r.ingredients.map((g) => <tr key={g.item}><td>{g.item}</td><td>{g.perPortion} {g.unit}</td><td><small>{ITEM_HOME[g.item]?.location}</small></td></tr>)}</tbody></table>
+          <div className="forms-table-wrap"><table className="hs-table"><tbody>{r.ingredients.map((g) => <tr key={g.item}><td>{g.item}</td><td>{g.perPortion} {g.unit}</td><td><small>{ITEM_HOME[g.item]?.location}</small></td></tr>)}</tbody></table></div>
           <h3>{tr("Required checks (batch release gate)")}</h3>
           <ol className="eng-steps">{r.checks.map((c, i) => <li key={i}><strong>{templateById(c.formId)?.code} · {c.row}</strong><small>{templateById(c.formId)?.title}</small></li>)}</ol>
         </Panel>
@@ -726,7 +726,7 @@ export function StoresView(ctx: Ctx) {
       {tab === "stock" && (
         <article className="ops-panel">
           <div className="forms-filter">{["All", ...locations].map((l) => <button key={l} className={loc === l ? "active" : ""} onClick={() => setLoc(l)}>{l === "All" ? tr("All locations") : l}</button>)}</div>
-          <table className="hs-table">
+          <div className="forms-table-wrap"><table className="hs-table">
             <thead><tr><th>{tr("Lot")}</th><th>{tr("Item")}</th><th>{tr("Location")}</th><th>{tr("Quantity")}</th><th>{tr("Expiry")}</th><th>{tr("Status")}</th></tr></thead>
             <tbody>
               {live.filter((l) => loc === "All" || l.location === loc).sort((a, b) => a.item.localeCompare(b.item) || a.expiry.localeCompare(b.expiry)).map((l) => (
@@ -737,23 +737,23 @@ export function StoresView(ctx: Ctx) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </article>
       )}
       {tab === "receive" && <Receiving ctx={ctx} />}
       {tab === "moves" && (
         <article className="ops-panel">
-          <table className="hs-table">
+          <div className="forms-table-wrap"><table className="hs-table">
             <thead><tr><th>{tr("Time")}</th><th>{tr("Lot")}</th><th>{tr("Movement")}</th><th>{tr("Quantity")}</th><th>{tr("Note")}</th><th>{tr("By")}</th></tr></thead>
             <tbody>{cat.movements.slice(0, 200).map((m) => <tr key={m.id}><td>{when(m.at)}</td><td><strong>{m.ref}</strong><small>{m.item}</small></td><td>{tr(m.kind)}</td><td>{+m.qty.toFixed(2)}</td><td>{m.note}</td><td>{m.by}</td></tr>)}</tbody>
-          </table>
+          </table></div>
           {!cat.movements.length && <Empty title={tr("No movements yet")} text={tr("Receiving, FEFO issues to production and quarantine decisions appear here.")} />}
         </article>
       )}
       {tab === "exceptions" && (
         <article className="ops-panel">
           <p className="ops-muted">{tr("Quarantined and expired lots can't be issued to production. A lot held by an NCR is released only after the NCR is closed.")}</p>
-          <table className="hs-table">
+          <div className="forms-table-wrap"><table className="hs-table">
             <thead><tr><th>{tr("Lot")}</th><th>{tr("Item")}</th><th>{tr("Reason")}</th><th>NCR</th><th>{tr("Status")}</th><th /></tr></thead>
             <tbody>
               {exceptions.map((l) => {
@@ -772,7 +772,7 @@ export function StoresView(ctx: Ctx) {
                 )
               })}
             </tbody>
-          </table>
+          </table></div>
           {!exceptions.length && <Empty title={tr("No exceptions")} text={tr("All stock is accepted and in date.")} />}
         </article>
       )}
@@ -797,7 +797,7 @@ function Receiving({ ctx }: { ctx: Ctx }) {
     <article className="ops-panel">
       <h2>{tr("Receive a delivery")}</h2>
       <p className="ops-muted">{tr("Chilled items are recorded on OPRP-RF-01. Received above 5 °C → quarantined with an NCR; expired → rejected. Dry items are booked into stock (record them on F&N-DRY-RC).")}</p>
-      <table className="hs-table ct-receive">
+      <div className="forms-table-wrap"><table className="hs-table ct-receive">
         <thead><tr><th>{tr("Item")}</th><th>{tr("Supplier")}</th><th>{tr("Quantity")}</th><th>{tr("Received temp")} °C</th><th>{tr("Expiry")}</th><th /></tr></thead>
         <tbody>
           {lines.map((l, i) => (
@@ -811,7 +811,7 @@ function Receiving({ ctx }: { ctx: Ctx }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
       <footer className="eng-actions">
         <label className="ct-time">{tr("Time")} <input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
         <button onClick={() => setLines([...lines, blank("Fish fillet")])}><Icon name="plus" size={13} /> {tr("Add line")}</button>
@@ -848,13 +848,13 @@ export function MonitoringCentre(ctx: Ctx) {
       </div>
       <article className="ops-panel">
         {tab === "inspections" ? (
-          <table className="hs-table">
+          <div className="forms-table-wrap"><table className="hs-table">
             <thead><tr><th>{tr("Record")}</th><th>{tr("Ward")}</th><th>{tr("Inspector")}</th><th>{tr("Findings routed")}</th><th>{tr("Status")}</th></tr></thead>
             <tbody>
               {inspections.map((r) => {
                 const x = routedItems(engine, r.id)
                 return (
-                  <tr key={r.id} onClick={() => openRecord({ type: "form", id: r.id })}>
+                  <tr className="clickable" key={r.id} onClick={() => openRecord({ type: "form", id: r.id })}>
                     <td><strong>{r.ref}</strong><small>{when(r.createdAt)}</small></td>
                     <td>{r.header.ward}</td>
                     <td>{r.createdBy}</td>
@@ -864,21 +864,21 @@ export function MonitoringCentre(ctx: Ctx) {
                 )
               })}
             </tbody>
-          </table>
+          </table></div>
         ) : tab === "deviations" ? (
-          <table className="hs-table">
+          <div className="forms-table-wrap"><table className="hs-table">
             <thead><tr><th>NCR</th><th>{tr("Finding")}</th><th>{tr("Owner")}</th><th>{tr("Status")}</th></tr></thead>
-            <tbody>{deviations.map((n) => <tr key={n.id} onClick={() => openRecord({ type: "ncr", id: n.id })}><td><strong>{n.ref}</strong><small className={`eng-sev ${n.severity}`}>{tr(n.severity)}</small></td><td>{n.description}<small>{n.location}</small></td><td>{n.assignee || n.ownerRole}</td><td><b className={`m-pill ${tone(n.status)}`}>{tr(n.status)}</b></td></tr>)}</tbody>
-          </table>
+            <tbody>{deviations.map((n) => <tr className="clickable" key={n.id} onClick={() => openRecord({ type: "ncr", id: n.id })}><td><strong>{n.ref}</strong><small className={`eng-sev ${n.severity}`}>{tr(n.severity)}</small></td><td>{n.description}<small>{n.location}</small></td><td>{n.assignee || n.ownerRole}</td><td><b className={`m-pill ${tone(n.status)}`}>{tr(n.status)}</b></td></tr>)}</tbody>
+          </table></div>
         ) : (
-          <table className="hs-table">
+          <div className="forms-table-wrap"><table className="hs-table">
             <thead><tr><th>{tr("Record")}</th><th>{tr("Form")}</th><th>{tr("Details")}</th><th>{tr("Readings")}</th><th>{tr("Status")}</th></tr></thead>
             <tbody>
               {list.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((r) => {
                 const t = templateOf(r)!
                 const issues = issuesOf(t, r)
                 return (
-                  <tr key={r.id} onClick={() => openRecord({ type: "form", id: r.id })}>
+                  <tr className="clickable" key={r.id} onClick={() => openRecord({ type: "form", id: r.id })}>
                     <td><strong>{r.ref}</strong><small>{when(r.createdAt)} · {r.createdBy}</small></td>
                     <td>{t.code}<small>{t.title}</small></td>
                     <td><small>{t.header.map((h) => r.header[h.key]).filter(Boolean).join(" · ")}</small></td>
@@ -888,7 +888,7 @@ export function MonitoringCentre(ctx: Ctx) {
                 )
               })}
             </tbody>
-          </table>
+          </table></div>
         )}
         {(tab === "deviations" ? !deviations.length : tab === "inspections" ? !inspections.length : !list.length) && <Empty title={tr("Nothing in this period")} text={tr("Records appear here as they are submitted.")} />}
       </article>
@@ -913,7 +913,7 @@ export function EquipmentRegister() {
     <div className="hs-dash">
       <article className="ops-panel">
         <h2>{tr("Cold rooms and freezers")}</h2>
-        <table className="hs-table">
+        <div className="forms-table-wrap"><table className="hs-table">
           <thead><tr><th>{tr("Unit")}</th><th>{tr("Today's readings")} (OPRP-RF-02)</th><th>{tr("Work orders")}</th><th>{tr("Stock on hold")}</th></tr></thead>
           <tbody>
             {rooms.map((room) => {
@@ -922,7 +922,7 @@ export function EquipmentRegister() {
               const wos = engine.requests.filter((r) => r.location.startsWith(room) && srOpen(r))
               const held = cat.stock.filter((l) => l.location === room && l.status === "Quarantined")
               return (
-                <tr key={room} onClick={() => rec && openRecord({ type: "form", id: rec.id })}>
+                <tr className="clickable" key={room} onClick={() => rec && openRecord({ type: "form", id: rec.id })}>
                   <td><strong>{room}</strong></td>
                   <td>{rec ? <><b className={`m-pill ${issues.length ? "bad" : "ok"}`}>{issues.length ? `${issues.length} ${tr("out of limit")}` : tr("Within limit")}</b><small>{rec.ref} · {tr(rec.status)}</small></> : <small>{tr("Not recorded today")}</small>}</td>
                   <td>{wos.map((w) => <button key={w.id} className="eng-link" onClick={(e) => { e.stopPropagation(); openRecord({ type: "request", id: w.id }) }}>{w.ref} · {tr(w.status)}</button>)}{!wos.length && "—"}</td>
@@ -931,11 +931,11 @@ export function EquipmentRegister() {
               )
             })}
           </tbody>
-        </table>
+        </table></div>
       </article>
       <article className="ops-panel">
         <h2>{tr("Thermometers · calibration and custody")}</h2>
-        <table className="hs-table">
+        <div className="forms-table-wrap"><table className="hs-table">
           <thead><tr><th>{tr("Thermometer")}</th><th>{tr("Last calibration")} (ATT:06)</th><th>{tr("Result")}</th><th>{tr("Custody")} (ATT:06A)</th></tr></thead>
           <tbody>
             {calT.sections[0].rows.map((row, r) => {
@@ -945,20 +945,20 @@ export function EquipmentRegister() {
               return <tr key={row}><td><strong>{row}</strong></td><td>{cal ? `${cal.header.date} · ${cal.ref}` : tr("No calibration record")}</td><td>{cal ? <b className={`m-pill ${bad ? "bad" : "ok"}`}>{bad ? tr("Out of tolerance") : tr("Within tolerance")}</b> : "—"}</td><td>{person || "—"}</td></tr>
             })}
           </tbody>
-        </table>
+        </table></div>
         <p className="ops-muted">{tr("Calibration tolerance")}: <Pending /></p>
       </article>
       <article className="ops-panel">
         <h2>{tr("Planned preventive maintenance")} · {month}</h2>
-        <table className="hs-table">
+        <div className="forms-table-wrap"><table className="hs-table">
           <thead><tr><th>{tr("Area")}</th><th>{tr("Equipment")}</th><th>{tr("Planned")}</th><th>{tr("This month's record")}</th></tr></thead>
           <tbody>
             {ppmAreas.map((a) => {
               const rec = latest("ppm", (r) => r.header.area === `${a.code} · ${a.name}` && r.header.month === month)
-              return <tr key={a.code} onClick={() => rec ? openRecord({ type: "form", id: rec.id }) : openRecord({ type: "start", id: "ppm", header: { area: `${a.code} · ${a.name}`, month } })}><td><strong>{a.code} · {a.name}</strong></td><td>{a.equipment.length}</td><td>{tr("1st week")}</td><td>{rec ? <b className={`m-pill ${rec.status === "Approved" ? "ok" : "warn"}`}>{rec.ref} · {tr(rec.status)}</b> : <b className="m-pill">{tr("Not recorded")}</b>}</td></tr>
+              return <tr className="clickable" key={a.code} onClick={() => rec ? openRecord({ type: "form", id: rec.id }) : openRecord({ type: "start", id: "ppm", header: { area: `${a.code} · ${a.name}`, month } })}><td><strong>{a.code} · {a.name}</strong></td><td>{a.equipment.length}</td><td>{tr("1st week")}</td><td>{rec ? <b className={`m-pill ${rec.status === "Approved" ? "ok" : "warn"}`}>{rec.ref} · {tr(rec.status)}</b> : <b className="m-pill">{tr("Not recorded")}</b>}</td></tr>
             })}
           </tbody>
-        </table>
+        </table></div>
       </article>
     </div>
   )
@@ -1026,17 +1026,17 @@ export function CateringReport(ctx: Ctx) {
       )}
       {!op ? <Empty title={tr("No operation on this date")} text={tr("The report is built from the Daily Catering Operation and its records.")} /> : (
         <article className="ops-panel">
-          <table className="hs-table ct-report">
+          <div className="forms-table-wrap"><table className="hs-table ct-report">
             <tbody>
               {lines.map((l) => (
-                <tr key={l.key} onClick={() => setOpenKey(l.key)}>
+                <tr className="clickable" key={l.key} onClick={() => setOpenKey(l.key)}>
                   <td><strong>{tr(l.label)}</strong></td>
                   <td><b className={`m-pill ${l.tone}`}>{l.value}</b></td>
                   <td><span className="eng-go">{tr("Show records")} <Icon name="arrow" size={13} /></span></td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </article>
       )}
       {line && (

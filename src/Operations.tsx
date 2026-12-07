@@ -2034,7 +2034,7 @@ export default function Operations({
                   )}
                 </div>
               ) : (
-                <div className="ops-table-wrap">
+                <div className="forms-table-wrap">
                   <table className="ops-table">
                     <thead>
                       <tr>
@@ -2055,7 +2055,7 @@ export default function Operations({
                     </thead>
                     <tbody>
                       {records.map((r) => (
-                        <tr key={r.id} onClick={() => open(r)}>
+                        <tr className="clickable" key={r.id} onClick={() => open(r)}>
                           <td>
                             <strong>{r.title}</strong>
                             <small>

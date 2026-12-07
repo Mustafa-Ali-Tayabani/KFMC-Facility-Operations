@@ -514,11 +514,11 @@ export function HrDashboard({ db, onNavigate }: { db: HousingDb; onNavigate: (m:
       <article className="ops-panel">
         <span className="eyebrow">Exit clearance</span>
         <h2>Exits and live-outs with damage values</h2>
-        <table className="hs-table compact">
+        <div className="forms-table-wrap"><table className="hs-table compact">
           <thead><tr><th>REF#</th><th>Resident</th><th>Unit</th><th>Date</th><th>Damage</th><th>Clearance</th><th>HR status</th></tr></thead>
           <tbody>{exits.map((m) => <tr key={m.id}><td>{m.refNo}</td><td>{db.residents.find((r) => r.id === m.residentId)?.name}</td><td>{m.from}</td><td>{day(m.date)}</td><td>SAR {m.damageValue}</td><td>{m.clearance}</td><td><b className={`m-pill ${hrTone(hrState(m))}`}>{hrState(m)}</b></td></tr>)}
             {!exits.length && <tr><td colSpan={7} className="ops-muted">No exits with clearance records yet — they appear when an evacuation (8.3) completes.</td></tr>}</tbody>
-        </table>
+        </table></div>
       </article>
     </div>
   )
@@ -683,30 +683,30 @@ export function SettingsView({ db, actor, onSave }: { db: HousingDb; actor: Acto
         </>
       )}
       {tab === "sla" && (
-        <table className="hs-table compact">
+        <div className="forms-table-wrap"><table className="hs-table compact">
           <thead><tr><th>Stage</th><th>Signer</th><th>Target (working days, Sun–Thu)</th><th>Escalates to</th></tr></thead>
           <tbody>{stageList.filter((st, i, a) => a.findIndex((x) => x.key === st.key) === i).map((st) => (
             <tr key={st.key}><td>{st.label}<small>{st.form}</small></td><td>{st.roles.join(" / ")}</td><td>{edit ? <input className="ex-num" type="number" min={0} value={s.sla[st.key] ?? 0} onChange={(e) => setS({ ...s, sla: { ...s.sla, [st.key]: Number(e.target.value) || 0 } })} /> : s.sla[st.key] ?? "—"}</td><td>{st.roles.map((r) => ({ [R_SUP]: R_PLAN, [R_PLAN]: R_HPRR, [R_HPRR]: "Housing Admin. Chairperson", [R_COORD]: R_PLAN, [R_MAINT]: R_SUP, [R_RESIDENT]: R_COORD } as Record<string, string>)[r]).filter(Boolean).join(" / ") || "—"}</td></tr>
           ))}</tbody>
-        </table>
+        </table></div>
       )}
       {tab === "holidays" && (
         <>
-          <table className="hs-table compact"><thead><tr><th>Date</th><th>Holiday</th>{edit && <th />}</tr></thead>
-            <tbody>{s.holidays.map((h, i) => <tr key={i}><td>{edit ? <input type="date" className="ex-text" value={h.date} onChange={(e) => setS({ ...s, holidays: s.holidays.map((x, j) => (j === i ? { ...x, date: e.target.value } : x)) })} /> : day(h.date)}</td><td>{edit ? <input className="ex-text" value={h.name} onChange={(e) => setS({ ...s, holidays: s.holidays.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} /> : h.name}</td>{edit && <td><button className="hs-link" onClick={() => setS({ ...s, holidays: s.holidays.filter((_, j) => j !== i) })}>Remove</button></td>}</tr>)}</tbody>
-          </table>
+          <div className="forms-table-wrap"><table className="hs-table compact"><thead><tr><th>Date</th><th>Holiday</th>{edit && <th />}</tr></thead>
+            <tbody>{s.holidays.map((h, i) => <tr key={i}><td>{edit ? <input type="date" className="clickable ex-text" value={h.date} onChange={(e) => setS({ ...s, holidays: s.holidays.map((x, j) => (j === i ? { ...x, date: e.target.value } : x)) })} /> : day(h.date)}</td><td>{edit ? <input className="ex-text" value={h.name} onChange={(e) => setS({ ...s, holidays: s.holidays.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} /> : h.name}</td>{edit && <td><button className="hs-link" onClick={() => setS({ ...s, holidays: s.holidays.filter((_, j) => j !== i) })}>Remove</button></td>}</tr>)}</tbody>
+          </table></div>
           {edit && <button className="forms-addrow-btn" onClick={() => setS({ ...s, holidays: [...s.holidays, { date: today(), name: "Holiday" }] })}><Icon name="plus" size={14} /> Add holiday</button>}
           <p className="ops-muted">Friday and Saturday are the weekend. Hijri holiday dates move each year — confirm them with KFMC.</p>
         </>
       )}
       {tab === "prices" && (
         <>
-          <table className="hs-table compact"><thead><tr><th>Item</th><th>Damaged (SAR)</th><th>Missing (SAR)</th></tr></thead>
+          <div className="forms-table-wrap"><table className="hs-table compact"><thead><tr><th>Item</th><th>Damaged (SAR)</th><th>Missing (SAR)</th></tr></thead>
             <tbody>
               {Object.entries(s.prices).map(([item, [d, m]]) => <tr key={item}><td>{item}</td><td>{edit ? <input className="ex-num" type="number" value={d} onChange={(e) => setS({ ...s, prices: { ...s.prices, [item]: [Number(e.target.value) || 0, m] } })} /> : d}</td><td>{edit ? <input className="ex-num" type="number" value={m} onChange={(e) => setS({ ...s, prices: { ...s.prices, [item]: [d, Number(e.target.value) || 0] } })} /> : m}</td></tr>)}
               <tr><td>Each missing key</td><td>—</td><td>{edit ? <input className="ex-num" type="number" value={s.keyPrice} onChange={(e) => setS({ ...s, keyPrice: Number(e.target.value) || 0 })} /> : s.keyPrice}</td></tr>
             </tbody>
-          </table>
+          </table></div>
         </>
       )}
       <ErrorLine text={error} />

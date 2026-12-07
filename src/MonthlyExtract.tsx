@@ -493,15 +493,15 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
       )}
       {tab === "kpis" && (
         <Panel title="Contract KPIs & SLAs" ar="مؤشرات الأداء" note="Calculated from the month's records for the contract review. KPI definitions and targets: Pending KFMC confirmation.">
-          <table className="hs-table compact">
+          <div className="forms-table-wrap"><table className="hs-table compact">
             <thead><tr><th>KPI</th><th>Value</th><th>Basis</th><th>Target</th></tr></thead>
             <tbody>{monthKpis(month).map((k) => <tr key={k.kpi}><td><strong>{k.kpi}</strong></td><td><b>{k.value}</b></td><td>{k.detail}</td><td><b className="ct-pending">Pending KFMC</b></td></tr>)}</tbody>
-          </table>
+          </table></div>
         </Panel>
       )}
       {tab === "prices" && (
         <Panel title="Contract meal prices" ar="أسعار الوجبات" note="From the client's extract workbook. The currency is not labelled in the file; SAR is assumed. Editable by the Food Safety Section and Support Services while the extract is a draft.">
-          <table className="hs-table compact ex-prices">
+          <div className="forms-table-wrap"><table className="hs-table compact ex-prices">
             <thead><tr><th>{tr("Category")}</th>{meals.map((m) => <th key={m}>{m}</th>)}</tr></thead>
             <tbody>
               {mealCategories.map((c) => (
@@ -513,14 +513,14 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </Panel>
       )}
 
       {tab === "utilities" && (
         <>
           <Panel title="Water meter record (monthly) · Main kitchen" note="Total = (cold water meter + hot water supply meter) − hot water return meter.">
-            <table className="hs-table compact">
+            <div className="forms-table-wrap"><table className="hs-table compact">
               <thead><tr><th>{tr("Meter")}</th><th>{tr("Previous")}</th><th>{tr("Current")}</th><th>Consumption (m³)</th></tr></thead>
               <tbody>
                 {e.water.map((w, i) => (
@@ -533,10 +533,10 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                 ))}
                 <tr className="fn-total"><td>{tr("Total consumption")}</td><td /><td /><td>{int(waterConsumption(e))} m³</td></tr>
               </tbody>
-            </table>
+            </table></div>
           </Panel>
           <Panel title="kWh meter record (monthly) · Main kitchen">
-            <table className="hs-table compact">
+            <div className="forms-table-wrap"><table className="hs-table compact">
               <thead><tr><th>{tr("Meter")}</th><th>{tr("Previous reading")}</th><th>{tr("Current reading")}</th><th>{tr("Factor")}</th><th>Consumed (kWh)</th></tr></thead>
               <tbody>
                 {e.kwh.map((k, i) => (
@@ -550,17 +550,17 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                 ))}
                 <tr className="fn-total"><td>{tr("Total")}</td><td /><td /><td /><td>{int(kwhConsumption(e))} kWh</td></tr>
               </tbody>
-            </table>
+            </table></div>
           </Panel>
           <Panel title="Consumption deduction" ar="بيان باستهلاك المياه والكهرباء" note="Tariffs are not in the client file; the defaults below are assumptions — confirm the contract rates.">
-            <table className="hs-table compact">
+            <div className="forms-table-wrap"><table className="hs-table compact">
               <thead><tr><th /><th>{tr("Consumption")}</th><th>Rate (SAR)</th><th>{tr("Value")}</th></tr></thead>
               <tbody>
                 <tr><td>{tr("a · Water")}</td><td>{int(waterConsumption(e))} m³</td><td><Num value={e.rates.water} disabled={!can(PRICE_EDITORS)} onChange={(n) => update({ ...e, rates: { ...e.rates, water: n } })} /> {tr("/ m³")}</td><td>{sar(waterConsumption(e) * e.rates.water)}</td></tr>
                 <tr><td>{tr("b · Electricity")}</td><td>{int(kwhConsumption(e))} kWh</td><td><Num value={e.rates.kwh} disabled={!can(PRICE_EDITORS)} onChange={(n) => update({ ...e, rates: { ...e.rates, kwh: n } })} /> {tr("/ kWh")}</td><td>{sar(kwhConsumption(e) * e.rates.kwh)}</td></tr>
                 <tr className="fn-total"><td>{tr("Total deduction")}</td><td /><td /><td>{sar(t.utilities)}</td></tr>
               </tbody>
-            </table>
+            </table></div>
           </Panel>
         </>
       )}
@@ -722,7 +722,7 @@ function Reconcile({ e, role, person, draft, vdays, notPulled, onPull, update }:
           <span>{vdays.length} verified day{vdays.length === 1 ? "" : "s"} this month · {pulledDays.length} pulled{e.pulled ? ` by ${e.pulled.by} on ${new Date(e.pulled.at).toLocaleDateString("en-GB")}` : ""}</span>
           {contractor && <button className="ops-primary" disabled={!vdays.length} onClick={onPull}>{notPulled ? `Pull ${notPulled} verified day${notPulled === 1 ? "" : "s"}` : "Pull verified counts again"}</button>}
         </div>
-        <table className="hs-table compact">
+        <div className="forms-table-wrap"><table className="hs-table compact">
           <thead><tr><th>Day</th><th>Operation</th><th>Verified by</th>{VERIFIED_CATEGORIES.map((c) => <th key={c}>{label(c)} B / L / D</th>)}<th>In extract</th></tr></thead>
           <tbody>
             {vdays.map((v) => (
@@ -733,7 +733,7 @@ function Reconcile({ e, role, person, draft, vdays, notPulled, onPull, update }:
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         {!vdays.length && <p className="ops-muted">No verified days yet — the Food Safety Section verifies each day on the Daily Catering Report.</p>}
       </Panel>
       <Panel title="Reconciliation" ar="المطابقة">
@@ -762,7 +762,7 @@ function Reconcile({ e, role, person, draft, vdays, notPulled, onPull, update }:
             }}>Dispute</button>
           </div>
         )}
-        <table className="hs-table compact">
+        <div className="forms-table-wrap"><table className="hs-table compact">
           <thead><tr><th>Day</th><th>Line</th><th>Verified</th><th>Claimed</th><th>Reason</th><th>Decision</th></tr></thead>
           <tbody>
             {(e.disputes || []).map((x) => (
@@ -774,7 +774,7 @@ function Reconcile({ e, role, person, draft, vdays, notPulled, onPull, update }:
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         {!(e.disputes || []).length && <p className="ops-muted">No disputes.</p>}
       </Panel>
     </>
@@ -819,15 +819,15 @@ function MonthCompare({ e }: { e: Extract }) {
   return (
     <>
       <h3>{tr("Comparison with the previous month")}</h3>
-      <table className="hs-table compact">
+      <div className="forms-table-wrap"><table className="hs-table compact">
         <thead><tr><th /><th>{p.month}</th><th>{e.month}</th><th>{tr("Change")}</th></tr></thead>
         <tbody>{row("Meals", a.meals, b.meals, false)}{row("Cost of meals (a)", a.cost, b.cost)}{row("Deductions (b)", a.fines, b.fines)}{row("Net payable", a.net, b.net)}</tbody>
-      </table>
+      </table></div>
       <h3>{tr("History")}</h3>
-      <table className="hs-table compact">
+      <div className="forms-table-wrap"><table className="hs-table compact">
         <thead><tr><th>{tr("Month")}</th><th>{tr("Status")}</th><th>{tr("Net payable")}</th><th>{tr("Last signature")}</th></tr></thead>
         <tbody>{history.map((h) => <tr key={h.month}><td>{h.month}</td><td>{h.status}</td><td>{sar(extractTotals(h).net)}</td><td>{h.signatures[h.signatures.length - 1]?.label || "—"}</td></tr>)}</tbody>
-      </table>
+      </table></div>
     </>
   )
 }

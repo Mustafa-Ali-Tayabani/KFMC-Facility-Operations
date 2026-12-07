@@ -223,24 +223,24 @@ export function MyTasksView(ctx: Ctx) {
       {(myNcrs.length > 0 || myOrders.length > 0) && (
         <article className="ops-panel">
           <h2>{tr("Corrective actions and work orders for you")}</h2>
-          <table className="hs-table">
+          <div className="forms-table-wrap"><table className="hs-table">
             <tbody>
               {myNcrs.map((n) => (
-                <tr key={n.id} onClick={() => open("ncr", n.id)}>
+                <tr className="clickable" key={n.id} onClick={() => open("ncr", n.id)}>
                   <td><strong>{n.ref}</strong><small>{n.severity} · {n.category}</small></td>
                   <td>{n.description}<small>{n.location}</small></td>
                   <td><b className={`m-pill ${tone(n.status, isOverdue(n.due, false))}`}>{n.status}</b><small>{dueText(n.due, false)}</small></td>
                 </tr>
               ))}
               {myOrders.map((r) => (
-                <tr key={r.id} onClick={() => open("request", r.id)}>
+                <tr className="clickable" key={r.id} onClick={() => open("request", r.id)}>
                   <td><strong>{r.ref}</strong><small>{r.kind} · {r.priority}</small></td>
                   <td>{r.title}<small>{r.location}</small></td>
                   <td><b className={`m-pill ${tone(r.status, isOverdue(r.slaDue, false))}`}>{r.status}</b><small>{dueText(r.slaDue, false)}</small></td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </article>
       )}
       {openId && <RecordPanel type="task" id={openId} ctx={ctx} onClose={() => setOpenId(null)} />}
@@ -251,7 +251,7 @@ export function MyTasksView(ctx: Ctx) {
 function TaskTable({ db, tasks, onOpen }: { db: EngineDb; tasks: Task[]; onOpen: (id: string) => void }) {
   if (!tasks.length) return null
   return (
-    <div className="ops-table-wrap">
+    <div className="forms-table-wrap">
       <table className="hs-table">
         <thead>
           <tr><th>{tr("Task")}</th><th>{tr("Location")}</th><th>{tr("Source")}</th><th>{tr("Due")}</th><th>{tr("Status")}</th></tr>
@@ -261,7 +261,7 @@ function TaskTable({ db, tasks, onOpen }: { db: EngineDb; tasks: Task[]; onOpen:
             const late = isOverdue(t.due, taskDone(t.status))
             const blocked = taskBlocker(db, t)
             return (
-              <tr key={t.id} onClick={() => onOpen(t.id)}>
+              <tr className="clickable" key={t.id} onClick={() => onOpen(t.id)}>
                 <td><strong>{t.title}</strong><small>{t.ref} · {t.priority}{blocked ? ` · ${blocked}` : ""}</small></td>
                 <td>{t.location}</td>
                 <td>{t.source.ref}<small>{t.source.label || t.source.kind}</small></td>
@@ -353,11 +353,11 @@ export function MyApprovalsView(ctx: Ctx) {
       <article className="ops-panel">
         <h2>{tr("Waiting for your decision")}</h2>
         {shown.length > 0 && (
-          <table className="hs-table">
+          <div className="forms-table-wrap"><table className="hs-table">
             <thead><tr><th>{tr("Type")}</th><th>{tr("Record")}</th><th>{tr("Your step")}</th><th>{tr("Waiting since")}</th><th /></tr></thead>
             <tbody>
               {shown.map((i) => (
-                <tr key={i.type + i.key} onClick={i.onOpen}>
+                <tr className="clickable" key={i.type + i.key} onClick={i.onOpen}>
                   <td>{i.type}</td>
                   <td><strong>{i.ref}</strong><small>{i.title}</small></td>
                   <td>{i.detail}{i.flagged && <small className="eng-flag">{tr("Has open findings — review before signing")}</small>}</td>
@@ -366,7 +366,7 @@ export function MyApprovalsView(ctx: Ctx) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
         {!shown.length && <Empty title={tr("Nothing waiting for you")} text={tr("Form sign-offs, housing stages, certifications, NCR verifications and work verifications for your role appear here.")} />}
       </article>
@@ -417,11 +417,11 @@ export function CorrectiveActionsView(ctx: Ctx) {
       </div>
       <article className="ops-panel">
         {list.length > 0 && (
-          <table className="hs-table">
+          <div className="forms-table-wrap"><table className="hs-table">
             <thead><tr><th>NCR</th><th>{tr("Finding")}</th><th>{tr("Source")}</th><th>{tr("Owner")}</th><th>{tr("Due")}</th><th>{tr("Status")}</th></tr></thead>
             <tbody>
               {list.map((n) => (
-                <tr key={n.id} onClick={() => setOpenId(n.id)}>
+                <tr className="clickable" key={n.id} onClick={() => setOpenId(n.id)}>
                   <td><strong>{n.ref}</strong><small className={`eng-sev ${n.severity}`}>{n.severity}</small></td>
                   <td>{n.description}<small>{n.location}</small></td>
                   <td>{n.source.ref}<small>{n.source.label}</small></td>
@@ -431,7 +431,7 @@ export function CorrectiveActionsView(ctx: Ctx) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
         {!list.length && <Empty title={tr("No NCRs match")} text={tr("NCRs are raised automatically when a form reading is out of limit or a required step is not done.")} />}
       </article>
@@ -482,11 +482,11 @@ export function ServiceDeskView(ctx: Ctx) {
       </div>
       <article className="ops-panel">
         {list.length > 0 && (
-          <table className="hs-table">
+          <div className="forms-table-wrap"><table className="hs-table">
             <thead><tr><th>{tr("Request")}</th><th>{tr("From → To")}</th><th>{tr("Location")}</th><th>{tr("Assigned to")}</th><th>SLA</th><th>{tr("Status")}</th></tr></thead>
             <tbody>
               {list.map((r) => (
-                <tr key={r.id} onClick={() => setOpenId(r.id)}>
+                <tr className="clickable" key={r.id} onClick={() => setOpenId(r.id)}>
                   <td><strong>{r.ref} · {r.title}</strong><small>{r.kind} · {r.category} · {r.priority}</small></td>
                   <td>{deptLabel[r.fromDept]}<small>→ {deptLabel[r.toDept]}</small></td>
                   <td>{r.location}</td>
@@ -496,7 +496,7 @@ export function ServiceDeskView(ctx: Ctx) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
         {!list.length && <Empty title={tr("No requests here")} text={tr("Requests are raised by any department, or automatically from failed equipment readings and inspection findings.")} />}
       </article>
@@ -566,11 +566,11 @@ export function AuditLogView() {
         <span className="ops-muted">{db.audit.length} {tr("entries")}</span>
       </div>
       <article className="ops-panel">
-        <table className="hs-table">
+        <div className="forms-table-wrap"><table className="hs-table">
           <thead><tr><th>{tr("Time")}</th><th>{tr("Record")}</th><th>{tr("Action")}</th><th>{tr("Change")}</th><th>{tr("By")}</th><th>{tr("Reason / comment")}</th></tr></thead>
           <tbody>
             {rows.map((a) => (
-              <tr key={a.id} onClick={() => ["task", "ncr", "request", "form", "operation", "batch"].includes(a.type) && open(a.type, a.recordId)}>
+              <tr className="clickable" key={a.id} onClick={() => ["task", "ncr", "request", "form", "operation", "batch"].includes(a.type) && open(a.type, a.recordId)}>
                 <td>{when(a.at)}</td>
                 <td><strong>{a.ref}</strong><small>{a.type}</small></td>
                 <td>{a.action}</td>
@@ -580,7 +580,7 @@ export function AuditLogView() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         {!rows.length && <Empty title={tr("No entries")} text={tr("Every create, submit, sign, return, assign and close is recorded here.")} />}
       </article>
     </div>

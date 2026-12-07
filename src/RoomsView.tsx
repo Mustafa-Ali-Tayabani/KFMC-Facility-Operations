@@ -77,22 +77,22 @@ export default function RoomsView(ctx: Ctx) {
       })}
       {tab === "register" && (
         <article className="ops-panel">
-          <table className="hs-table">
+          <div className="forms-table-wrap"><table className="hs-table">
             <thead><tr><th>{tr("Area")}</th><th>{tr("Floor")}</th><th>{tr("Risk level")}</th><th>{tr("Shift pattern")}</th><th>{tr("Cleaning frequency")}</th><th>{tr("Daily checklist")}</th><th>{tr("Discharge checklist")}</th><th>{tr("Rooms")}</th></tr></thead>
             <tbody>{AREAS.map((a) => <tr key={a.ward}><td><strong>{a.ward}</strong><small>{a.hospital}</small></td><td>{a.floor}</td><td><b className={`m-pill ${a.risk === "Critical" ? "bad" : a.risk === "General" ? "warn" : ""}`}>{tr(a.risk)}</b></td><td>{a.pattern}</td><td>{a.frequency}</td><td>{a.checklist}</td><td>{a.terminal}</td><td>{rooms.rooms.filter((r) => r.ward === a.ward).length || "—"}</td></tr>)}</tbody>
-          </table>
+          </table></div>
         </article>
       )}
       {tab === "log" && (
         <article className="ops-panel">
           {rooms.events.length ? (
-            <table className="hs-table">
+            <div className="forms-table-wrap"><table className="hs-table">
               <thead><tr><th>{tr("Event")}</th><th>{tr("Room")}</th><th>{tr("Patient")}</th><th>{tr("Cleaning")}</th><th>{tr("Ready")}</th></tr></thead>
               <tbody>
                 {rooms.events.map((e) => {
                   const tasks = cleaningTasks(engine, e)
                   return (
-                    <tr key={e.id} onClick={() => setOpenId(e.room)}>
+                    <tr className="clickable" key={e.id} onClick={() => setOpenId(e.room)}>
                       <td><strong>{e.ref}</strong><small>{when(e.at)} · {e.by}</small></td>
                       <td>{e.room}<small>{e.ward}{e.isolation ? ` · ${tr("Isolation")}` : ""}</small></td>
                       <td>{e.mrn}<small>{e.cancelledTrays} {tr("meals cancelled")}</small></td>
@@ -102,7 +102,7 @@ export default function RoomsView(ctx: Ctx) {
                   )
                 })}
               </tbody>
-            </table>
+            </table></div>
           ) : <Empty title={tr("No discharges yet")} text={tr("Use Simulate discharge on an occupied room.")} />}
         </article>
       )}

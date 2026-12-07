@@ -116,7 +116,7 @@ export function HousingDashboard({ db, role, onNavigate, onOpenRequest }: { db: 
         <article className="ops-panel">
           <span className="eyebrow">Daily report · all hospitals</span>
           <h2>Occupancy by housing group</h2>
-          <table className="hs-table compact">
+          <div className="forms-table-wrap"><table className="hs-table compact hx-occ">
             <thead><tr><th>Group</th><th>Hospital</th><th>Staff</th><th>Occupied</th><th>Vacant</th><th>Reserved</th><th>Maint.</th><th>Other use</th><th>Occupancy</th></tr></thead>
             <tbody>
               {db.groups.map((g) => {
@@ -132,7 +132,7 @@ export function HousingDashboard({ db, role, onNavigate, onOpenRequest }: { db: 
               })}
               <tr className="hx-total"><td colSpan={2}><strong>Total</strong></td><td>{b.staff}</td><td>{b.occupied}</td><td>{b.vacant}</td><td>{b.reserved}</td><td>{b.maintenance}</td><td>{b.other}</td><td>{pct(b.occupied, b.staff)}%</td></tr>
             </tbody>
-          </table>
+          </table></div>
         </article>
         <article className="ops-panel">
           <span className="eyebrow">Workflow</span>
@@ -529,7 +529,7 @@ export function ResidentsView({ db, actor, onSave }: { db: HousingDb; actor: Act
               return limited ? (
                 <tr key={r.id}><td><strong>{r.name}</strong></td><td>{unitCell}</td></tr>
               ) : (
-                <tr key={r.id} onClick={() => setOpenId(r.id)}>
+                <tr className="clickable" key={r.id} onClick={() => setOpenId(r.id)}>
                   <td><ResidentLink r={r} onOpen={setOpenId} sub={r.department} /></td>
                   <td>{r.kfmcId}</td><td>{r.position}</td><td>{r.nationality}</td>
                   <td>{r.marital}{r.family ? ` · ${r.family}` : ""}</td>
@@ -557,7 +557,7 @@ function MovementTable({ db, rows, register, actor, onSave, onOpenResident, onUn
   return (
     <div className="forms-table-wrap">
       <ErrorLine text={error} />
-      <table className="hs-table compact">
+      <div className="forms-table-wrap"><table className="hs-table compact">
         <thead>
           <tr>
             {register && <th>REF#</th>}
@@ -606,7 +606,7 @@ function MovementTable({ db, rows, register, actor, onSave, onOpenResident, onUn
           })}
           {!rows.length && <tr><td colSpan={register ? 11 : 6} className="ops-muted">No movements.</td></tr>}
         </tbody>
-      </table>
+      </table></div>
     </div>
   )
 }

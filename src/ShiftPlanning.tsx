@@ -403,7 +403,7 @@ export default function ShiftPlanning({
                   zone.requiredCount - zone.assignedStaff.length,
                 )
                 return (
-                  <tr key={zone.id} onClick={() => setSelectedId(zone.id)}>
+                  <tr className="clickable" key={zone.id} onClick={() => setSelectedId(zone.id)}>
                     <td>{zone.building}</td>
                     <td>{zone.floor}</td>
                     <td>{zone.department}</td>

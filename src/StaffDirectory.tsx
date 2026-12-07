@@ -218,7 +218,7 @@ export default function StaffDirectory({
         <span>{visible.length} staff shown</span>
       </div>
 
-      <div className="ops-table-wrap staff-table">
+      <div className="forms-table-wrap staff-table">
         <table className="ops-table">
           <thead>
             <tr>
@@ -233,7 +233,7 @@ export default function StaffDirectory({
           </thead>
           <tbody>
             {visible.map((person) => (
-              <tr key={person.id} onClick={() => onOpen(person)}>
+              <tr className="clickable" key={person.id} onClick={() => onOpen(person)}>
                 <td>
                   <span className="staff-identity">
                     <b>

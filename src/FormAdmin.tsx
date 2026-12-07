@@ -133,7 +133,7 @@ function TemplateList({ db, defs, onOpen, onNew }: { db: FormsDb; defs: FormDef[
             {rows.map(({ d, t, last, open, disabled }) => {
               const lc = lastChange(d)
               return (
-                <tr key={d.id} onClick={() => onOpen(d)}>
+                <tr className="clickable" key={d.id} onClick={() => onOpen(d)}>
                   <td className="hs-nowrap"><span className="forms-code">{t.code}</span></td>
                   <td><strong>{t.title}</strong>{t.titleAr && <small dir="rtl">{t.titleAr}</small>}</td>
                   <td>{t.category}</td>
@@ -488,7 +488,7 @@ function FieldsTab({ t, setT }: { t: FormTemplate; setT: (t: FormTemplate) => vo
     <div className="fa-fields">
       <div className="ops-panel">
         <h3 className="fa-h">{tr("Header fields")} <small>asked once per record (date, meal, site, unit…)</small></h3>
-        <table className="hs-table compact fa-grid">
+        <div className="forms-table-wrap"><table className="hs-table compact fa-grid">
           <thead><tr><th>{tr("Label")}</th><th>{tr("Type")}</th><th>Choices (comma-separated)</th><th>{tr("Default")}</th><th /></tr></thead>
           <tbody>
             {t.header.map((h, i) => (
@@ -505,7 +505,7 @@ function FieldsTab({ t, setT }: { t: FormTemplate; setT: (t: FormTemplate) => vo
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         <button className="forms-addrow-btn" onClick={() => setHeader([...t.header, { key: `${slug("field")}_${t.header.length + 1}`, label: "New field", type: "text" }])}><Icon name="plus" size={14} /> {tr("Add header field")}</button>
       </div>
 
@@ -545,7 +545,7 @@ function FieldsTab({ t, setT }: { t: FormTemplate; setT: (t: FormTemplate) => vo
               {s.columnsBy ? (
                 <p className="ops-muted">Readings come from the "{t.header.find((h) => h.key === s.columnsBy!.key)?.label}" list and are kept as they are.</p>
               ) : (
-                <table className="hs-table compact fa-grid">
+                <div className="forms-table-wrap"><table className="hs-table compact fa-grid">
                   <thead><tr><th>{tr("Name")}</th><th>{tr("Type")}</th><th>{tr("Unit")}</th><th>{tr("Min")}</th><th>{tr("Max")}</th><th title="An out-of-limit value requires a corrective action">{tr("Action req.")}</th><th /></tr></thead>
                   <tbody>
                     {s.columns.map((c, ci) => {
@@ -575,7 +575,7 @@ function FieldsTab({ t, setT }: { t: FormTemplate; setT: (t: FormTemplate) => vo
                       )
                     })}
                   </tbody>
-                </table>
+                </table></div>
               )}
               {!s.columnsBy && <button className="forms-addrow-btn" onClick={() => setSection(si, { ...s, columns: [...s.columns, { key: `r${Date.now().toString(36)}`, label: "New reading", type: "number" }] })}><Icon name="plus" size={14} /> {tr("Add reading")}</button>}
             </div>
@@ -664,7 +664,7 @@ function ArabicTab({ t, setT }: { t: FormTemplate; setT: (t: FormTemplate) => vo
         <span className={`m-pill ${missing.length ? "warn" : "ok"}`}>{missing.length ? `${missing.length} · ${tr("Missing Arabic")}` : tr("All labels have Arabic")}</span>
         <label className="fa-check"><input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} /> {tr("Missing Arabic")}</label>
       </div>
-      <table className="hs-table compact fa-ar-table">
+      <div className="forms-table-wrap"><table className="hs-table compact fa-ar-table">
         <thead><tr><th>{tr("English")}</th><th>{tr("Arabic")}</th></tr></thead>
         <tbody>
           {list.map((en) => (
@@ -674,7 +674,7 @@ function ArabicTab({ t, setT }: { t: FormTemplate; setT: (t: FormTemplate) => vo
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </div>
   )
 }
@@ -797,7 +797,7 @@ function RoleView({ list, role, value, signs, setCell }: { list: FormDef[]; role
   return (
     <div>
       <p className="fa-role-sum"><b>{role}</b> fills {counts.Fill} · views {counts.View} · signs {counts.Sign} form{counts.Sign === 1 ? "" : "s"}</p>
-      <table className="hs-table compact">
+      <div className="forms-table-wrap"><table className="hs-table compact">
         <thead><tr><th>{tr("Form")}</th><th>{tr("Access")}</th><th>{tr("Signs")}</th></tr></thead>
         <tbody>
           {list.map((d) => {
@@ -819,7 +819,7 @@ function RoleView({ list, role, value, signs, setCell }: { list: FormDef[]; role
             )
           })}
         </tbody>
-      </table>
+      </table></div>
     </div>
   )
 }

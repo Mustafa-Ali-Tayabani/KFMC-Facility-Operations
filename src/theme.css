@@ -1,0 +1,219 @@
+/*
+ * Theme layer (loaded last): one consistent, modern finish for every workspace.
+ * Softer canvas, layered cards, a calmer type scale, pills and buttons that never wrap,
+ * metric grids that always fill their row, and tables with steady alignment.
+ * Desktop rules are scoped to `.ops-shell:not(.ops-mobile)`; the phone layout keeps its own rules.
+ */
+:root {
+  --ink: #0b1324;
+  --ink-2: #334155;
+  --line: #e4e8ef;
+  --line-2: #eef1f5;
+  --canvas: #f3f5f9;
+  --card: #ffffff;
+  --radius: 16px;
+  --radius-sm: 11px;
+  --shadow-1: 0 1px 2px rgba(15, 23, 42, .04), 0 1px 1px rgba(15, 23, 42, .02);
+  --shadow-2: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px -12px rgba(15, 23, 42, .14);
+  --shadow-3: 0 2px 4px rgba(15, 23, 42, .05), 0 18px 40px -16px rgba(15, 23, 42, .22);
+  --ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+/* ───────────── Canvas, type ───────────── */
+.ops-shell { --bg: var(--canvas); --border: var(--line); color: var(--ink); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+.ops-shell:not(.ops-mobile) { background:
+  radial-gradient(1200px 380px at 30% -120px, color-mix(in srgb, var(--dept, var(--primary)) 9%, transparent), transparent 70%),
+  var(--canvas); }
+.ops-shell:not(.ops-mobile) .ops-content { padding: 26px 36px 56px; }
+.ops-shell:not(.ops-mobile) .ops-heading { margin-bottom: 24px; }
+.ops-shell:not(.ops-mobile) .ops-heading .eyebrow { font-size: 10.5px; letter-spacing: .14em; }
+.ops-shell:not(.ops-mobile) .ops-heading h1 { font-size: 32px; line-height: 1.15; font-weight: 650; letter-spacing: -.035em; margin: 10px 0 6px; color: var(--ink); }
+.ops-shell:not(.ops-mobile) .ops-heading p { font-size: 14px; color: #5b6678; max-width: 860px; }
+.ops-shell .eyebrow { color: var(--dept, var(--primary)); }
+
+/* ───────────── Sidebar ───────────── */
+.ops-shell:not(.ops-mobile) .ops-sidebar { background: rgba(255, 255, 255, .86); backdrop-filter: blur(18px) saturate(1.4); border-right: 1px solid var(--line); }
+.ops-shell:not(.ops-mobile) .ops-brand { border-bottom: 1px solid var(--line-2); }
+.ops-shell:not(.ops-mobile) .ops-brand strong { font-weight: 750; letter-spacing: .04em; }
+.ops-shell:not(.ops-mobile) .ops-nav-label { font-size: 10px; font-weight: 700; letter-spacing: .16em; color: #9aa4b2; margin: 18px 14px 6px; }
+.ops-shell:not(.ops-mobile) .ops-sidebar nav button { font-size: 13px; color: #475467; border-radius: 10px; min-height: 38px; padding: 8px 12px; gap: 12px; transition: background .15s, color .15s; }
+.ops-shell:not(.ops-mobile) .ops-sidebar nav button:hover { background: #f2f4f7; color: var(--ink); }
+.ops-shell:not(.ops-mobile) .ops-sidebar nav button span { color: #98a2b3; transition: color .15s; }
+.ops-shell:not(.ops-mobile) .ops-sidebar nav button.selected { background: color-mix(in srgb, var(--dept, var(--primary)) 9%, white); color: var(--dept, var(--primary)); font-weight: 650; box-shadow: inset 3px 0 var(--dept, var(--primary)); }
+.ops-shell:not(.ops-mobile) .ops-sidebar nav button.selected span { color: var(--dept, var(--primary)); }
+.ops-shell:not(.ops-mobile) .ops-sidebar nav button b { min-width: 22px; height: 20px; display: inline-grid; place-items: center; padding: 0 6px; border-radius: 99px; background: var(--dept, var(--primary)); color: white; font-size: 11px; font-weight: 700; }
+
+/* ───────────── Top bar ───────────── */
+.ops-shell:not(.ops-mobile) .ops-topbar { height: 68px; padding: 0 32px; background: rgba(255, 255, 255, .78); backdrop-filter: blur(18px) saturate(1.5); border-bottom: 1px solid var(--line); }
+.ops-shell:not(.ops-mobile) .ops-topbar > div:first-child span { font-size: 13px; color: #667085; }
+.ops-shell:not(.ops-mobile) .ops-topbar > div:first-child strong { font-size: 14px; font-weight: 650; }
+.ops-shell:not(.ops-mobile) .ops-topbar > div:last-child { gap: 10px; }
+.ops-shell:not(.ops-mobile) .ops-topbar button, .ops-shell:not(.ops-mobile) .ops-topbar .ss-trigger { height: 38px; padding: 0 14px; font-size: 13px; border-radius: 10px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ops-shell:not(.ops-mobile) .ops-topbar .role-switcher { padding-right: 34px; }
+.ops-shell:not(.ops-mobile) .ops-avatar { width: 38px; height: 38px; border-radius: 99px; display: grid; place-items: center; font-weight: 700; font-size: 12px; color: var(--dept, var(--primary)); background: color-mix(in srgb, var(--dept, var(--primary)) 12%, white); }
+
+/* ───────────── Buttons ───────────── */
+.ops-shell button { border-radius: var(--radius-sm); border-color: var(--line); transition: background .15s, border-color .15s, box-shadow .15s, transform .15s var(--ease); }
+/* Action buttons (not the buttons used as cards, tiles or menu items): icon and text on one line. */
+.ops-shell :is(.forms-toolbar, .hs-foot, .hx-report-head, .eng-actions, .forms-editor-foot, .forms-sign, .hs-row-actions, .hx-hr-cell, .ss-decide, .hs-new, .ct-inline, .forms-filter, .hs-more, .ops-heading, .hs-rp-top, .hs-alert, .demo-banner, .ss-execbar) > button,
+.ops-shell :is(.ops-primary, .hx-print-btn, .forms-switch, .hs-person-more, .ops-topbar button) { display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; line-height: 1.2; font-weight: 550; }
+.ops-shell button:hover:not(:disabled) { background: #f6f7f9; border-color: #d5dbe4; }
+.ops-shell button:disabled { opacity: .5; cursor: not-allowed; }
+.ops-shell button.ops-primary { background: linear-gradient(180deg, color-mix(in srgb, var(--dept, var(--primary)) 88%, white), var(--dept, var(--primary))); border-color: color-mix(in srgb, var(--dept, var(--primary)) 85%, black); color: white; font-weight: 650; box-shadow: 0 1px 0 rgba(255, 255, 255, .22) inset, 0 6px 16px -8px color-mix(in srgb, var(--dept, var(--primary)) 70%, transparent); }
+.ops-shell button.ops-primary:hover:not(:disabled) { background: var(--dept, var(--primary)); border-color: var(--dept, var(--primary)); transform: translateY(-1px); box-shadow: 0 10px 22px -10px color-mix(in srgb, var(--dept, var(--primary)) 80%, transparent); }
+.ops-shell .hs-link, .ops-shell button.hs-link { border: 0; background: none; padding: 0; height: auto; color: var(--dept, var(--primary)); font-weight: 600; box-shadow: none; }
+.ops-shell button.hs-link:hover:not(:disabled) { background: none; text-decoration: underline; }
+.ops-shell .hx-danger { color: #b42318 !important; }
+
+/* ───────────── Cards ───────────── */
+.ops-shell .ops-panel { border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-1); }
+.ops-shell:not(.ops-mobile) .ops-panel { padding: 24px 26px; }
+.ops-shell .ops-panel h2 { font-size: 18px; font-weight: 650; letter-spacing: -.02em; color: var(--ink); margin: 4px 0 14px; }
+.ops-shell .hs-dash { display: grid; gap: 20px; }
+.ops-shell .hs-dash > * { margin: 0; }
+.ops-shell .hs-grid-2 { gap: 20px; }
+
+/* ───────────── Metric tiles: always fill the row ───────────── */
+.ops-shell:not(.ops-mobile) .ops-metrics { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-bottom: 0; }
+.ops-shell .ops-metrics > .ops-panel { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; text-align: start; gap: 0; padding: 20px 22px; border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow-1); transition: transform .2s var(--ease), box-shadow .2s var(--ease), border-color .2s; white-space: normal; font-weight: 400; }
+.ops-shell .ops-metrics > button.ops-panel:hover { transform: translateY(-2px); box-shadow: var(--shadow-3); border-color: color-mix(in srgb, var(--dept, var(--primary)) 28%, var(--line)); background: var(--card); }
+.ops-shell .ops-metrics > .ops-panel::after { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, var(--dept, var(--primary)), color-mix(in srgb, var(--dept, var(--primary)) 30%, transparent)); opacity: 0; transition: opacity .2s; }
+.ops-shell .ops-metrics > button.ops-panel:hover::after { opacity: 1; }
+.ops-shell .ops-metrics > .ops-panel > span { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; margin-bottom: 16px; color: var(--dept, var(--primary)); background: color-mix(in srgb, var(--dept, var(--primary)) 10%, white); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dept, var(--primary)) 14%, transparent); }
+.ops-shell .ops-metrics > .ops-panel small { font-size: 13px; font-weight: 550; color: #667085; letter-spacing: 0; }
+.ops-shell .ops-metrics > .ops-panel strong { font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -.035em; margin: 6px 0 8px; color: var(--ink); }
+.ops-shell .ops-metrics > .ops-panel b { font-size: 12px; line-height: 1.45; font-weight: 500; color: #667085; }
+.ops-shell .ops-metrics > .ops-panel.hx-late { border-color: #fecdca; background: linear-gradient(180deg, #fff, #fffbfa); }
+.ops-shell .ops-metrics > .ops-panel.hx-late strong { color: #d92d20; }
+.ops-shell .ops-metrics > .ops-panel.hx-late > span { color: #d92d20; background: #fef3f2; box-shadow: inset 0 0 0 1px #fee4e2; }
+
+/* Lifecycle pipeline and executive cards fill their row too. */
+.ops-shell:not(.ops-mobile) .hs-pipeline { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.ops-shell .hs-pipeline .hs-unit { padding: 14px 16px; border-radius: 13px; gap: 4px; transition: transform .2s var(--ease), box-shadow .2s; }
+.ops-shell .hs-pipeline .hs-unit:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
+.ops-shell .hs-pipeline strong { font-size: 24px; font-weight: 700; letter-spacing: -.03em; }
+.ops-shell .hs-pipeline small { font-size: 12px; color: #475467; }
+.ops-shell:not(.ops-mobile) .exec-cards { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.ops-shell .exec-card { border-top-width: 3px; box-shadow: var(--shadow-1); }
+
+/* ───────────── Pills never wrap ───────────── */
+.ops-shell .m-pill { height: 24px; padding: 0 10px; white-space: nowrap; flex: none; font-size: 12px; font-weight: 600; gap: 6px; border-radius: 99px; box-shadow: inset 0 0 0 1px rgba(15, 23, 42, .05); }
+.ops-shell .m-pill.ok { background: #ecfdf3; color: #067647; box-shadow: inset 0 0 0 1px #abefc6; }
+.ops-shell .m-pill.warn { background: #fffaeb; color: #b54708; box-shadow: inset 0 0 0 1px #fedf89; }
+.ops-shell .m-pill.bad { background: #fef3f2; color: #b42318; box-shadow: inset 0 0 0 1px #fecdca; }
+.ops-shell .hx-sla, .ops-shell .forms-flag { white-space: nowrap; }
+
+/* ───────────── Tables ───────────── */
+.ops-shell .forms-table-wrap { border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: var(--shadow-1); }
+.ops-shell .hs-table { font-size: 13px; border-collapse: separate; border-spacing: 0; }
+.ops-shell .hs-table th { font-size: 11px; font-weight: 650; letter-spacing: .06em; color: #667085; background: #f9fafb; padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.ops-shell .hs-table td { padding: 14px 16px; border-bottom: 1px solid var(--line-2); vertical-align: middle; color: var(--ink-2); }
+.ops-shell .hs-table.compact td { padding: 11px 14px; }
+.ops-shell .hs-table.compact th { padding: 10px 14px; }
+.ops-shell .hs-table tbody tr:last-child td { border-bottom: 0; }
+.ops-shell .hs-table tbody tr { transition: background .12s; }
+.ops-shell .hs-table tbody tr:hover { background: #f8fafc; }
+.ops-shell .hs-table td strong { color: var(--ink); }
+.ops-shell .hs-table td small { font-size: 11.5px; color: #667085; margin-top: 3px; line-height: 1.4; }
+.ops-shell .hs-table td > .m-pill + small { margin-top: 6px; }
+.ops-shell .hs-table td:has(> .m-pill) { white-space: nowrap; }
+/* Inline inputs in tables (P.E, statuses): one steady size. */
+.ops-shell .hs-table .ex-text, .ops-shell .hs-table .ex-num, .ops-shell .hs-table input:not([type=checkbox]) { height: 34px; border-radius: 9px; border: 1px solid var(--line); padding: 0 10px; font-size: 13px; background: white; }
+.ops-shell .hs-table .hs-pe { width: 96px; min-width: 96px; }
+.ops-shell .hs-table .ss-trigger { height: 34px; min-height: 34px; padding-top: 0; padding-bottom: 0; border-radius: 9px; }
+.ops-shell .hs-table .hs-inline-select { min-width: 112px; }
+.ops-shell .hx-hr-cell { min-width: 170px; }
+.ops-shell .hx-hr-cell > * + * { margin-top: 6px; }
+.ops-shell .hx-hr-cell button:not(.hs-link) { height: 34px; padding: 0 14px; }
+.ops-shell .hx-hr-cell .hs-link { display: inline-flex; }
+.ops-shell .hs-row-actions { white-space: nowrap; }
+.ops-shell .hs-row-actions button { height: 32px; padding: 0 12px; font-size: 12.5px; }
+
+/* ───────────── Toolbars, filters, tabs ───────────── */
+.ops-shell .forms-toolbar { gap: 10px; margin-bottom: 16px; }
+.ops-shell .forms-toolbar > button, .ops-shell .forms-toolbar > label > button { height: 40px; padding: 0 16px; }
+.ops-shell .forms-search, .ops-shell .forms-toolbar .ss-trigger, .ops-shell .forms-toolbar input[type=month] { height: 40px; border-radius: 11px; border-color: var(--line); background: white; box-shadow: var(--shadow-1); }
+.ops-shell .forms-search:focus-within { border-color: color-mix(in srgb, var(--dept, var(--primary)) 45%, var(--line)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--dept, var(--primary)) 12%, transparent); }
+.ops-shell .forms-filter { gap: 8px; }
+.ops-shell .forms-filter button { height: 36px; padding: 0 16px; border-radius: 99px; font-size: 13px; font-weight: 550; color: #475467; border-color: var(--line); background: white; }
+.ops-shell .forms-filter button.active { background: var(--ink); border-color: var(--ink); color: white; box-shadow: 0 6px 14px -8px rgba(11, 19, 36, .6); }
+.ops-shell .forms-tabs { gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+.ops-shell .forms-tabs button { height: 44px; padding: 0 14px; font-size: 14px; font-weight: 600; color: #667085; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; }
+.ops-shell .forms-tabs button:hover:not(:disabled) { background: none; color: var(--ink); }
+.ops-shell .forms-tabs button.active { color: var(--dept, var(--primary)); border-bottom-color: var(--dept, var(--primary)); }
+.ops-shell .hs-flush > .forms-tabs, .ops-shell .hs-flush > .forms-toolbar, .ops-shell .hs-flush > .forms-filter { padding-inline: 4px; }
+
+/* Report headers: title on the left, one-line action on the right. */
+.ops-shell .hx-report-head { align-items: center; margin-bottom: 14px; }
+.ops-shell .hx-report-head h2 { margin-bottom: 0; }
+.ops-shell .hx-report-head button, .ops-shell .hx-print-btn { flex-direction: row; height: 38px; padding: 0 14px; font-size: 13px; }
+
+/* ───────────── Lists ───────────── */
+.ops-shell .forms-list { gap: 10px; }
+.ops-shell .forms-row { border-radius: 14px; padding: 14px 18px; gap: 14px; border-color: var(--line); box-shadow: var(--shadow-1); transition: transform .18s var(--ease), box-shadow .18s, border-color .18s; justify-content: flex-start; white-space: normal; font-weight: 400; }
+.ops-shell .forms-row:hover:not(:disabled) { background: white; border-color: color-mix(in srgb, var(--dept, var(--primary)) 25%, var(--line)); box-shadow: var(--shadow-2); transform: translateY(-1px); }
+.ops-shell .forms-row strong { font-size: 14px; font-weight: 650; color: var(--ink); }
+.ops-shell .forms-row small { font-size: 12.5px; }
+.ops-shell .forms-row-icon { width: 40px; height: 40px; border-radius: 12px; background: color-mix(in srgb, var(--dept, var(--primary)) 10%, white); color: var(--dept, var(--primary)); }
+.ops-shell .forms-row.highlight { border-left: 3px solid #f79009; }
+
+/* ───────────── Banners and alerts ───────────── */
+.ops-shell .demo-banner { margin: 0 0 18px; padding: 8px 10px 8px 14px; border-radius: 12px; font-size: 12.5px; background: linear-gradient(180deg, #fffcf2, #fff8e6); border-color: #fbe3a6; box-shadow: var(--shadow-1); gap: 10px; }
+.ops-shell .demo-banner span { font-size: 12.5px; font-weight: 500; }
+.ops-shell .demo-banner button { height: 28px; padding: 0 12px; font-size: 12px; font-weight: 650; border-radius: 99px; background: white; border: 1px solid #f5c065; color: #93370d; }
+.ops-shell .hs-alert { border: 1px solid #fecdca; background: linear-gradient(180deg, #fffbfa, #fef3f2); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow-1); }
+.ops-shell .hs-alert button { height: 36px; padding: 0 16px; border-radius: 10px; background: #b42318; color: white; border: 0; }
+
+/* ───────────── Side panels ───────────── */
+.ops-shell .ops-modal-backdrop { background: rgba(15, 23, 42, .32); backdrop-filter: blur(6px); }
+.ops-shell .ops-modal { border-radius: 20px 0 0 20px; padding: 30px 32px; box-shadow: -24px 0 80px rgba(15, 23, 42, .22); }
+.ops-shell .ops-modal header > button { width: 36px; height: 36px; padding: 0; border-radius: 99px; border: 1px solid var(--line); font-size: 20px; }
+.ops-shell .hs-field input, .ops-shell .hs-field textarea, .ops-shell .hs-field .ss-trigger, .ops-shell .hs-note { border-radius: 10px; border-color: var(--line); }
+.ops-shell .hs-field input:focus, .ops-shell .hs-field textarea:focus, .ops-shell .hs-note:focus { outline: none; border-color: color-mix(in srgb, var(--dept, var(--primary)) 50%, var(--line)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--dept, var(--primary)) 12%, transparent); }
+
+/* ───────────── Toast ───────────── */
+.ops-shell .ops-toast { border-radius: 14px; background: #0f172a; box-shadow: 0 20px 40px -12px rgba(15, 23, 42, .45); font-weight: 500; }
+
+/* ───────────── Unit grid tiles ───────────── */
+.ops-shell .hs-unit-grid .hs-unit { border-radius: 10px; transition: transform .15s var(--ease), box-shadow .15s; }
+.ops-shell .hs-unit-grid .hs-unit:hover { transform: translateY(-1px); box-shadow: var(--shadow-2); }
+
+/* Arabic: same finish, mirrored accents. */
+[dir="rtl"] .ops-shell:not(.ops-mobile) .ops-sidebar nav button.selected { box-shadow: inset -3px 0 var(--dept, var(--primary)); }
+[dir="rtl"] .ops-shell .ops-modal { border-radius: 0 20px 20px 0; }
+[dir="rtl"] .ops-shell .forms-row.highlight { border-left: 1px solid var(--line); border-right: 3px solid #f79009; }
+
+/* Buttons used as rows, tiles and links keep their own alignment. */
+.ops-shell .hs-person-link { text-align: start; justify-content: flex-start; }
+.ops-shell .hs-person { align-items: flex-start; }
+.ops-shell:not(.ops-mobile) .ops-sidebar nav button { display: flex; justify-content: flex-start; text-align: start; white-space: nowrap; }
+/* Movement-style tables: unit names stay on one line per part, the HR cell stacks neatly. */
+.ops-shell .hs-table td:has(> .hs-person) { min-width: 180px; }
+.ops-shell .hs-table.compact td { line-height: 1.45; }
+.ops-shell .hx-hr-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.ops-shell .hx-hr-cell > * + * { margin-top: 0; }
+.ops-shell .hx-unitcell { min-width: 150px; white-space: nowrap; }
+/* Lifecycle strip: every status on one row, labels may wrap to two lines. */
+.ops-shell:not(.ops-mobile) .hs-pipeline { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+.ops-shell .hs-pipeline .hs-unit small { white-space: normal; overflow: visible; line-height: 1.3; }
+/* Wide registers: tighter cells so they fit without scrolling on a laptop. */
+.ops-shell .hs-table td, .ops-shell .hs-table th { padding-inline: 12px; }
+.ops-shell .hs-table .hs-pe { width: 84px; min-width: 84px; }
+.ops-shell .hx-unitcell { min-width: 132px; }
+/* Top bar: breadcrumb takes the free space and never hides under the tools. */
+.ops-shell:not(.ops-mobile) .ops-topbar { gap: 16px; }
+.ops-shell:not(.ops-mobile) .ops-topbar > div:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+.ops-shell:not(.ops-mobile) .ops-topbar > div:first-child strong { overflow: hidden; text-overflow: ellipsis; }
+.ops-shell:not(.ops-mobile) .ops-topbar > div:last-child { flex: none; }
+.ops-shell:not(.ops-mobile) .ops-topbar .gs { width: clamp(160px, 13vw, 260px); min-width: 0; position: relative; }
+.ops-shell:not(.ops-mobile) .ops-topbar .gs input { width: 100%; }
+/* The hospital name is already in the logo: the breadcrumb starts at the department. */
+.ops-shell:not(.ops-mobile) .ops-topbar > div:first-child > span:first-child, .ops-shell:not(.ops-mobile) .ops-topbar > div:first-child > b:first-of-type { display: none; }
+/* Section titles between card groups. */
+.ops-shell .exec-h { font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #667085; margin: 8px 0 -6px; }
+/* Good-news alerts stay green. */
+.ops-shell .hs-alert.ok { border-color: #abefc6; background: linear-gradient(180deg, #f6fef9, #ecfdf3); color: #067647; }
+/* Phone: compact demo banner. */
+.ops-mobile .demo-banner { flex-wrap: wrap; gap: 6px 10px; padding: 8px 12px; font-size: 11.5px; }
+.ops-mobile .demo-banner span { display: none; }
+.ops-mobile .demo-banner button { margin-inline-start: auto; height: 26px; padding: 0 10px; font-size: 11px; white-space: nowrap; }

@@ -355,3 +355,46 @@
 .ops-shell:not(.ops-mobile) .ut-table th, .ops-shell:not(.ops-mobile) .ut-table td { padding-inline: 9px; }
 .ops-shell .ut-table td.hx-unitcell { white-space: normal; min-width: 0; max-width: 150px; }
 .ops-shell .ut-table th { font-size: 11px; }
+
+/* ───────────── Tables: one look everywhere (same as Residents / Utilities) ───────────── */
+.ops-shell .forms-table-wrap { overflow-x: auto; margin-top: 14px; }
+.ops-shell .forms-table-wrap > .hs-table { margin-top: 0; }
+.ops-shell .hs-flush > .forms-table-wrap, .ops-shell .forms-toolbar + .forms-table-wrap, .ops-shell .forms-filter + .forms-table-wrap, .ops-shell .ut-stats + .forms-table-wrap, .ops-shell .forms-table-wrap:first-child { margin-top: 0; }
+.ops-shell .forms-toolbar + .forms-table-wrap, .ops-shell .forms-filter + .forms-table-wrap { margin-top: 4px; }
+.ops-shell .forms-table-wrap .hs-table thead th:first-child { border-start-start-radius: 13px; }
+.ops-shell .forms-table-wrap .hs-table thead th:last-child { border-start-end-radius: 13px; }
+.ops-shell .hs-table td { font-variant-numeric: tabular-nums; }
+.ops-shell .hs-table th { white-space: nowrap; }
+/* Buttons inside table rows: compact and identical */
+.ops-shell .hs-table td > button:not(.ss-trigger):not(.hs-person):not(.ut-add),
+.ops-shell .hs-table td .eng-link { height: 32px; padding: 0 12px; border-radius: 9px; font-size: 13px; font-weight: 600; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.ops-shell .hs-table td > button + button { margin-inline-start: 6px; }
+/* Rows only look clickable when they are */
+.ops-shell .hs-table tbody tr { cursor: default; }
+.ops-shell .hs-table tbody tr[role=button], .ops-shell .hs-table tbody tr.clickable, .ops-shell .hs-table tbody tr[tabindex] { cursor: pointer; }
+/* Empty cells */
+.ops-shell .hs-table td:empty::after { content: "—"; color: #d0d5dd; }
+.ops-mobile .forms-table-wrap { border-radius: 14px; }
+.ops-mobile .forms-table-wrap > .hs-table { display: table; }
+/* Other table classes share the same header / cell look */
+.ops-shell :is(.ops-table, .forms-table) { font-size: 13px; border-collapse: separate; border-spacing: 0; }
+.ops-shell :is(.ops-table, .forms-table) th { text-transform: uppercase; font-size: 11px; font-weight: 650; letter-spacing: .06em; color: #667085; background: #f9fafb; padding: 12px; border-bottom: 1px solid var(--line); white-space: nowrap; text-align: start; }
+.ops-shell .ops-table td { padding: 14px 12px; border-bottom: 1px solid var(--line-2); color: var(--ink-2); font-size: 13px; vertical-align: middle; font-variant-numeric: tabular-nums; }
+.ops-shell .forms-table td { padding: 9px 12px; border-bottom: 1px solid var(--line-2); vertical-align: middle; font-variant-numeric: tabular-nums; }
+.ops-shell .forms-table.read td { padding: 11px 12px; }
+.ops-shell :is(.ops-table, .forms-table) tbody tr:last-child td { border-bottom: 0; }
+.ops-shell :is(.ops-table, .forms-table) tbody tr:hover { background: #f8fafc; }
+.ops-shell .forms-table-wrap :is(.ops-table, .forms-table) thead th:first-child { border-start-start-radius: 13px; }
+.ops-shell .forms-table-wrap :is(.ops-table, .forms-table) thead th:last-child { border-start-end-radius: 13px; }
+/* Wide editable tables scroll inside their frame instead of squeezing inputs */
+.ops-shell .hx-rules { min-width: 1280px; }
+.ops-shell .hx-rules td:first-child input { min-width: 180px; }
+/* IDs and refs in the first column never break across lines */
+.ops-shell .hs-table td:first-child > strong:only-child, .ops-shell .hs-table td:first-child > strong:first-child { white-space: nowrap; }
+/* Housing dashboard · occupancy */
+.ops-shell .hx-occ td:nth-child(2) { min-width: 130px; }
+.ops-shell .hs-dash > .ops-panel, .ops-shell .ops-grid > .ops-panel { min-width: 0; }
+.ops-shell .hx-occ :is(td, th):nth-child(n+3):not(:last-child) { text-align: end; }
+.ops-shell .hx-occ tr.hx-total :is(td):nth-child(n+2):not(:last-child) { text-align: end; }
+.ops-shell .hx-occ td:last-child { min-width: 110px; white-space: nowrap; }
+.ops-shell .hx-occ td small[dir=rtl] { text-align: start; }

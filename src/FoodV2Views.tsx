@@ -59,10 +59,10 @@ export function CafeteriaView({ role, onNavigate }: { role: string; onNavigate: 
       </article>
       <article className="ops-panel hs-flush">
         <div className="forms-toolbar"><span className="forms-search"><Icon name="search" size={15} /><input placeholder={tr("Search name or KFMC ID")} value={q} onChange={(e) => setQ(e.target.value)} /></span><span className="ops-muted">{rows.length} · {role}</span></div>
-        <table className="hs-table compact">
+        <div className="forms-table-wrap"><table className="hs-table compact">
           <thead><tr><th>{tr("Name")}</th><th>{tr("KFMC ID")}</th><th>{tr("From")}</th><th>{tr("To")}</th><th>{tr("Source")}</th><th>{tr("Status")}</th></tr></thead>
           <tbody>{rows.slice(0, 200).map((e, i) => <tr key={e.kfmcId + i}><td>{e.name}</td><td>{e.kfmcId}</td><td>{day(e.from)}</td><td>{day(e.to)}</td><td><small>{e.source}</small></td><td><b className={`m-pill ${!e.to || e.to >= new Date().toISOString().slice(0, 10) ? "ok" : ""}`}>{!e.to || e.to >= new Date().toISOString().slice(0, 10) ? tr("Active") : tr("Ended")}</b></td></tr>)}</tbody>
-        </table>
+        </table></div>
       </article>
     </div>
   )
@@ -96,7 +96,7 @@ export function StaffRegisterView() {
   return (
     <div className="ops-panel hs-flush">
       <p className="ops-muted hx-pad">{tr("Food handlers without a login are kept in the shared People Master (Housekeeping · Staff & Roster). Supervisors assign their tasks and record checks on them; the personal hygiene checklist is recorded against these names.")}</p>
-      <table className="hs-table">
+      <div className="forms-table-wrap"><table className="hs-table">
         <thead><tr><th>{tr("Name")}</th><th>{tr("Position")}</th><th>{tr("Shift")}</th><th>{tr("Contractor")}</th><th>{tr("Health certificate")}</th><th>{tr("Last hygiene check")}</th></tr></thead>
         <tbody>
           {staff.map((p) => {
@@ -114,7 +114,7 @@ export function StaffRegisterView() {
             )
           })}
         </tbody>
-      </table>
+      </table></div>
     </div>
   )
 }
@@ -155,11 +155,11 @@ export function OverdueSignoffs() {
       <span className="eyebrow">{tr("Sign-off time limits")}</span>
       <h2>{tr("Overdue sign-offs")} · {list.length}</h2>
       <p className="ops-muted">{tr("Per-meal records are noted by the end of that shift; every record is approved within 2 working days of submission. The current signer is reminded once it is overdue.")}</p>
-      <table className="hs-table compact">
+      <div className="forms-table-wrap"><table className="hs-table compact">
         <thead><tr><th>{tr("Record")}</th><th>{tr("Form")}</th><th>{tr("Waiting for")}</th><th>{tr("Was due")}</th></tr></thead>
-        <tbody>{list.slice(0, 60).map(({ r, t }) => <tr key={r.id} onClick={() => openRecord({ type: "form", id: r.id })}><td>{r.ref}</td><td>{t.code} · {t.title}</td><td>{t.chain[r.step]?.title}</td><td>{stamp(signDue(t, r)!.toISOString())}</td></tr>)}
+        <tbody>{list.slice(0, 60).map(({ r, t }) => <tr className="clickable" key={r.id} onClick={() => openRecord({ type: "form", id: r.id })}><td>{r.ref}</td><td>{t.code} · {t.title}</td><td>{t.chain[r.step]?.title}</td><td>{stamp(signDue(t, r)!.toISOString())}</td></tr>)}
           {!list.length && <tr><td colSpan={4} className="ops-muted">{tr("Nothing overdue.")}</td></tr>}</tbody>
-      </table>
+      </table></div>
     </article>
   )
 }
@@ -182,10 +182,10 @@ export function FoodSettings({ actor }: { actor: Actor }) {
       </article>
       <article className="ops-panel">
         <span className="eyebrow">{tr("Form ownership matrix")}</span>
-        <table className="hs-table compact">
+        <div className="forms-table-wrap"><table className="hs-table compact">
           <thead><tr><th>{tr("Form")}</th><th>{tr("Chain")}</th><th>{tr("Owner")}</th><th>{tr("Co-owners (data capture)")}</th><th>{tr("Signers")}</th></tr></thead>
           <tbody>{owners.map((t) => <tr key={t.id}><td>{t.code}<small>{t.title}</small></td><td>{t.chainKind}{t.pendingOwner ? " · Pending KFMC" : ""}</td><td>{t.siteOwners ? Object.entries(t.siteOwners.map).map(([k, v]) => `${k}: ${v.join("/")}`).join(" · ") : ownersOf(t).join(" / ")}</td><td>{t.coOwners?.join(", ") || "—"}</td><td><small>{t.chain.slice(1).map((s) => `${s.label}: ${s.title}`).join(" → ")}</small></td></tr>)}</tbody>
-        </table>
+        </table></div>
       </article>
     </div>
   )

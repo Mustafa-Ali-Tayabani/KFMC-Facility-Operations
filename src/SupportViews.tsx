@@ -134,7 +134,7 @@ export function CommandDashboard({ ctx }: { ctx: Ctx }) {
 const redRow = (x: RedItem): Row => ({ text: x.text, sub: `${DEPT_LABEL[x.dept] || x.dept} · ${x.sub}`, status: x.critical ? "Critical" : x.kind, bad: x.critical, open: x.target ? () => openRed(x) : undefined })
 function RedTable({ items, ctx }: { items: RedItem[]; ctx: Ctx }) {
   return (
-    <table className="hs-table compact">
+    <div className="forms-table-wrap"><table className="hs-table compact">
       <thead><tr><th>{tr("Item")}</th><th>{tr("Department")}</th><th>{tr("Age")}</th><th /></tr></thead>
       <tbody>
         {items.map((x) => (
@@ -146,7 +146,7 @@ function RedTable({ items, ctx }: { items: RedItem[]; ctx: Ctx }) {
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></div>
   )
 }
 /** Comment / ask for an explanation / escalate (executives can act on any record). */
@@ -205,7 +205,7 @@ export function SSApprovalsInbox({ ctx, embedded }: { ctx: Ctx; embedded?: boole
         {bulk.length > 0 && <button className="ops-primary" onClick={() => { bulk.forEach((x) => decide(x.approval!, "approve")); setPicked([]) }}>{tr("Approve selected")} · {bulk.length}</button>}
         <span className="ops-muted">{tr("Bulk approve is offered only for low-risk items (HR unlocks, small penalty waivers).")}</span>
       </div>
-      <table className="hs-table">
+      <div className="forms-table-wrap"><table className="hs-table">
         <thead><tr><th /><th>{tr("Item")}</th><th>{tr("Department")}</th><th>{tr("Step")}</th><th>{tr("Since")}</th><th>{tr("Decision")}</th></tr></thead>
         <tbody>
           {items.filter((x) => !embedded || x.approval).map((x) => (
@@ -229,7 +229,7 @@ export function SSApprovalsInbox({ ctx, embedded }: { ctx: Ctx; embedded?: boole
           ))}
           {!items.length && <tr><td colSpan={6} className="ops-muted">{tr("Nothing waiting for you.")}</td></tr>}
         </tbody>
-      </table>
+      </table></div>
     </article>
   )
 }
@@ -262,7 +262,7 @@ export function ComplianceNCView({ ctx }: { ctx: Ctx }) {
         <Select value={state} onChange={(e) => setState(e.target.value as "open")} aria-label={tr("Status")}><option value="open">{tr("Open")}</option><option value="all">{tr("All")}</option></Select>
         {canRaise && <button className="ops-primary" onClick={() => setRaising(true)}>+ {tr("Raise a finding")}</button>}
       </div>
-      <table className="hs-table">
+      <div className="forms-table-wrap"><table className="hs-table">
         <thead><tr><th>{tr("Non-conformity")}</th><th>{tr("Department")}</th><th>{tr("Owner")}</th><th>{tr("Due")}</th><th>{tr("Corrective action")}</th><th>{tr("Evidence")}</th><th>{tr("Verification")}</th><th /></tr></thead>
         <tbody>
           {rows.slice(0, 200).map((r) => (
@@ -279,7 +279,7 @@ export function ComplianceNCView({ ctx }: { ctx: Ctx }) {
           ))}
           {!rows.length && <tr><td colSpan={8} className="ops-muted">{tr("No non-conformities.")}</td></tr>}
         </tbody>
-      </table>
+      </table></div>
       {raising && (
         <div className="ops-modal-backdrop" onClick={() => setRaising(false)}>
           <section className="ops-modal hs-panel" onClick={(e) => e.stopPropagation()}>
@@ -314,9 +314,9 @@ export function EscalationsView({ ctx }: { ctx: Ctx }) {
       </article>
       <article className="ops-panel">
         <span className="eyebrow">{tr("Event bus")}</span>
-        <table className="hs-table compact"><thead><tr><th>{tr("When")}</th><th>{tr("Event")}</th><th>{tr("Summary")}</th><th>{tr("Notified")}</th></tr></thead>
+        <div className="forms-table-wrap"><table className="hs-table compact"><thead><tr><th>{tr("When")}</th><th>{tr("Event")}</th><th>{tr("Summary")}</th><th>{tr("Notified")}</th></tr></thead>
           <tbody>{list.slice(0, 120).map((e) => <tr key={e.id}><td className="hs-nowrap">{stamp(e.at)}</td><td><b className="m-pill">{e.type}</b></td><td>{e.summary}</td><td><small>{e.effects.join(" · ")}</small></td></tr>)}
-            {!list.length && <tr><td colSpan={4} className="ops-muted">{tr("No escalations yet.")}</td></tr>}</tbody></table>
+            {!list.length && <tr><td colSpan={4} className="ops-muted">{tr("No escalations yet.")}</td></tr>}</tbody></table></div>
       </article>
     </div>
   )
@@ -345,8 +345,8 @@ export function ContractsView({ ctx }: { ctx: Ctx }) {
               <dt>{tr("Penalty table")}</dt><dd>{c.penaltyTable}</dd>
               <dt>{tr("Monthly extract")}</dt><dd>{c.extract ? <button className="hs-link" onClick={() => ctx.onNavigate(c.extract === "catering" ? "Extract" : "HK Extract")}>{tr("Open")}</button> : tr("Not set up — Pending KFMC")}</dd>
             </dl>
-            <table className="hs-table compact"><thead><tr><th>{tr("Document")}</th><th>{tr("Number")}</th><th>{tr("Expiry")}</th></tr></thead>
-              <tbody>{c.documents.map((d) => { const s = docState(d); return <tr key={d.type}><td>{tr(d.type)}</td><td>{d.number}</td><td><b className={`m-pill ${s.state === "Valid" ? "ok" : s.state === "Expiring" ? "warn" : "bad"}`}>{s.state === "Expiring" ? `${tr("Expires in")} ${s.days} ${tr("days")}` : tr(s.state)}</b><small>{d.expiry}</small></td></tr> })}</tbody></table>
+            <div className="forms-table-wrap"><table className="hs-table compact"><thead><tr><th>{tr("Document")}</th><th>{tr("Number")}</th><th>{tr("Expiry")}</th></tr></thead>
+              <tbody>{c.documents.map((d) => { const s = docState(d); return <tr key={d.type}><td>{tr(d.type)}</td><td>{d.number}</td><td><b className={`m-pill ${s.state === "Valid" ? "ok" : s.state === "Expiring" ? "warn" : "bad"}`}>{s.state === "Expiring" ? `${tr("Expires in")} ${s.days} ${tr("days")}` : tr(s.state)}</b><small>{d.expiry}</small></td></tr> })}</tbody></table></div>
             {editor && <button onClick={() => setEdit(structuredClone(c))}>{tr("Edit contract")}</button>}
           </article>
         ))}
@@ -377,7 +377,7 @@ export function ExtractsHub({ ctx }: { ctx: Ctx }) {
   const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); return d.toISOString().slice(0, 7) })
   return (
     <div className="ops-panel hs-flush">
-      <table className="hs-table">
+      <div className="forms-table-wrap"><table className="hs-table">
         <thead><tr><th>{tr("Month")}</th><th>{tr("Catering · Dar Al-Moadat")}</th><th>{tr("Housekeeping · Zahran")}</th><th>{tr("Period")}</th></tr></thead>
         <tbody>
           {months.map((m) => {
@@ -393,7 +393,7 @@ export function ExtractsHub({ ctx }: { ctx: Ctx }) {
             )
           })}
         </tbody>
-      </table>
+      </table></div>
       <p className="ops-muted hx-pad">{tr("Pest control and maintenance contracts have no monthly extract yet — Pending KFMC.")}</p>
     </div>
   )
@@ -404,9 +404,9 @@ export function PaymentCertificates() {
   return (
     <div className="ops-panel">
       <p className="ops-muted">{tr("Approved extracts with their payment certificate (شهادة الإنجاز والاستحقاق), ready for Finance.")}</p>
-      <table className="hs-table"><thead><tr><th>{tr("Month")}</th><th>{tr("Contract")}</th><th>{tr("Net payable")}</th><th /></tr></thead>
+      <div className="forms-table-wrap"><table className="hs-table"><thead><tr><th>{tr("Month")}</th><th>{tr("Contract")}</th><th>{tr("Net payable")}</th><th /></tr></thead>
         <tbody>{rows.map((x) => <tr key={x.m + x.kind}><td>{x.m}</td><td>{tr(x.kind)}</td><td>{sar(x.net)}</td><td><PrintButton doc={x.doc} /></td></tr>)}
-          {!rows.length && <tr><td colSpan={4} className="ops-muted">{tr("No approved extracts yet.")}</td></tr>}</tbody></table>
+          {!rows.length && <tr><td colSpan={4} className="ops-muted">{tr("No approved extracts yet.")}</td></tr>}</tbody></table></div>
     </div>
   )
 }
@@ -425,9 +425,9 @@ export function PenaltiesView({ ctx }: { ctx: Ctx }) {
       </div>
       <article className="ops-panel">
         <h2>{tr("Penalty waivers and disputes")}</h2>
-        <table className="hs-table compact"><thead><tr><th>{tr("Ref")}</th><th>{tr("Item")}</th><th>{tr("Amount")}</th><th>{tr("Step")}</th><th>{tr("Status")}</th></tr></thead>
+        <div className="forms-table-wrap"><table className="hs-table compact"><thead><tr><th>{tr("Ref")}</th><th>{tr("Item")}</th><th>{tr("Amount")}</th><th>{tr("Step")}</th><th>{tr("Status")}</th></tr></thead>
           <tbody>{waivers.map((a) => <tr key={a.id}><td>{a.ref}</td><td>{a.title}<small>{a.detail}</small></td><td>{sar(a.amount || 0)}</td><td>{a.status === "Pending" ? a.chain[a.step].label : "—"}</td><td><b className={`m-pill ${a.status === "Approved" ? "ok" : a.status === "Pending" ? "warn" : "bad"}`}>{tr(a.status)}</b></td></tr>)}
-            {!waivers.length && <tr><td colSpan={5} className="ops-muted">{tr("No waivers requested.")}</td></tr>}</tbody></table>
+            {!waivers.length && <tr><td colSpan={5} className="ops-muted">{tr("No waivers requested.")}</td></tr>}</tbody></table></div>
       </article>
       <SSApprovalsInbox ctx={ctx} embedded />
     </div>
@@ -484,10 +484,10 @@ export function HkExtractView({ ctx }: { ctx: Ctx }) {
       </div>
       <article className="ops-panel">
         <h2>{tr("Manpower statement")}</h2>
-        <table className="hs-table compact">
+        <div className="forms-table-wrap"><table className="hs-table compact">
           <thead><tr><th>{tr("Category")}</th><th>{tr("Required")}</th><th>{tr("Actual")}</th><th>{tr("Monthly rate")}</th><th>{tr("Amount")}</th></tr></thead>
           <tbody>{e.manpower.map((x, i) => <tr key={x.category}><td>{tr(x.category)}</td><td>{x.required}</td><td>{contractor ? <input className="ex-num" type="number" value={x.actual} onChange={(ev) => save({ ...e, manpower: e.manpower.map((y, j) => (j === i ? { ...y, actual: Number(ev.target.value) || 0 } : y)) })} /> : x.actual}</td><td>{sar(x.rate)}</td><td>{sar(x.actual * x.rate)}</td></tr>)}</tbody>
-        </table>
+        </table></div>
         <h3>{tr("Penalties")}</h3>
         {e.penalties.map((p) => <div key={p.id} className="hs-rp-line"><span>{p.text}</span><span>{sar(p.amount)}</span></div>)}
         {["Housekeeping Section Head", SS_ACCOUNTANT].includes(ctx.role) && e.status !== "Approved" && <button className="hs-link" onClick={() => { const text = window.prompt(tr("Penalty (violation and form reference)")) || ""; const amount = Number(window.prompt(tr("Amount (SAR)")) || 0); if (text && amount) save({ ...e, penalties: [...e.penalties, { id: crypto.randomUUID(), text, amount }] }, tr("Penalty added")) }}>+ {tr("Add penalty")}</button>}
@@ -530,7 +530,7 @@ export function ScorecardsView() {
               <span className="eyebrow">{name}</span>
               <h2>{s.score}<small>/100</small></h2>
               <span className="hs-bar"><i style={{ width: `${s.score}%` }} /></span>
-              <table className="hs-table compact"><tbody>{s.parts.map((p) => <tr key={p.label}><td>{tr(p.label)}<small>{p.basis}</small></td><td>{p.value}</td></tr>)}</tbody></table>
+              <div className="forms-table-wrap"><table className="hs-table compact"><tbody>{s.parts.map((p) => <tr key={p.label}><td>{tr(p.label)}<small>{p.basis}</small></td><td>{p.value}</td></tr>)}</tbody></table></div>
             </article>
           )
         })}
@@ -559,8 +559,8 @@ export function HkOperationsView({ ctx }: { ctx: Ctx }) {
       </div>
       <article className="ops-panel">
         <h2>{tr("Staffing and shift coverage")}</h2>
-        <table className="hs-table compact"><thead><tr><th>{tr("Area")}</th><th>{tr("Required")}</th><th>{tr("Assigned")}</th><th>{tr("Status")}</th></tr></thead>
-          <tbody>{staffing.map((x) => <tr key={x.id}><td>{x.title}<small>{x.location}</small></td><td>{x.requiredCount}</td><td>{x.assignedStaff.length}</td><td><b className={`m-pill ${x.status === "Covered" ? "ok" : "bad"}`}>{x.status}</b></td></tr>)}</tbody></table>
+        <div className="forms-table-wrap"><table className="hs-table compact"><thead><tr><th>{tr("Area")}</th><th>{tr("Required")}</th><th>{tr("Assigned")}</th><th>{tr("Status")}</th></tr></thead>
+          <tbody>{staffing.map((x) => <tr key={x.id}><td>{x.title}<small>{x.location}</small></td><td>{x.requiredCount}</td><td>{x.assignedStaff.length}</td><td><b className={`m-pill ${x.status === "Covered" ? "ok" : "bad"}`}>{x.status}</b></td></tr>)}</tbody></table></div>
       </article>
     </div>
   )
@@ -625,7 +625,7 @@ export function ManagementPack() {
   return (
     <div className="ops-panel">
       <div className="forms-toolbar"><input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label={tr("Month")} /><PrintButton doc={doc} /><button onClick={excel}><Icon name="report" size={14} /> {tr("Export (.xlsx)")}</button></div>
-      <table className="hs-table"><thead><tr><th>{tr("Department")}</th><th>{tr("Measure")}</th><th>{tr("Value")}</th></tr></thead><tbody>{rows.map(([d, k, v]) => <tr key={d + k}><td>{tr(d)}</td><td>{tr(k)}</td><td><strong>{v}</strong></td></tr>)}</tbody></table>
+      <div className="forms-table-wrap"><table className="hs-table"><thead><tr><th>{tr("Department")}</th><th>{tr("Measure")}</th><th>{tr("Value")}</th></tr></thead><tbody>{rows.map(([d, k, v]) => <tr key={d + k}><td>{tr(d)}</td><td>{tr(k)}</td><td><strong>{v}</strong></td></tr>)}</tbody></table></div>
     </div>
   )
 }
@@ -690,7 +690,7 @@ export function ExecutiveSummary({ ctx }: { ctx: Ctx }) {
       </article>
       <article className="ops-panel">
         <span className="eyebrow">{tr("Month on month")}</span>
-        <table className="hs-table compact"><thead><tr><th /><th>{prev}</th><th>{m}</th></tr></thead><tbody>{trend.map(([l, a, b]) => <tr key={l}><td>{tr(l)}</td><td>{a}</td><td><strong>{b}</strong></td></tr>)}</tbody></table>
+        <div className="forms-table-wrap"><table className="hs-table compact"><thead><tr><th /><th>{prev}</th><th>{m}</th></tr></thead><tbody>{trend.map(([l, a, b]) => <tr key={l}><td>{tr(l)}</td><td>{a}</td><td><strong>{b}</strong></td></tr>)}</tbody></table></div>
       </article>
     </div>
   )

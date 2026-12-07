@@ -398,3 +398,31 @@
 .ops-shell .hx-occ tr.hx-total :is(td):nth-child(n+2):not(:last-child) { text-align: end; }
 .ops-shell .hx-occ td:last-child { min-width: 110px; white-space: nowrap; }
 .ops-shell .hx-occ td small[dir=rtl] { text-align: start; }
+
+/* ───────────── Sign-in: demo roles grouped by workflow stage ───────────── */
+.demo-chips:has(> .demo-stage) { display: flex; flex-direction: column; gap: 12px; }
+.demo-stage { display: flex; flex-direction: column; gap: 7px; }
+.demo-stage-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: 11.5px; font-weight: 650; color: var(--ink, #101828); letter-spacing: .01em; }
+.demo-stage-head b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 6px; font-size: 10.5px; color: #fff; background: var(--dept, var(--primary)); align-self: center; }
+.demo-stage-head small { font-weight: 400; color: #8a95aa; font-size: 11px; }
+.demo-stage-chips { display: flex; flex-wrap: wrap; gap: 6px; position: relative; }
+.demo-stage-chips > button { position: relative; }
+.demo-stage-chips > button:not(:last-child)::after { content: "›"; position: absolute; inset-inline-end: -6px; top: 50%; transform: translate(50%, -55%); color: #c0c7d4; font-size: 12px; pointer-events: none; }
+[dir="rtl"] .demo-stage-chips > button:not(:last-child)::after { content: "‹"; transform: translate(-50%, -55%); }
+.demo-stage-chips { column-gap: 12px; }
+.device-app .login-page.mobile .demo-chips:has(> .demo-stage) { display: flex; }
+.device-app .login-page.mobile .demo-stage-chips { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.device-app .login-page.mobile .demo-stage-chips > button::after { display: none; }
+
+/* ───────────── Daily Catering Operation steps ───────────── */
+.ops-shell .ct-steps li { align-content: start; }
+.ops-shell .ct-steps li strong { line-height: 1.3; margin-top: 6px; }
+.ops-shell .ct-steps li small { line-height: 1.4; overflow-wrap: anywhere; }
+/* Phone: one vertical checklist instead of five squeezed cards */
+.ops-mobile .ct-steps { display: flex; flex-direction: column; gap: 0; background: var(--card, #fff); border: 1px solid var(--line); border-radius: 18px; padding: 4px 14px; box-shadow: var(--shadow-1); }
+.ops-mobile .ct-steps li { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 12px; row-gap: 1px; align-items: center; background: none; border: 0; border-radius: 0; padding: 12px 0; }
+.ops-mobile .ct-steps li + li { border-top: 1px solid var(--line-2, #f2f4f7); }
+.ops-mobile .ct-steps li span { grid-row: 1 / span 2; width: 26px; height: 26px; }
+.ops-mobile .ct-steps li strong { margin: 0; font-size: 14px; }
+.ops-mobile .ct-steps li small { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ops-mobile .ct-steps li:not(.done) strong { color: #667085; font-weight: 600; }

@@ -10,7 +10,7 @@ import DeviceFrame from "./DeviceFrame"
 import { bootEngine } from "./form-links"
 import { demoMode } from "./ss-config"
 import { escalationSweep, syncMaintenanceApprovals } from "./ss-data"
-import { accountFor, accounts, departments, deptOf, type Account, type AppKind, type DeptId } from "./departments"
+import { accountFor, accounts, departments, deptOf, roleGroups, stageNotes, type Account, type AppKind, type DeptId } from "./departments"
 
 type AppMode = "entry" | "login" | "web" | "mobile"
 type Session = { role: string; mode: AppMode; dept: DeptId; kind?: AppKind }
@@ -158,15 +158,22 @@ function Login({ dept, kind, onKind, onDept, onBack, onSuccess }: { dept: DeptId
             <p>Choose a role to fill the details</p>
             <div className="demo-chips">
               {/* Every role of the department, so the chip count matches the landing card; roles on the other app carry a tag and switch to it. */}
-              {accounts.filter((a) => a.dept === dept).map((a) => {
-                const other = !a.apps.includes(kind)
-                return (
-                  <button type="button" key={a.username} title={officialTitle(a.role)} className={`${a.username === username ? "active" : ""} ${other ? "other-app" : ""}`} onClick={() => { if (other) onKind(a.apps[0]); setUsername(a.username); setPassword(a.password); setError("") }}>
-                    {a.role}
-                    {other && <em className="chip-tag">{a.apps[0] === "mobile" ? "Mobile app" : "Web"}</em>}
-                  </button>
-                )
-              })}
+              {roleGroups(dept).map((g, i) => (
+                <div className="demo-stage" key={g.stage}>
+                  <span className="demo-stage-head"><b>{i + 1}</b>{g.stage}{stageNotes[g.stage] && <small>{stageNotes[g.stage]}</small>}</span>
+                  <div className="demo-stage-chips">
+                  {g.accounts.map((a) => {
+                  const other = !a.apps.includes(kind)
+                  return (
+                    <button type="button" key={a.username} title={officialTitle(a.role)} className={`${a.username === username ? "active" : ""} ${other ? "other-app" : ""}`} onClick={() => { if (other) onKind(a.apps[0]); setUsername(a.username); setPassword(a.password); setError("") }}>
+                      {a.role}
+                      {other && <em className="chip-tag">{a.apps[0] === "mobile" ? "Mobile app" : "Web"}</em>}
+                    </button>
+                  )
+                })}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </form>

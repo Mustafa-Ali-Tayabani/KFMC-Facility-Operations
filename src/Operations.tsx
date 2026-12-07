@@ -37,6 +37,9 @@ import StockUtilization from "./StockUtilization"
 import FormsModule from "./FormsModule"
 import FormAdmin from "./FormAdmin"
 import Select from "./Select"
+import { roleGroups } from "./departments"
+/** Roles that run in this housekeeping shell (the discharge roles open the department workspace). */
+const HK_SWITCH_ROLES = ["Cleaner", "Team Leader", "Supervisor", "General Supervisor", "Housekeeping Section Head", "Operations Manager", "Storekeeper", "Guard", "QBS Admin"]
 import { LangSwitch, NetSwitch } from "./TopbarTools"
 import { setSimulatedOffline } from "./net"
 import { CorrectiveActionsView, DemoBanner, EngineNotices, MyApprovalsView, MyTasksView, ServiceDeskView, hasApprovals, hasTasks, unreadCount, type Ctx } from "./SharedViews"
@@ -1365,18 +1368,10 @@ export default function Operations({
               value={role}
               onChange={(event) => onRoleChange(event.target.value)}
             >
-              {[
-                "Supervisor",
-                "Team Leader",
-                "General Supervisor",
-                "Housekeeping Section Head",
-                "Operations Manager",
-                "Storekeeper",
-                "Cleaner",
-                "Guard",
-                "QBS Admin",
-              ].map((demoRole) => (
-                <option key={demoRole}>{demoRole}</option>
+              {roleGroups("housekeeping").map((g) => ({ ...g, accounts: g.accounts.filter((a) => HK_SWITCH_ROLES.includes(a.role)) })).filter((g) => g.accounts.length).map((g, i) => (
+                <optgroup key={g.stage} label={`${i + 1} · ${g.stage}`}>
+                  {g.accounts.map((a) => <option key={a.role}>{a.role}</option>)}
+                </optgroup>
               ))}
             </Select>
             {supervisor && (

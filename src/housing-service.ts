@@ -10,7 +10,8 @@ import { emit } from "./events"
 import { requestApproval } from "./ss-data"
 import {
   R_ADMIN, R_COORD, R_HPRR, R_HR, R_MAINT, R_PLAN, R_RESIDENT, R_SUP,
-  actsOn, ccList, currentSigners, nextRegisterRef, stagesFor, unitName, unpaidBills, officialTitle,
+  actsOn, ccList, currentSigners, nextRegisterRef, stagesFor, unitName, unpaidBills, officialTitle, billTotal, utilityTypes,
+  type BillLine, type UtilityBill,
   type HousingAudit, type HousingDb, type HousingRequest, type HousingSettings, type Inspection, type InspectionItem, type MaintCategory, type MaintRequest,
   type Movement, type MovementType, type Photo, type PlanDecision, type Resident, type ResidentDoc, type DocType, type Unit, type UnitStatus, type UnitUse, type WaitingEntry,
 } from "./housing-data"
@@ -140,7 +141,7 @@ export function approve(db: HousingDb, actor: Actor, q: HousingRequest, x: Decis
   if (q.kind === "Evacuation") {
     if (q.stage !== 2) return fail(db, "Nothing to approve at this stage.")
     const bills = unpaidBills(db, r.id)
-    if (bills.length) return fail(db, `Not cleared until utility bills are paid (8.10 §6): ${bills.map((b) => `${b.month} SAR ${b.electricity + b.water}`).join(", ")}`)
+    if (bills.length) return fail(db, `Not cleared until utility bills are paid (8.10 §6): ${bills.map((b) => `${b.month} SAR ${billTotal(b)}`).join(", ")}`)
     const next = { ...step(q, actor, "Cleared", x.note), stage: 3 }
     d = logReq(d, actor, next, "Housing clearance signed", x.note)
     d = notifySigners(d, next, `${q.ref} cleared — endorse and hand over the keys`)
@@ -641,7 +642,105 @@ export function markBillPaid(db: HousingDb, actor: Actor, billId: string): Out {
   if (!can(actor.role, "bills.edit")) return fail(db, denied(actor.role, "record payments"))
   const b = db.bills.find((x) => x.id === billId)!
   const d = { ...db, bills: db.bills.map((x) => (x.id === billId ? { ...x, paid: { at: now(), by: "Paid at the housing office" } } : x)) }
-  return { db: addAudit(d, actor, "resident", b.residentId, residentOf(db, b.residentId)?.name || "", `Utility bill ${b.month} paid`, { comment: `SAR ${b.electricity + b.water}` }), msg: `${b.month} marked paid` }
+  return { db: addAudit(d, actor, "resident", b.residentId, residentOf(db, b.residentId)?.name || "", `Utility bill ${b.month} paid`, { comment: `SAR ${billTotal(b)}` }), msg: `${b.month} marked paid` }
+}
+
+/** The resident a unit's bill is charged to: the unit's registered resident, else whoever lives there. */
+const occupantOf = (db: HousingDb, unitId: string) => {
+  const u = db.units.find((x) => x.id === unitId)
+  return db.residents.find((r) => r.id === u?.residentId) || db.residents.find((r) => r.unitId === unitId)
+}
+export type BillInput = { unitId: string; month: string; lines: BillLine[] }
+/**
+ * Adds a month's utility charges to a unit. A unit has one bill per month: charges for a type that
+ * is already on the unpaid bill replace it (a corrected statement), new types are added. A paid bill
+ * can't be changed.
+ */
+export function saveBill(db: HousingDb, actor: Actor, f: BillInput, source: "Manual" | "Import" = "Manual"): Out {
+  if (!can(actor.role, "bills.edit")) return fail(db, denied(actor.role, "enter utility bills"))
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(f.month)) return fail(db, "Choose the billing month (YYYY-MM).")
+  if (f.month > now().slice(0, 7)) return fail(db, "The billing month can't be in the future.")
+  const u = db.units.find((x) => x.id === f.unitId)
+  if (!u) return fail(db, "Choose the unit.")
+  const r = occupantOf(db, u.id)
+  if (!r) return fail(db, `${unitName(db, u.id)} has no resident to bill.`)
+  const types = utilityTypes(db)
+  const lines = f.lines.filter((l) => l.amount > 0 || (l.reading || 0) > 0)
+  if (!lines.length) return fail(db, "Enter at least one charge.")
+  for (const l of lines) {
+    const t = types.find((x) => x.key === l.type)
+    if (!t) return fail(db, `Unknown utility type "${l.type}".`)
+    if (!(l.amount >= 0) || (l.reading !== undefined && !(l.reading >= 0))) return fail(db, `${t.label}: amounts and readings must be zero or more.`)
+  }
+  const existing = db.bills.find((b) => b.unitId === u.id && b.month === f.month && b.residentId === r.id)
+  if (existing?.paid) return fail(db, `${unitName(db, u.id)} · ${f.month} is already paid — it can't be changed.`)
+  const merged: BillLine[] = existing ? [...existing.lines.filter((l) => !lines.some((n) => n.type === l.type)), ...lines] : lines
+  const bill: UtilityBill = { ...(existing || { id: `B-${r.id}-${f.month}`, unitId: u.id, residentId: r.id, month: f.month }), lines: merged, source, addedBy: actor.person, addedAt: now() }
+  const d = { ...db, bills: existing ? db.bills.map((b) => (b.id === existing.id ? bill : b)) : [bill, ...db.bills] }
+  const what = lines.map((l) => `${types.find((t) => t.key === l.type)!.label} SAR ${l.amount}`).join(" · ")
+  return { db: addAudit(d, actor, "resident", r.id, r.name, `Utility bill ${f.month} ${existing ? "updated" : "added"} (${source.toLowerCase()})`, { comment: what }), msg: `${unitName(db, u.id)} · ${f.month} ${existing ? "updated" : "saved"} — SAR ${billTotal(bill)}` }
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/[\s·/\\_-]+/g, "")
+/** Splits one CSV line, honouring double-quoted fields. */
+function csvCells(line: string) {
+  const out: string[] = []
+  let cur = "", q = false
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i]
+    if (q) { if (c === '"' && line[i + 1] === '"') { cur += '"'; i++ } else if (c === '"') q = false; else cur += c }
+    else if (c === '"') q = true
+    else if (c === "," || c === ";" || c === "\t") { out.push(cur.trim()); cur = "" }
+    else cur += c
+  }
+  out.push(cur.trim())
+  return out
+}
+/**
+ * Imports a CSV of utility charges — one row per unit, month and type:
+ * month, unit, type, consumption, amount. The unit is the full unit name as the app shows it
+ * (e.g. "G-34 · 204-A") or the unit id; the type is the label or key. A blank amount is worked out
+ * from consumption × the type's rate. Good rows are saved; bad rows are listed and skipped.
+ */
+export function importBills(db: HousingDb, actor: Actor, text: string): Out & { problems: string[]; saved: number } {
+  const problems: string[] = []
+  if (!can(actor.role, "bills.edit")) return { ...fail(db, denied(actor.role, "import utility bills")), problems, saved: 0 }
+  const rows = text.replace(/^\uFEFF/, "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map(csvCells)
+  if (rows.length < 2) return { ...fail(db, "The file has no rows. Use the template: month, unit, type, consumption, amount."), problems, saved: 0 }
+  const head = rows[0].map((h) => norm(h))
+  const col = (...names: string[]) => head.findIndex((h) => names.some((n) => h.startsWith(n)))
+  const ci = { month: col("month"), unit: col("unit"), type: col("type", "utility"), reading: col("consumption", "reading", "usage"), amount: col("amount", "sar") }
+  if (ci.month < 0 || ci.unit < 0 || ci.type < 0 || (ci.amount < 0 && ci.reading < 0)) return { ...fail(db, "Missing columns. The header must have month, unit, type and consumption and/or amount."), problems, saved: 0 }
+  const byName = new Map<string, string>()
+  db.units.forEach((u) => { byName.set(norm(unitName(db, u.id)), u.id); byName.set(norm(u.id), u.id) })
+  const types = utilityTypes(db)
+  const groups = new Map<string, BillInput>()
+  rows.slice(1).forEach((r, i) => {
+    const line = i + 2
+    const month = (r[ci.month] || "").slice(0, 7)
+    const unitId = byName.get(norm(r[ci.unit] || ""))
+    const t = types.find((x) => norm(x.key) === norm(r[ci.type] || "") || norm(x.label) === norm(r[ci.type] || ""))
+    const reading = ci.reading >= 0 && r[ci.reading] !== "" && r[ci.reading] !== undefined ? Number(r[ci.reading]) : undefined
+    const rawAmount = ci.amount >= 0 ? r[ci.amount] : ""
+    if (!unitId) return problems.push(`Row ${line}: unit "${r[ci.unit] || ""}" not found`)
+    if (!t) return problems.push(`Row ${line}: utility type "${r[ci.type] || ""}" not recognised`)
+    if (reading !== undefined && !(reading >= 0)) return problems.push(`Row ${line}: consumption "${r[ci.reading]}" is not a number`)
+    const amount = rawAmount !== "" && rawAmount !== undefined ? Number(rawAmount) : reading !== undefined ? Math.round(reading * t.rate * 100) / 100 : NaN
+    if (!(amount >= 0)) return problems.push(`Row ${line}: no amount and no consumption to price`)
+    const key = `${unitId}|${month}`
+    const g = groups.get(key) || { unitId, month, lines: [] }
+    g.lines = [...g.lines.filter((l) => l.type !== t.key), { type: t.key, reading, amount }]
+    groups.set(key, g)
+  })
+  let d = db
+  let saved = 0
+  groups.forEach((g) => {
+    const out = saveBill(d, actor, g, "Import")
+    if (out.error) problems.push(`${unitName(db, g.unitId)} · ${g.month}: ${out.error}`)
+    else ((d = out.db), (saved += 1))
+  })
+  if (!saved) return { ...fail(db, `Nothing imported — ${problems.length} problem(s).`), problems, saved }
+  return { db: d, msg: `${saved} bill(s) imported${problems.length ? ` · ${problems.length} row(s) skipped` : ""}`, problems, saved }
 }
 
 /* ───────────── Sweep: SLA escalation and document reminders (features D, G) ───────────── */

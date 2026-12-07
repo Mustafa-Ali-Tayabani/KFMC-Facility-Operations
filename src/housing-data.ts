@@ -220,7 +220,22 @@ export type HousingRequest = {
   waitingId?: string
 }
 export type WaitingEntry = { id: string; workOrder: string; residentId?: string; name: string; empNo: string; currentUnit: string; hireDate: string; requestType: string; action: "Pending" | "Planned" | "Done" | "Rejected by resident"; score: number; unitPlan: string; unitPlanId?: string; requestRef?: string; requestId?: string; addedAt: string; hospital?: string }
-export type UtilityBill = { id: string; unitId: string; residentId: string; month: string; electricity: number; water: number; paid?: { at: string; by: string } }
+/** A billable utility. `rate` turns consumption into SAR when a statement gives only the reading. Rates are synthetic — Pending KFMC confirmation. */
+export type UtilityType = { key: string; label: string; unit: string; rate: number; active: boolean }
+export const defaultUtilityTypes = (): UtilityType[] => [
+  { key: "electricity", label: "Electricity", unit: "kWh", rate: 0.18, active: true },
+  { key: "water", label: "Water", unit: "m³", rate: 6, active: true },
+  { key: "sewage", label: "Sewage", unit: "m³", rate: 2, active: true },
+  { key: "gas", label: "Gas", unit: "m³", rate: 1.5, active: true },
+  { key: "chilled-water", label: "Chilled water (central A/C)", unit: "RTh", rate: 0.25, active: false },
+  { key: "internet", label: "Internet / telecom", unit: "month", rate: 0, active: false },
+]
+/** One charge on a bill: the utility, the consumption read from the meter or statement (optional) and the SAR amount. */
+export type BillLine = { type: string; reading?: number; amount: number }
+export type UtilityBill = { id: string; unitId: string; residentId: string; month: string; lines: BillLine[]; source?: "Seed" | "Manual" | "Import"; addedBy?: string; addedAt?: string; paid?: { at: string; by: string } }
+export const billTotal = (b: Pick<UtilityBill, "lines">) => Math.round(b.lines.reduce((n, l) => n + l.amount, 0) * 100) / 100
+export const billAmount = (b: Pick<UtilityBill, "lines">, type: string) => b.lines.find((l) => l.type === type)
+export const utilityTypes = (db: Pick<HousingDb, "settings">) => db.settings.utilityTypes || defaultUtilityTypes()
 
 /* ───────────── Maintenance requests (feature F) ───────────── */
 export const maintCategories = ["AC", "Plumbing", "Electrical", "Carpentry", "Pest", "Appliance"] as const
@@ -255,6 +270,8 @@ export type HousingSettings = {
   /** SAR per item: [damaged, missing]. */
   prices: Record<string, [number, number]>
   keyPrice: number
+  /** Utility types billed to residents (electricity, water, sewage, gas …). */
+  utilityTypes?: UtilityType[]
 }
 export type HousingAudit = { id: string; at: string; by: string; role: string; entity: "request" | "unit" | "resident" | "movement" | "maintenance" | "settings" | "document" | "inspection" | "waiting"; entityId: string; ref: string; action: string; from?: string; to?: string; comment?: string }
 
@@ -378,6 +395,7 @@ export const defaultSettings = (): HousingSettings => ({
     "Sofa set": [300, 2500], "Walls & paint": [300, 300], "Gate & lock": [150, 500], "Outdoor lights": [60, 150],
   },
   keyPrice: 50,
+  utilityTypes: defaultUtilityTypes(),
 })
 
 /* ───────────── Seed ───────────── */
@@ -695,7 +713,7 @@ export const housingKey = "kfmc-housing-v4"
 export function loadHousing(): HousingDb {
   try {
     const data = JSON.parse(localStorage.getItem(housingKey) || "null")
-    if (data?.units && data?.requests && data?.settings) return data
+    if (data?.units && data?.requests && data?.settings) return migrateBills(data)
   } catch {
     /* reseed */
   }
@@ -706,6 +724,16 @@ export function loadHousing(): HousingDb {
     /* storage unavailable — keep in memory */
   }
   return seeded
+}
+/** Bills saved before utility types existed had fixed electricity / water fields: turn them into lines. */
+function migrateBills(db: HousingDb): HousingDb {
+  if (!db.settings.utilityTypes) db.settings = { ...db.settings, utilityTypes: defaultUtilityTypes() }
+  db.bills = (db.bills || []).map((b) => {
+    if (Array.isArray(b.lines)) return b
+    const { electricity = 0, water = 0, ...rest } = b as UtilityBill & { electricity?: number; water?: number }
+    return { ...rest, lines: [{ type: "electricity", amount: electricity }, { type: "water", amount: water }], source: "Seed" as const }
+  })
+  return db
 }
 export function saveHousing(db: HousingDb) {
   localStorage.setItem(housingKey, JSON.stringify(db))
@@ -762,13 +790,21 @@ export const nextRegisterRef = (db: HousingDb) => {
   return String(n).padStart(3, "0")
 }
 
-/** Sample utility bills for the last two months (amounts synthetic); about one in eight left unpaid. */
+/** Sample utility bills for the last two months (readings and amounts synthetic); about one in eight left unpaid. */
 export function seedBills(db: Pick<HousingDb, "units" | "residents">): UtilityBill[] {
   const months = [1, 2].map((m) => { const d = new Date(); d.setMonth(d.getMonth() - m); return d.toISOString().slice(0, 7) })
   const out: UtilityBill[] = []
   db.residents.filter((r) => r.unitId).forEach((r, i) => months.forEach((month, j) => {
     const unpaid = j === 0 && i % 8 === 3
-    out.push({ id: `B-${r.id}-${month}`, unitId: r.unitId!, residentId: r.id, month, electricity: 80 + ((i * 37 + j * 11) % 140), water: 20 + ((i * 13 + j * 7) % 40), ...(unpaid ? {} : { paid: { at: `${month}-25T10:00:00Z`, by: "Payroll deduction" } }) })
+    const kwh = 450 + ((i * 37 + j * 11) % 780)
+    const m3 = 4 + ((i * 13 + j * 7) % 7)
+    const lines: BillLine[] = [
+      { type: "electricity", reading: kwh, amount: Math.round(kwh * 0.18) },
+      { type: "water", reading: m3, amount: m3 * 6 },
+      { type: "sewage", reading: m3, amount: m3 * 2 },
+    ]
+    if (i % 3 === 0) lines.push({ type: "gas", reading: 6 + (i % 9), amount: (6 + (i % 9)) * 1.5 })
+    out.push({ id: `B-${r.id}-${month}`, unitId: r.unitId!, residentId: r.id, month, lines, source: "Seed", ...(unpaid ? {} : { paid: { at: `${month}-25T10:00:00Z`, by: "Payroll deduction" } }) })
   }))
   return out
 }

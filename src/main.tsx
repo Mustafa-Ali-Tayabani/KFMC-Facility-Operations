@@ -4,6 +4,7 @@ import App from './App'
 import { applyLang, getLang } from './i18n'
 import './index.css'
 import './rtl.css'
+import './theme.css'
 
 /** Re-renders the whole app when the language changes (English ↔ Arabic, LTR ↔ RTL). */
 function Root() {

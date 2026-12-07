@@ -575,8 +575,8 @@ function MovementTable({ db, rows, register, actor, onSave, onOpenResident, onUn
                 {register && <td><strong>{m.refNo || "—"}</strong>{m.ref && <small>{m.ref}</small>}</td>}
                 <td><ResidentLink r={r} onOpen={onOpenResident} sub={`${r?.position} · ${r?.nationality}`} /></td>
                 <td>{r?.kfmcId}</td>
-                <td>{m.from}</td>
-                <td>{m.to}</td>
+                <td className="hx-unitcell">{m.from}</td>
+                <td className="hx-unitcell">{m.to}</td>
                 <td><b className={`m-pill ${m.type === "Exit" || m.type === "Live-Out" ? "bad" : m.type === "Relocation" ? "warn" : "ok"}`}>{m.type}</b>{m.damageValue !== undefined && <small>Damage SAR {m.damageValue}</small>}</td>
                 <td className="hs-nowrap">{day(m.date)}</td>
                 {register && (

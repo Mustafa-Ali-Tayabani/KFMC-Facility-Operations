@@ -3,8 +3,9 @@
  * operation produces (F&N-MT, OPRP-RF-01, CCP-CF-04, F&N-TTT), releases the plan as tasks (once),
  * and keeps plan tasks in step with the records and batches they depend on.
  */
-import { cellKey, currentRevision, defOf, fillRoles, formsKey, loadForms, nextRef, saveForms, templateById, type FormRecord } from "./forms-data"
-import { onFormEvent, onFormSubmitted } from "./form-links"
+import { cellIssue, cellKey, colsOf, currentRevision, defOf, fillRoles, formsKey, limitOf, loadForms, nextRef, ownersOf, recheckKey, recheckOf, rowsOf, saveForms, signRecord, templateById, type Column, type FormRecord, type FormTemplate } from "./forms-data"
+import { onFormEvent, onFormSigned, onFormSubmitted } from "./form-links"
+import { accountFor } from "./departments"
 import { ensureTask, loadEngine, notify, setTaskStatus, taskDone, updateEngine, type Actor, type EngineDb, type Task, type TaskStatus } from "./engine"
 import {
   FACILITY,
@@ -24,6 +25,8 @@ import {
   type Operation,
   type ReceiptLine,
   type Trolley,
+  type Batch,
+  batchChecks,
 } from "./catering-data"
 
 /** Files a form record produced by the operation, signed by the actor when their role fills the form. */
@@ -217,4 +220,103 @@ export function syncPlanTasks(records: FormRecord[], cat: CateringDb = loadCater
 export const releasedToday = (date: string): Operation | undefined => {
   const op = operationFor(loadCatering(), date)
   return op?.status === "Released" ? op : undefined
+}
+
+/* ───────────── Demo shortcut: readings for the release gate ───────────── */
+const READ_TYPES = ["temp", "number", "yesno", "time", "date"]
+const hhmm = (d: Date) => d.toTimeString().slice(0, 5)
+/** An in-limit value for one cell (demo data). */
+function passingValue(t: FormTemplate, rec: Pick<FormRecord, "values" | "header" | "extraRows">, s: number, r: number, col: Column): string {
+  const row = rowsOf(t, rec, s)[r]
+  if (col.type === "yesno") return ["Yes", "No"].find((v) => !(col.flagOn || (t.sections[s].inverted?.includes(row) ? ["Yes"] : ["No"])).includes(v)) || "Yes"
+  if (col.type === "date") return new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10)
+  if (col.type === "time") {
+    if (!col.within) return hhmm(new Date())
+    const [h, m] = (rec.values[cellKey(s, r, col.within.from)] || hhmm(new Date())).split(":").map(Number)
+    const d = new Date(); d.setHours(h, m + Math.min(5, col.within.minutes), 0, 0)
+    return hhmm(d)
+  }
+  const l = limitOf(t, rec, s, r, col)
+  const n = l.min !== undefined && l.max !== undefined ? (l.min + l.max) / 2 : l.min !== undefined ? l.min + (col.type === "temp" ? 4 : 1) : l.max !== undefined ? l.max - (l.max > 1 ? 1 : 0) : 1
+  return String(Math.round(n * 10) / 10)
+}
+/** Fills the blank reading cells of one row with in-limit values; returns the new values. */
+function fillRow(t: FormTemplate, rec: Pick<FormRecord, "values" | "header" | "extraRows">, s: number, r: number): Record<string, string> {
+  const values = { ...rec.values }
+  // A selector another column's limit depends on (Hot / Cold, Chiller / Freezer): take its first option.
+  const all = colsOf(t, rec, s)
+  all.filter((c) => all.some((x) => x.limitsBy?.key === c.key) && c.options?.length).forEach((c) => {
+    const k = cellKey(s, r, c.key)
+    if (!(values[k] || "").trim()) values[k] = c.options![0]
+  })
+  // Plain cells first, then times that depend on another time in the row.
+  const cols = colsOf(t, rec, s).filter((c) => READ_TYPES.includes(c.type) && !c.default).sort((a, b) => Number(Boolean(a.within)) - Number(Boolean(b.within)))
+  cols.forEach((col) => {
+    const k = cellKey(s, r, col.key)
+    if (!(values[k] || "").trim()) values[k] = passingValue(t, { ...rec, values }, s, r, col)
+    const re = recheckOf(t, { ...rec, values }, s, r, col)
+    if (re.needed && re.state !== "resolved") values[recheckKey(s, r, col.key)] = passingValue(t, { ...rec, values: { ...values, [k]: "" } }, s, r, col)
+    else if (cellIssue(t, { ...rec, values }, s, r, col) && !re.needed && !(values[`${s}:${r}:__action`] || "").trim()) values[`${s}:${r}:__action`] = "Demo: corrected on the spot"
+  })
+  return values
+}
+/**
+ * DEMO ONLY: every blocking check of these batches gets an in-limit reading on its official form, filed by the
+ * form owner and verified by the Food Safety Specialist — so a walkthrough can reach batch release quickly.
+ */
+export function demoFillReadings(batches: Batch[]): number {
+  let db = loadForms()
+  const touched = new Set<string>()
+  const person = (role: string) => accountFor(role)?.person || role
+  batches.forEach((b) => {
+    // Re-read each check against the records filed so far, so one record covers every row it holds.
+    recipeOf(b.recipeId)!.checks.forEach((_, i) => {
+      const c = batchChecks(db.records, b)[i]
+      if (c.state === "passed") return
+      const t = templateById(c.check.formId)!
+      const hasMeal = t.header.some((h) => h.key === "meal")
+      // Same form, day and meal already filed: add the row to it instead of a second record that would hide the first.
+      let rec = db.records.find((x) => x.id === c.recordId) || db.records
+        .filter((x) => x.templateId === t.id && x.status !== "Draft" && (x.header.date || x.createdAt.slice(0, 10)) === b.date && (!hasMeal || x.header.meal === b.meal))
+        .sort((x, y) => y.createdAt.localeCompare(x.createdAt))[0]
+      if (!rec) {
+        const header: Record<string, string> = {}
+        t.header.forEach((h) => { if (h.default) header[h.key] = h.default })
+        header.date = b.date
+        if (t.header.some((h) => h.key === "meal")) header.meal = b.meal
+        if (t.header.some((h) => h.key === "site")) header.site = "Kitchen"
+        const owner = ownersOf(t, header)[0]
+        const extraRows: Record<number, string[]> = {}
+        if (!rowsOf(t, { extraRows, header }, c.check.section).includes(c.check.row)) extraRows[c.check.section] = [c.check.row]
+        const r = rowsOf(t, { extraRows, header }, c.check.section).indexOf(c.check.row)
+        const values = fillRow(t, { values: {}, header, extraRows }, c.check.section, r)
+        rec = fileFormRecord(t.id, header, values, extraRows, { role: owner, person: person(owner) }, "Demo readings")
+        db = loadForms()
+      } else {
+        let extraRows = rec.extraRows
+        if (!rowsOf(t, rec, c.check.section).includes(c.check.row)) extraRows = { ...extraRows, [c.check.section]: [...(extraRows[c.check.section] || []), c.check.row] }
+        const r = rowsOf(t, { ...rec, extraRows }, c.check.section).indexOf(c.check.row)
+        const values = fillRow(t, { ...rec, extraRows }, c.check.section, r)
+        rec = { ...rec, values, extraRows }
+        const id = rec.id
+        db = { ...db, records: db.records.map((x) => (x.id === id ? rec! : x)) }
+      }
+      touched.add(rec.id)
+      // The owner signs (if still at step 0), then the Food Safety Specialist verifies (step 1).
+      for (const step of [0, 1]) {
+        const cur = db.records.find((x) => x.id === rec!.id)!
+        if (cur.status !== "In review" && cur.status !== "Returned") break
+        if (cur.step !== step) continue
+        const role = t.chain[step]?.roles[0]
+        if (!role) break
+        const [next, err] = signRecord(t, cur.status === "Returned" ? { ...cur, status: "In review" } : cur, { role, person: person(role) }, "approve")
+        if (err) break
+        db = { ...db, records: db.records.map((x) => (x.id === next.id ? next : x)) }
+        onFormSigned(cur, next, { role, person: person(role) })
+      }
+      saveForms(db)
+    })
+  })
+  window.dispatchEvent(new StorageEvent("storage", { key: formsKey }))
+  return touched.size
 }

@@ -426,3 +426,48 @@
 .ops-mobile .ct-steps li strong { margin: 0; font-size: 14px; }
 .ops-mobile .ct-steps li small { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ops-mobile .ct-steps li:not(.done) strong { color: #667085; font-weight: 600; }
+
+/* ── Food demo flow: release bar, per-card release, trolley guide ── */
+.ct-next { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--card, #fff); border: 1px solid var(--line, #e4e7ec); border-left: 4px solid var(--dept, #12805c); border-radius: 12px; padding: 10px 14px; font-size: 13px; }
+.ct-next b { font-size: 15px; }
+.ops-content .ct-next button { height: 34px; padding: 0 14px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; font-weight: 650; }
+.ops-content .ct-next .forms-switch { margin: 0; height: auto; }
+.ct-cardwrap { display: grid; gap: 0; }
+.ct-cardwrap > .ct-card:has(+ .ct-card-act) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.ops-content .ct-card-act { height: 32px; border-radius: 0 0 12px 12px; font-size: 12px; font-weight: 650; border: 1px solid var(--dept, #12805c); }
+.ops-content .ct-card-act:disabled { background: #f2f4f7; color: #98a2b3; border-color: var(--line, #e4e7ec); cursor: not-allowed; }
+.ct-why { font-style: normal; font-size: 11px; line-height: 1.35; color: #b4372c; background: #fdf3f2; border-radius: 6px; padding: 4px 6px; margin-top: 4px; display: flex; gap: 4px; align-items: flex-start; }
+.ct-guide { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 0; background: var(--card, #fff); border: 1px solid var(--line, #e4e7ec); border-radius: 12px; overflow: hidden; }
+.ct-guide li { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 12px; padding: 10px 14px; }
+.ct-guide li + li { border-top: 1px solid var(--line-2, #f2f4f7); }
+.ct-guide li > span { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: #f2f4f7; color: #667085; }
+.ct-guide li.done > span { background: #e6f4ec; color: #22744c; }
+.ct-guide li.current { background: #f6fbf8; }
+.ct-guide li.current > span { background: var(--dept, #12805c); color: #fff; }
+.ct-guide li strong { display: block; font-size: 13px; }
+.ct-guide li small { display: block; font-size: 11px; color: #667085; }
+.ct-guide li.done strong { color: #667085; font-weight: 600; }
+.ct-guide-act { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.ops-content .ct-guide-act button { height: 32px; padding: 0 12px; border-radius: 8px; font-size: 12px; font-weight: 650; display: inline-flex; align-items: center; gap: 5px; }
+.ops-content .ct-guide-act .forms-switch { margin: 0; }
+.ct-temp { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #475467; }
+.ct-temp input { width: 64px; }
+.ops-mobile .ct-guide li { grid-template-columns: 26px 1fr; }
+.ops-mobile .ct-guide-act { grid-column: 2; justify-content: flex-start; }
+.ops-mobile .ct-next { flex-direction: column; align-items: stretch; }
+.ct-next-act { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ct-todo { padding: 0; overflow: hidden; }
+.ct-todo > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--line, #e4e7ec); }
+.ct-todo > header strong { display: block; font-size: 14px; }
+.ct-todo > header small { display: block; font-size: 12px; color: #667085; }
+.ops-content .ct-todo > header .forms-switch { margin: 0; flex-shrink: 0; }
+.ct-todo ul { list-style: none; margin: 0; padding: 0; }
+.ct-todo li { display: grid; grid-template-columns: 92px 1fr auto; gap: 12px; align-items: center; padding: 10px 14px; }
+.ct-todo li + li { border-top: 1px solid var(--line-2, #f2f4f7); }
+.ct-todo li .m-pill { justify-self: start; }
+.ct-todo li strong { display: block; font-size: 13px; }
+.ct-todo li small { display: block; font-size: 12px; color: #667085; }
+.ops-content .ct-todo li button { height: 32px; padding: 0 12px; border-radius: 8px; font-size: 12px; font-weight: 650; white-space: nowrap; margin: 0; }
+.ct-who { display: block; font-size: 12px; color: #475467; margin-top: 2px; }
+.ops-mobile .ct-todo li { grid-template-columns: 1fr; gap: 6px; }
+.ops-mobile .ct-todo > header { flex-direction: column; align-items: stretch; }

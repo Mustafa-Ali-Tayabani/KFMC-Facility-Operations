@@ -344,11 +344,14 @@ const food: FormTemplate[] = [
     sections: [
       {
         title: "Regular menu", rows: ["Arabic rice", "White rice", "Soup of the day", "Potatoes", "Lamb", "Grilled chicken", "Fish", "Macaroni", "Fried lamb / beef / chicken", "Vegetable"],
+        /** Below the limit: return to heat and re-probe (corrective action). */
+        recheck: 5,
         columns: [{ key: "temp", label: "Final internal temp", type: "temp", unit: "°C" }],
         rowLimits: { Lamb: { min: 74 }, "Grilled chicken": { min: 74 }, Fish: { min: 66 }, "Fried lamb / beef / chicken": { min: 74 }, "Arabic rice": { min: 60 }, "White rice": { min: 60 }, "Soup of the day": { min: 60 }, Potatoes: { min: 60 }, Macaroni: { min: 60 }, Vegetable: { min: 60 } },
       },
       {
         title: "Diet food", rows: ["Rice", "Chicken", "Fish", "Lamb", "Vegetables", "Jareesh", "Saleeq", "Soup"],
+        recheck: 5,
         columns: [{ key: "temp", label: "Final internal temp", type: "temp", unit: "°C" }],
         rowLimits: { Chicken: { min: 74 }, Fish: { min: 66 }, Lamb: { min: 74 }, Rice: { min: 60 }, Vegetables: { min: 60 }, Jareesh: { min: 60 }, Saleeq: { min: 60 }, Soup: { min: 60 } },
       },
@@ -916,7 +919,7 @@ const toMin = (v: string) => {
 }
 const today = () => new Date().toISOString().slice(0, 10)
 
-function limitOf(t: FormTemplate, rec: RecLike, s: number, r: number, col: Column): Limit {
+export function limitOf(t: FormTemplate, rec: RecLike, s: number, r: number, col: Column): Limit {
   const section = t.sections[s]
   const row = rowsOf(t, rec, s)[r]
   let limit: Limit = { min: col.min, max: col.max }
@@ -1283,7 +1286,7 @@ function seedForms(): FormsDb {
   make("hk-terminal-critical", { hospital: "Main Hospital", area: "ICU", room: "ICU-06", date: day(0), isolationSign: "Yes", reason: "Discharge" }, (t) => allYes(t), "Returned", 0, "Khalid Al-Otaibi", 5, {}, "")
   make("hk-uv-fumigation", { hospital: "Main Hospital", location: "ICU", date: day(0) }, () => ({ [cellKey(0, 0, "machine")]: "UV", [cellKey(0, 0, "start")]: "08:10", [cellKey(0, 0, "end")]: "08:40", [cellKey(0, 0, "duration")]: "30", [cellKey(0, 0, "nurse")]: "N. Rahma", [cellKey(0, 0, "by")]: "K. Al-Otaibi / 1101" }), "In review", 1, "Khalid Al-Otaibi", 1, { 0: ["ICU-06"] })
   // Food
-  make("ccp-02", { date: day(0), meal: "Lunch", site: "Kitchen" }, () => ({ [cellKey(0, 0, "temp")]: "78", [cellKey(0, 1, "temp")]: "80", [cellKey(0, 2, "temp")]: "85", [cellKey(0, 3, "temp")]: "72", [cellKey(0, 4, "temp")]: "76", [cellKey(0, 5, "temp")]: "71", [cellKey(0, 5, "__action")]: "Returned to oven 6 min — re-probed 77 °C", [cellKey(0, 6, "temp")]: "68", [cellKey(0, 7, "temp")]: "70", [cellKey(0, 8, "temp")]: "79", [cellKey(0, 9, "temp")]: "66", ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].map((r, i) => [cellKey(1, r, "temp"), String([75, 77, 69, 78, 70, 72, 74, 82][i])])) }), "In review", 1, "Chef Ramesh Kumar", 2)
+  make("ccp-02", { date: day(0), meal: "Lunch", site: "Kitchen" }, () => ({ [cellKey(0, 0, "temp")]: "78", [cellKey(0, 1, "temp")]: "80", [cellKey(0, 2, "temp")]: "85", [cellKey(0, 3, "temp")]: "72", [cellKey(0, 4, "temp")]: "76", [cellKey(0, 5, "temp")]: "71", [cellKey(0, 5, "__action")]: "Returned to oven 6 min — re-probed 77 °C", [recheckKey(0, 5, "temp")]: "77", [cellKey(0, 6, "temp")]: "68", [cellKey(0, 7, "temp")]: "70", [cellKey(0, 8, "temp")]: "79", [cellKey(0, 9, "temp")]: "66", ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].map((r, i) => [cellKey(1, r, "temp"), String([75, 77, 69, 78, 70, 72, 74, 82][i])])) }), "In review", 1, "Chef Ramesh Kumar", 2)
   make("ccp-03", { date: day(0), meal: "Breakfast", site: "Kitchen" }, () => Object.fromEntries([0, 1, 2, 3, 4, 5, 6].flatMap((r, i) => [[cellKey(0, r, "mode"), "Hot"], [cellKey(0, r, "temp"), String([63, 65, 66, 64, 70, 68, 62][i])]])), "In review", 2, "Chef Ramesh Kumar", 6)
   make("oprp-02", { unit: "Cold Room 1 – Water", kind: "Chiller", date: day(0) }, () => ({ [cellKey(0, 0, "temp")]: "3", [cellKey(0, 1, "temp")]: "4", [cellKey(0, 2, "temp")]: "7", [cellKey(0, 2, "__action")]: "Door left open during receiving — closed, re-checked 4 °C at 13:30" }), "Draft", 0, "Joy Santos", 1)
   make("oprp-02", { unit: "Freezer Room 2 – Frozen Items", kind: "Freezer", date: day(1) }, () => Object.fromEntries([0, 1, 2, 3, 4].map((r) => [cellKey(0, r, "temp"), "-20"])), "Approved", 4, "Joy Santos", 26)
@@ -1296,11 +1299,27 @@ function seedForms(): FormsDb {
   return { records, seq: { HK: hk, FN: fn } }
 }
 
+/** Cooking records saved before the re-check field existed: copy "re-probed NN" from the corrective action into the re-check. */
+function migrateReprobes(db: FormsDb): FormsDb {
+  let changed = false
+  const records = db.records.map((r) => {
+    if (r.templateId !== "ccp-02") return r
+    const values = { ...r.values }
+    Object.keys(values).filter((k) => k.endsWith(":__action")).forEach((k) => {
+      const m = /re-?probed\s+(\d+(?:\.\d+)?)/i.exec(values[k] || "")
+      const [s0, r0] = k.split(":")
+      const key = recheckKey(Number(s0), Number(r0), "temp")
+      if (m && !values[key]) ((values[key] = m[1]), (changed = true))
+    })
+    return changed ? { ...r, values } : r
+  })
+  return changed ? { ...db, records } : db
+}
 export function loadForms(): FormsDb {
   try {
     const data = JSON.parse(localStorage.getItem(formsKey) || "null")
     if (data?.records && data?.seq) {
-      const db = ensureDefs(data)
+      const db = ensureDefs(migrateReprobes(data))
       setRegistry(db)
       if (db !== data) saveForms(db)
       return db

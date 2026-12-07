@@ -1,5 +1,5 @@
 /**
- * Food & Nutrition v2 screens: cafeteria staff-meal entitlement (5.2), the shared Staff Register on the
+ * Catering v2 screens: cafeteria staff-meal entitlement (5.2), the shared Staff Register on the
  * Housekeeping People Master (5.0), the cross-department event log (5.1–5.4), overdue sign-offs (section 1)
  * and the two KFMC role flags (section 3).
  */
@@ -69,7 +69,9 @@ export function CafeteriaView({ role, onNavigate }: { role: string; onNavigate: 
 }
 
 /* ───────────── Staff Register on the shared People Master (5.0) ───────────── */
-const FOOD_DEPT = "Food & Nutrition"
+/** Department of the food handlers in the shared People Master (records saved before the rename say "Food & Nutrition"). */
+const FOOD_DEPT = "Catering"
+const isFoodDept = (d?: string) => d === FOOD_DEPT || d === "Food & Nutrition"
 const SEED_STAFF: [string, string, string, string][] = [
   ["Ravi Kumar", "Cook", "1st Shift", "2027-03-14"], ["Mohammed Salem", "Cook", "2nd Shift", "2026-12-20"], ["Anil Joseph", "Kitchen helper", "1st Shift", "2027-06-01"],
   ["Sunil Das", "Catering assistant", "1st Shift", "2026-11-30"], ["Hamza Ali", "Dishwasher", "2nd Shift", "2027-01-15"], ["Peter Gomez", "Kitchen helper", "2nd Shift", "2027-02-10"],
@@ -79,13 +81,13 @@ const SEED_STAFF: [string, string, string, string][] = [
 function ensureFoodStaff(): RecordItem[] {
   const db = loadOps()
   const people = db.records["Staff & Roster"] || []
-  if (!people.some((p) => p.department === FOOD_DEPT)) {
+  if (!people.some((p) => isFoodDept(p.department))) {
     const base = people[0]
     const add = SEED_STAFF.map(([name, cat, shift, cert], i): RecordItem => ({ ...base, id: crypto.randomUUID(), title: name, category: cat, department: FOOD_DEPT, employer: "SMEH (Dar Al-Moadat)", location: shift, code: `FN-${2101 + i}`, idExpiry: cert, status: "On duty", phone: "", email: "", nationality: "", joinDate: "2025-01-01", notes: `Food handler · health certificate expires ${cert}`, assignedStaff: [], materials: [], history: [] }))
     db.records["Staff & Roster"] = [...people, ...add]
     localStorage.setItem(opsKey, JSON.stringify(db))
   }
-  return (loadOps().records["Staff & Roster"] || []).filter((p) => p.department === FOOD_DEPT)
+  return (loadOps().records["Staff & Roster"] || []).filter((p) => isFoodDept(p.department))
 }
 export function StaffRegisterView() {
   const [staff] = useState(ensureFoodStaff)

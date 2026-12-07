@@ -9,7 +9,7 @@
 import { useEffect, useState } from "react"
 
 export type EngineDept = "housekeeping" | "housing" | "food" | "support"
-export const deptLabel: Record<EngineDept, string> = { housekeeping: "Housekeeping", housing: "Housing", food: "Catering (Food & Nutrition)", support: "Support Services" }
+export const deptLabel: Record<EngineDept, string> = { housekeeping: "Housekeeping", housing: "Housing", food: "Catering", support: "Support Services" }
 
 /** What created a record. `kind: "form"` points at a form record id. */
 export type SourceRef = { kind: "form" | "ncr" | "request" | "task" | "housing" | "event" | "schedule" | "manual"; id: string; ref: string; label?: string }

@@ -1,5 +1,5 @@
 /**
- * Food & Nutrition configuration (v2 brief, section 3): the two role flags KFMC still has to confirm,
+ * Catering configuration (v2 brief, section 3): the two role flags KFMC still has to confirm,
  * the role names, and a one-time rename of old role names in data saved by this browser.
  */
 export type FoodConfig = {

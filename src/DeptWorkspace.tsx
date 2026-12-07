@@ -58,7 +58,7 @@ const NAV: Record<string, NavItem> = {
   "Form Admin": { key: "Form Admin", label: "Forms", icon: "menu", intro: "Form templates, revisions, sign-off chains and who can fill, view or sign each form." },
   Extract: { key: "Extract", label: "Catering Extract", icon: "trend", intro: "Monthly catering extract: meal counts × contract prices, penalties and deductions, and the payment sign-off chain." },
   "HK Forms": { key: "HK Forms", label: "Housekeeping Checklists", icon: "clipboard", intro: "Official Zahran / KFMC housekeeping checklists and their sign-off status." },
-  "Food Forms": { key: "Food Forms", label: "Food Safety Records", icon: "clipboard", intro: "Food & Nutrition HACCP records across the kitchen, stores and wards." },
+  "Food Forms": { key: "Food Forms", label: "Food Safety Records", icon: "clipboard", intro: "Catering HACCP records across the kitchen, stores and wards." },
   Housing: { key: "Housing", label: "Housing Overview", icon: "building", intro: "Occupancy, requests and evacuations across all housing groups." },
   "My Tasks": { key: "My Tasks", label: "My Tasks", icon: "tasks", intro: "Everything you must do, from the form schedule, returned forms, findings and events. Every task links to its source record." },
   "My Approvals": { key: "My Approvals", label: "My Approvals", icon: "inbox", intro: "Everything waiting for your decision, across departments: form sign-offs, housing stages, certifications, NCR and work verifications." },
@@ -278,7 +278,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     else if (active === "Settings") content = <SettingsView key={JSON.stringify(housing.settings).length} db={housing} actor={actor} onSave={commitHousing} />
     else if (active === "Housing Audit") content = <HousingAuditView db={housing} />
   } else if (dept === "food") {
-    if (active === "Dashboard") content = <FormsSummary forms={forms} dept="food" role={role} onNavigate={setActive} title="Food & Nutrition · today" />
+    if (active === "Dashboard") content = <FormsSummary forms={forms} dept="food" role={role} onNavigate={setActive} title="Catering · today" />
     else if (active === "Forms") content = <FormsModule key={role} dept="food" role={role} person={person} mobile={mobile} onToast={setToast} onSwitchRole={onRoleChange} />
     else if (active === "Extract") content = <MonthlyExtract role={role} person={person} onToast={setToast} onSwitchRole={onRoleChange} />
     else if (active === "Form Admin" && isFormAdmin("food", role)) content = <FormAdmin dept="food" role={role} person={person} onToast={setToast} />
@@ -465,8 +465,8 @@ function ExecutiveOverview({ housing, forms, onNavigate }: { housing: ReturnType
       </div>
       <h2 className="exec-h">{tr("Housekeeping · Zahran Company")}</h2>
       <FormsSummary compact forms={forms} dept="housekeeping" title="Housekeeping · today" onNavigate={() => onNavigate("HK Forms")} />
-      <h2 className="exec-h">Food & Nutrition · SMEH</h2>
-      <FormsSummary compact forms={forms} dept="food" title="Food & Nutrition · today" onNavigate={() => onNavigate("Food Forms")} />
+      <h2 className="exec-h">Catering · SMEH</h2>
+      <FormsSummary compact forms={forms} dept="food" title="Catering · today" onNavigate={() => onNavigate("Food Forms")} />
     </div>
   )
 }

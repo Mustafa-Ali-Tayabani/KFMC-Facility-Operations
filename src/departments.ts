@@ -39,9 +39,9 @@ export const departments: Department[] = [
   },
   {
     id: "food",
-    name: "Food & Nutrition",
-    nameAr: "خدمات الغذاء والتغذية",
-    unit: "Food & Nutrition Services Department · Food Safety Section",
+    name: "Catering",
+    nameAr: "الإعاشة",
+    unit: "Catering Services · Food Safety Section",
     contractor: "Dar Al-Moadat (SMEH) · Contract 16019447",
     tagline: "HACCP CCP/OPRP records, patient meals, monthly extract",
     color: "#c27a12",
@@ -94,7 +94,7 @@ const allAccounts: Account[] = [
   { username: "hadmin", password: "hadmin123", role: "Housing Admin. Chairperson", dept: "housing", stage: "Request & approval · 8.5 → 8.15", apps: ["web"], person: "Abdulrahman Al-Shehri" },
   { username: "hmaint", password: "maint123", role: "Maintenance Supervisor", dept: "housing", stage: "Make-ready & handover", apps: ["mobile", "web"], person: "Yasser Al-Harthi" },
   { username: "hr", password: "hr123", role: "HR / Recruitment Office", dept: "housing", stage: "Movement to HR", apps: ["web"], person: "Nadia Al-Mutairi" },
-  // ── Food & Nutrition · in workflow order ──
+  // ── Catering · in workflow order ──
   { username: "dietitian", password: "diet456", role: "Clinical Dietitian", dept: "food", stage: "Patient meals", apps: ["web", "mobile"], person: "Reem Al-Otaibi" },
   { username: "wardnurse", password: "ward123", role: "Ward Nurse", dept: "food", stage: "Patient meals", apps: ["mobile"], person: "Fatima Al-Zahrani" },
   { username: "diettech", password: "diet123", role: "Diet Technician", dept: "food", stage: "Patient meals", apps: ["mobile", "web"], person: "Mariam Al-Juhani" },

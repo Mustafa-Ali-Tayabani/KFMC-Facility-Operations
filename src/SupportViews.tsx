@@ -30,7 +30,7 @@ import type { Ctx } from "./SharedViews"
 const sar = (n: number) => `SAR ${Math.round(n).toLocaleString("en")}`
 const month0 = () => new Date().toISOString().slice(0, 7)
 const stamp = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
-const DEPT_LABEL: Record<string, string> = { food: "Food & Nutrition", housekeeping: "Housekeeping", housing: "Housing", support: "Support services" }
+const DEPT_LABEL: Record<string, string> = { food: "Catering", housekeeping: "Housekeeping", housing: "Housing", support: "Support services" }
 /** Re-render when Support Services data changes anywhere. */
 function useTick() {
   const [, set] = useState(0)
@@ -78,7 +78,7 @@ export function deptCards(): Card[] {
   const unitRows = (test: (u: typeof h.units[number]) => boolean) => h.units.filter(test).map((u): Row => ({ text: `${h.groups.find((g) => g.id === u.group)?.code} · ${u.building} · ${u.unit}`, sub: `${u.use} · ${u.type}`, status: u.status }))
   return [
     formCard("housekeeping", "Housekeeping · Zahran"),
-    formCard("food", "Food & Nutrition · Dar Al-Moadat"),
+    formCard("food", "Catering · Dar Al-Moadat"),
     {
       dept: "housing", title: "Housing · all groups", sub: `${b.total} units`,
       parts: [
@@ -573,7 +573,7 @@ export function FoodKpisView({ ctx }: { ctx: Ctx }) {
   const blocks = loadEngine().audit.filter((a) => a.action === "Tray line scan blocked").length
   return (
     <div className="hs-dash">
-      <div className="forms-toolbar"><span className="ops-muted">{tr("Patient-meal KPIs from live records (read only).")}</span><ExecBar ctx={ctx} target={{ type: "operation", id: "food-kpis", ref: "Food & Nutrition KPIs", dept: "food" }} /></div>
+      <div className="forms-toolbar"><span className="ops-muted">{tr("Patient-meal KPIs from live records (read only).")}</span><ExecBar ctx={ctx} target={{ type: "operation", id: "food-kpis", ref: "Catering KPIs", dept: "food" }} /></div>
       <div className="ops-metrics">
         {k.map((x) => <div key={x.kpi} className="ops-panel"><small>{tr(x.kpi)}</small><strong>{x.value}</strong><b>{x.detail}</b></div>)}
         <div className="ops-panel"><small>{tr("Today's trays")}</small><strong>{trays.filter((t) => ["Delivered", "Collected"].includes(t.status)).length} / {trays.filter((t) => !["Not eligible", "Cancelled"].includes(t.status)).length}</strong><b>{tr("served / planned")}</b></div>
@@ -598,11 +598,11 @@ function packData(month: string) {
     ["Housekeeping", "Open non-conformities", e.ncrs.filter((n) => n.dept === "housekeeping" && ncrOpen(n)).length],
     ["Housekeeping", "Contractor score", contractorScore("zahran", month).score],
     ["Housekeeping", "Extract net payable (SAR)", Math.round(hk.net)],
-    ["Food & Nutrition", "HACCP records filed", dept("food").length],
-    ["Food & Nutrition", "Open non-conformities", e.ncrs.filter((n) => n.dept === "food" && ncrOpen(n)).length],
-    ...monthKpis(month).map((k) => ["Food & Nutrition", k.kpi, k.value] as [string, string, string]),
-    ["Food & Nutrition", "Contractor score", contractorScore("smeh", month).score],
-    ["Food & Nutrition", "Extract net payable (SAR)", Math.round(cat.net)],
+    ["Catering", "HACCP records filed", dept("food").length],
+    ["Catering", "Open non-conformities", e.ncrs.filter((n) => n.dept === "food" && ncrOpen(n)).length],
+    ...monthKpis(month).map((k) => ["Catering", k.kpi, k.value] as [string, string, string]),
+    ["Catering", "Contractor score", contractorScore("smeh", month).score],
+    ["Catering", "Extract net payable (SAR)", Math.round(cat.net)],
     ["Housing", "Units (occupied / vacant / reserved / maintenance / other)", `${b.occupied} / ${b.vacant} / ${b.reserved} / ${b.maintenance} / ${b.other}`],
     ["Housing", "Occupancy of staff units", `${b.staff ? Math.round((b.occupied / b.staff) * 100) : 0}%`],
     ["Housing", "Open requests", h.requests.filter((q) => q.status === "In progress").length],

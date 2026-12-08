@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import Icon, { type IconName } from "./Icon"
-import { deptOf, rememberOpen, roleGroups, rolesOf, type DeptId } from "./departments"
+import { accountFor, deptOf, rememberOpen, roleGroups, rolesOf, type DeptId } from "./departments"
 import FormsModule, { useForms } from "./FormsModule"
 import FormAdmin from "./FormAdmin"
 import { isFormAdmin } from "./forms-data"
@@ -29,10 +29,13 @@ import Select from "./Select"
 import { LangSwitch, NetSwitch } from "./TopbarTools"
 import { t as tr, tf } from "./i18n"
 import { resetDemo, AuditLogView, CorrectiveActionsView, DemoBanner, EngineBell, MyApprovalsView, MyTasksView, ServiceDeskView, collectApprovals, hasApprovals, hasTasks, type Ctx } from "./SharedViews"
-import { OPEN_EVENT, ncrOpen, useEngine, type EngineDept, type OpenTarget } from "./engine"
+import { OPEN_EVENT, OPEN_KEY, ncrOpen, useEngine, type EngineDept, type OpenTarget } from "./engine"
 import { templateById } from "./forms-data"
 import { CalendarView, ComplianceView, ContractorsView, ExecutiveDashboard, GlobalSearch } from "./GlobalViews"
-import { CateringReport, DailyOperationView, EquipmentRegister, MenusView, MonitoringCentre, PatientsView, ProductionBoard, StoresView, TraysView, cateringScreens } from "./CateringViews"
+import { CateringReport, DailyOperationView, EquipmentRegister, MenuRoundView, MenusView, MonitoringCentre, PatientsView, ProductionBoard, StoresView, TraysView } from "./CateringViews"
+import { MyWardView, TodayView } from "./TodayViews"
+import { demoMode } from "./ss-config"
+import { FOOD_MENU } from "./food-menu"
 
 type Props = {
   dept: Exclude<DeptId, "housekeeping">
@@ -47,6 +50,9 @@ type NavItem = { key: string; label: string; icon: IconName; intro: string }
 
 const NAV: Record<string, NavItem> = {
   Dashboard: { key: "Dashboard", label: "Dashboard", icon: "home", intro: "" },
+  Today: { key: "Today", label: "Today", icon: "home", intro: "What needs you next — each card is one action with its due time and opens the exact record." },
+  "My Ward": { key: "My Ward", label: "My ward", icon: "people", intro: "Your ward's beds: diet, allergies, NPO and isolation flags, today's tray per meal, and what you need to acknowledge." },
+  "Menu Round": { key: "Menu Round", label: "Menu round", icon: "clipboard", intro: "Bedside menu round: each patient chooses from the dishes allowed for their diet and allergies, until the cut-off." },
   Units: { key: "Units", label: "Housing Units", icon: "building", intro: "Every unit by housing group and building, with its status and resident — the Masterlist of the daily report." },
   Residents: { key: "Residents", label: "Residents", icon: "people", intro: "Resident master data: KFMC ID, position, nationality, contract and current unit." },
   Requests: { key: "Requests", label: "Requests & Approvals", icon: "clipboard", intro: "Accommodation, relocation (Form 8.5) and evacuation (Form 8.3) requests moving through each approval stage." },
@@ -111,32 +117,29 @@ const myWork = (role: string) => {
   return items.length ? [{ label: "My work", items }] : []
 }
 
+const FOOD_GROUP: Record<string, string> = {
+  Today: "Overview", "My Ward": "Overview", "Menu Round": "Overview",
+  "My Tasks": "My work", "My Approvals": "My work", Calendar: "My work",
+  "Daily Operation": "Daily operation", "Production Board": "Daily operation", "Trays & Distribution": "Daily operation", "Catering Report": "Daily operation",
+  "Patients & Diets": "Patients & stores", "Menus & Recipes": "Patients & stores", "Stores & Inventory": "Patients & stores", Cafeteria: "Patients & stores",
+  "Monitoring Centre": "Food safety", Forms: "Food safety", "Corrective Actions": "Food safety", "Equipment & Calibration": "Food safety", "Staff Register": "Food safety",
+  "Service Desk": "Service", Extract: "Contract",
+  "Form Admin": "Settings", "Food Settings": "Settings", "Audit Log": "Settings",
+}
+function foodNav(role: string): { label: string; items: string[] }[] {
+  const base = FOOD_MENU[role] || ["Today", "My Tasks"]
+  const web = Boolean(accountFor(role)?.apps.includes("web"))
+  // Calendar and Service Desk stay available to every web role; form admins keep the form builder.
+  const keys = [...new Set([...base, ...(web ? ["Calendar", "Service Desk"] : []), ...(web && isFormAdmin("food", role) ? ["Form Admin"] : [])])]
+  const order = ["Overview", "My work", "Daily operation", "Patients & stores", "Food safety", "Service", "Contract", "Settings"]
+  if (!web) return [{ label: "My work", items: base }]
+  return order.map((label) => ({ label, items: keys.filter((k) => FOOD_GROUP[k] === label).sort((a, b) => keys.indexOf(a) - keys.indexOf(b)) })).filter((g) => g.items.length)
+}
+
 function navFor(dept: Props["dept"], role: string): { label: string; items: string[] }[] {
   // Housing: built from the permission matrix — a role never sees a screen it can't use.
   if (dept === "housing") return housingNav(role)
-  if (dept === "food") {
-    const contract = ["Contractor Project Manager", "Contractor Accountant", "Food Safety Section", "KFMC Head of F&N Section"].includes(role)
-    const screens = cateringScreens(role)
-    const pick = (keys: string[]) => keys.filter((k) => screens.includes(k))
-    const groups = [
-      { label: "Daily operation", items: pick(["Daily Operation", "Production Board", "Trays & Distribution", "Catering Report"]) },
-      { label: "Patients & stores", items: pick(["Patients & Diets", "Menus & Recipes", "Stores & Inventory"]) },
-    ].filter((g) => g.items.length)
-    const light = ["Food Server", "Ward Nurse"].includes(role)
-    const cafe = ["Cafeteria Supervisor", "Head Chef", "Food Safety Section", "Contractor Project Manager"].includes(role)
-    const register = ["Food Safety Specialist", "Head Chef", "Food Safety Section", "Contractor Project Manager", "Nutrition Supervisor", "Cafeteria Supervisor"].includes(role)
-    if (light) return [{ label: "My work", items: ["Dashboard", ...myWork(role).flatMap((g) => g.items).filter((x) => x !== "Calendar"), ...groups.flatMap((g) => g.items)] }]
-    return [
-      { label: "Overview", items: ["Dashboard"] },
-      ...myWork(role),
-      ...groups,
-      ...(cafe ? [{ label: "Cafeteria", items: ["Cafeteria"] }] : []),
-      { label: "Food safety", items: [...pick(["Monitoring Centre"]), "Forms", ...(role === "Contractor Accountant" ? [] : ["Corrective Actions"]), ...pick(["Equipment & Calibration"]), ...(register ? ["Staff Register"] : [])] },
-      { label: "Service", items: ["Service Desk"] },
-      ...(contract ? [{ label: "Contract", items: ["Extract"] }] : []),
-      ...(isFormAdmin("food", role) ? [{ label: "Settings", items: ["Form Admin", "Food Settings", "Compliance", "Contractors", "Audit Log"] }] : []),
-    ]
-  }
+  if (dept === "food") return foodNav(role)
   const ss = ssNav(role)
   if (ss) return ss
   if (SUPPORT_DESK.includes(role)) return [{ label: "Overview", items: ["Dashboard"] }, ...myWork(role), { label: "Support services", items: ["Service Desk", "Corrective Actions", ...(role === "Support Coordinator" ? ["Contractors"] : [])] }]
@@ -150,13 +153,20 @@ function navFor(dept: Props["dept"], role: string): { label: string; items: stri
   ]
 }
 
+/** Landing screen: Today (catering), the dashboard, or the role's first screen. */
+const home = (items: string[]) => (items.includes("Today") ? "Today" : items.includes("Dashboard") ? "Dashboard" : items[0])
+
 export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, onSignOut, onRoleChange }: Props) {
   const info = deptOf(dept)
   const groups = navFor(dept, role)
   const items = groups.flatMap((g) => g.items)
+  const viaRecord = useRef(false)
   const [active, setActive] = useState(() => {
     const hash = decodeURIComponent(window.location.hash.slice(1))
-    return items.includes(hash) ? hash : items.includes("Dashboard") ? "Dashboard" : items[0]
+    // A record waiting to be opened (from a notification or link) opens Food Safety Records even when it is off the menu.
+    const pending = (() => { try { return JSON.parse(sessionStorage.getItem(OPEN_KEY) || "null") as OpenTarget | null } catch { return null } })()
+    if (dept === "food" && pending && (pending.type === "form" || pending.type === "start") && !items.includes("Forms")) { viaRecord.current = true; return "Forms" }
+    return items.includes(hash) ? hash : home(items)
   })
   const [toast, setToast] = useState("")
   const [menu, setMenu] = useState(false)
@@ -174,22 +184,25 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
       const formDept = target.type === "form" ? templateById(forms.records.find((r) => r.id === target.id)?.templateId || "")?.dept : undefined
       const screen =
         target.type === "housing" ? (rememberOpen("request", target.id, "Requests"), "Requests")
-        : target.type === "operation" ? "Daily Operation"
+        : target.type === "operation" ? (items.includes("Daily Operation") ? "Daily Operation" : "Today")
         : target.type === "trolley" ? "Trays & Distribution"
         : target.type === "batch" ? "Production Board"
-        : target.type === "ncr" ? "Corrective Actions"
+        : target.type === "ncr" ? (items.includes("Corrective Actions") ? "Corrective Actions" : "Today")
         : target.type === "request" ? "Service Desk"
-        : target.type === "task" ? (items.includes("My Tasks") ? "My Tasks" : "My Approvals")
+        : target.type === "task" ? (items.includes("My Tasks") ? "My Tasks" : items.includes("Today") ? "Today" : "My Approvals")
         : target.type === "form" || target.type === "start" ? (dept === "food" ? "Forms" : dept === "executive" ? (formDept === "housekeeping" ? "HK Forms" : "Food Forms") : "")
         : ""
-      if (screen && items.includes(screen)) setActive(screen)
+      // Food Safety Records is not on every menu, but a record opened from a task or sign-off still opens in it.
+      if (screen === "Forms" && dept === "food" && !items.includes(screen)) { viaRecord.current = true; setActive(screen) }
+      else if (screen && items.includes(screen)) { viaRecord.current = false; setActive(screen) }
     }
     window.addEventListener(OPEN_EVENT, go)
     return () => window.removeEventListener(OPEN_EVENT, go)
   }, [items.join(), forms])
   useEffect(() => {
-    if (!items.includes(active)) setActive(items.includes("Dashboard") ? "Dashboard" : items[0])
-  }, [role])
+    if (!items.includes(active) && !(active === "Forms" && viaRecord.current)) setActive(home(items))
+    if (active !== "Forms") viaRecord.current = false
+  }, [role, active])
   useEffect(() => {
     if (active !== "Requests") { setIntent(undefined); setReqFilter(undefined) }
     window.history.replaceState(null, "", `#${encodeURIComponent(active)}`)
@@ -207,7 +220,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
   const FOOD_LABELS: Record<string, string> = { "My Tasks": "My forms today", "My Approvals": "Waiting for my signature" }
   const labelOf = (key: string) => (dept === "food" && FOOD_LABELS[key]) || NAV[key].label
   /** Short names for the phone's bottom tab bar. */
-  const TAB_SHORT: Record<string, string> = { Dashboard: "Home", "My Tasks": dept === "food" ? "Forms" : "Tasks", "My Approvals": "Sign-offs", "Trays & Distribution": "Trays", "Patients & Diets": "Patients", "Unit Work": "Make-ready", "Maintenance": "Repairs", Documents: "Documents", Notifications: "Alerts", Requests: "Requests", "Daily Operation": "Today", "Production Board": "Production", Calendar: "Calendar" }
+  const TAB_SHORT: Record<string, string> = { Today: "Today", "My Ward": "My ward", "Menu Round": "Menu", Dashboard: "Home", "My Tasks": dept === "food" ? "Forms" : "Tasks", "My Approvals": "Sign-offs", "Trays & Distribution": "Trays", "Patients & Diets": "Patients", "Unit Work": "Make-ready", "Maintenance": "Repairs", Documents: "Documents", Notifications: "Alerts", Requests: "Requests", "Daily Operation": "Today", "Production Board": "Production", Calendar: "Calendar" }
   const tabLabel = (key: string) => TAB_SHORT[key] || labelOf(key).replace(/^My /, "").split(" ")[0]
   const nav0 = NAV[active] || NAV.Dashboard
   const nav = { ...nav0, label: labelOf(nav0.key) }
@@ -236,9 +249,15 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
   const approvals = items.includes("My Approvals") ? collectApprovals(engine, forms.records, role, setActive).length : 0
   const openNcrs = engine.ncrs.filter((n) => ncrOpen(n) && (n.ownerRole === role || n.assignee === role)).length
   const badge = (key: string) => (key === "Requests" ? housingQueue : key === "Notifications" ? unreadNotices : key === "My Approvals" ? approvals : key === "Corrective Actions" ? openNcrs : dept === "housing" ? housingBadge(key) : 0)
-  const ctx: Ctx = { role, person, dept: engineDept, mobile, onToast: setToast, onNavigate: setActive, onSwitchRole: onRoleChange }
-  const shared =
-    active === "My Tasks" ? <MyTasksView key={role} {...ctx} />
+  // "Switch to <role> & …" shortcuts exist only in DEMO_MODE; outside it each blocked step offers "Notify <role>".
+  const switchRole = demoMode() ? onRoleChange : undefined
+  const ctx: Ctx = { role, person, dept: engineDept, mobile, onToast: setToast, onNavigate: (m: string) => setActive(m), onSwitchRole: switchRole }
+  const allowed = items.includes(active) || (active === "Forms" && viaRecord.current)
+  const shared = !allowed ? null
+    : active === "Today" ? <TodayView key={role} {...ctx} />
+    : active === "My Ward" ? <MyWardView key={role} {...ctx} />
+    : active === "Menu Round" ? <MenuRoundView key={role} {...ctx} />
+    : active === "My Tasks" ? <MyTasksView key={role} {...ctx} />
     : active === "My Approvals" ? <MyApprovalsView key={role} {...ctx} />
     : active === "Corrective Actions" ? <CorrectiveActionsView key={role} {...ctx} />
     : active === "Service Desk" ? <ServiceDeskView key={role} {...ctx} />
@@ -254,7 +273,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     : active === "Menus & Recipes" ? <MenusView {...ctx} />
     : active === "Stores & Inventory" ? <StoresView key={role} {...ctx} />
     : active === "Monitoring Centre" ? <MonitoringCentre key={role} {...ctx} />
-    : active === "Equipment & Calibration" ? <EquipmentRegister />
+    : active === "Equipment & Calibration" ? <EquipmentRegister ctx={ctx} />
     : null
 
   let content: ReactNode = shared
@@ -264,7 +283,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     if (active === "Dashboard") content = role === R_RESIDENT ? <ResidentHome db={housing} actor={actor} onNavigate={go} onOpenRequest={openRequest} onCreate={(kind) => { setIntent(kind); go("Requests") }} /> : role === R_HR ? <HrDashboard db={housing} onNavigate={go} /> : role === R_MAINT ? <MaintDashboard db={housing} onNavigate={go} /> : <HousingDashboard db={housing} role={role} onNavigate={go} onOpenRequest={openRequest} />
     else if (active === "Units") content = <UnitsView db={housing} actor={actor} onSave={commitHousing} />
     else if (active === "Residents") content = <ResidentsView db={housing} actor={actor} onSave={commitHousing} />
-    else if (active === "Requests") content = <RequestsView key={`${intent || "list"}-${reqSeq}`} db={housing} actor={actor} mobile={mobile} onSave={commitHousing} initialCreate={intent} initialFilter={reqFilter} onSwitchRole={onRoleChange} />
+    else if (active === "Requests") content = <RequestsView key={`${intent || "list"}-${reqSeq}`} db={housing} actor={actor} mobile={mobile} onSave={commitHousing} initialCreate={intent} initialFilter={reqFilter} onSwitchRole={switchRole} />
     else if (active === "Waiting List") content = <WaitingListView db={housing} actor={actor} onSave={commitHousing} onOpenRequest={openRequest} />
     else if (active === "Movements") content = <MovementsView db={housing} actor={actor} onSave={commitHousing} />
     else if (active === "Daily Report") content = <DailyReportView db={housing} actor={actor} onSave={commitHousing} />
@@ -277,10 +296,12 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     else if (active === "Reports") content = <ReportsView db={housing} />
     else if (active === "Settings") content = <SettingsView key={JSON.stringify(housing.settings).length} db={housing} actor={actor} onSave={commitHousing} />
     else if (active === "Housing Audit") content = <HousingAuditView db={housing} />
+  } else if (!allowed) {
+    content = null
   } else if (dept === "food") {
     if (active === "Dashboard") content = <FormsSummary forms={forms} dept="food" role={role} onNavigate={setActive} title="Catering · today" />
-    else if (active === "Forms") content = <FormsModule key={role} dept="food" role={role} person={person} mobile={mobile} onToast={setToast} onSwitchRole={onRoleChange} />
-    else if (active === "Extract") content = <MonthlyExtract role={role} person={person} onToast={setToast} onSwitchRole={onRoleChange} />
+    else if (active === "Forms") content = <FormsModule key={role} dept="food" role={role} person={person} mobile={mobile} onToast={setToast} onSwitchRole={switchRole} />
+    else if (active === "Extract") content = <MonthlyExtract role={role} person={person} onToast={setToast} onSwitchRole={switchRole} />
     else if (active === "Form Admin" && isFormAdmin("food", role)) content = <FormAdmin dept="food" role={role} person={person} onToast={setToast} />
     else if (active === "Cafeteria") content = <CafeteriaView role={role} onNavigate={setActive} />
     else if (active === "Staff Register") content = <StaffRegisterView />
@@ -302,10 +323,10 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     else if (active === "Management Pack") content = <ManagementPack />
     else if (active === "Daily Summaries") content = <DailySummaries ctx={ctx} />
     else if (active === "SS Settings") content = <SSSettings ctx={ctx} />
-    else if (active === "HK Forms") content = <FormsModule key="hk" dept="housekeeping" role={role} person={person} mobile={mobile} tab="records" onToast={setToast} onSwitchRole={onRoleChange} />
-    else if (active === "Food Forms") content = <FormsModule key="fn" dept="food" role={role} person={person} mobile={mobile} tab="records" onToast={setToast} onSwitchRole={onRoleChange} />
+    else if (active === "HK Forms") content = <FormsModule key="hk" dept="housekeeping" role={role} person={person} mobile={mobile} tab="records" onToast={setToast} onSwitchRole={switchRole} />
+    else if (active === "Food Forms") content = <FormsModule key="fn" dept="food" role={role} person={person} mobile={mobile} tab="records" onToast={setToast} onSwitchRole={switchRole} />
     else if (active === "Housing") content = <HousingDashboard db={housing} role={role} onOpenRequest={openRequest} onNavigate={(m) => setActive(m.startsWith("Requests") && items.includes("Housing Requests") ? "Housing Requests" : ["Units", "Requests", "Waiting List", "Requests?overdue"].includes(m) ? "Housing" : m.split("?")[0])} />
-    else if (active === "Extract") content = <MonthlyExtract role={role} person={person} onToast={setToast} onSwitchRole={onRoleChange} />
+    else if (active === "Extract") content = <MonthlyExtract role={role} person={person} onToast={setToast} onSwitchRole={switchRole} />
     else if (active === "Daily Report") content = <DailyReportView db={housing} />
   }
 

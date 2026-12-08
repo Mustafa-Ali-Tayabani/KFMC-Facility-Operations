@@ -303,7 +303,7 @@ export function escalateOverdue(db: EngineDb): EngineDb {
 /* ───────────── Cross-module navigation ───────────── */
 /** Screen that shows each record type, by shell. Forms and housing requests open in their own modules. */
 export const OPEN_EVENT = "kfmc-open-record"
-const OPEN_KEY = "kfmc-open-record"
+export const OPEN_KEY = "kfmc-open-record"
 export type OpenTarget = { type: RecordType | "start"; id: string; header?: Record<string, string> }
 /** Asks the current workspace to show a record (it switches to the right screen). */
 export function openRecord(target: OpenTarget) {

@@ -29,6 +29,9 @@ import {
   type Batch,
   batchChecks,
   WARDS,
+  EXPECTED_DELIVERIES,
+  deliveryReceived,
+  type Session,
   applyCutoff,
   cutoffAt,
   cutoffClosed,
@@ -37,6 +40,7 @@ import {
   type Selection,
 } from "./catering-data"
 import { logEvent } from "./event-log"
+import { foodConfig } from "./food-config"
 
 /** Files a form record produced by the operation, signed by the actor when their role fills the form. */
 export function fileFormRecord(templateId: string, header: Record<string, string>, values: Record<string, string>, extraRows: Record<number, string[]>, actor: Actor, remarks = ""): FormRecord {
@@ -160,6 +164,7 @@ const at = (date: string, hhmm: string, plus = 0) => {
   d.setHours(h, m + plus, 0, 0)
   return d.toISOString()
 }
+const STOREKEEPER = "Food Storekeeper"
 const roleFor = (formId: string) => fillRoles(formId)[0] || templateById(formId)!.chain[0].roles[0]
 
 /** Releases the plan: batches, trays, trolleys and every task of the day, once. Returns [new tasks, error]. */
@@ -198,8 +203,13 @@ export function releasePlan(opId: string, actor: Actor): [number, string] {
         add({ ...base, key: `op:${op.id}:${formId}:${s.meal}`, title: `${step} · ${t.title} · ${s.meal}`, formId, formHeader: { meal: s.meal, ...(t.header.some((h) => h.key === "site") ? { site: "Kitchen" } : {}) }, role: roleFor(formId), due: at(op.date, MEAL_TIME[s.meal], step === "Production" ? 30 : 60), priority: t.category.startsWith("CCP") ? "High" : "Normal" })
       })
       const batchTasks = cat.batches.filter((b) => b.opId === op.id && b.meal === s.meal).map((b) => add({ ...base, key: `batch:${b.id}`, title: `Prepare ${recipeOf(b.recipeId)!.name} · ${b.qty} portions · ${s.meal}`, source: { kind: "event", id: b.id, ref: b.ref, label: "Production batch" }, correlation: op.id, role: "Head Chef", due: at(op.date, MEAL_TIME[s.meal], 30), priority: "High" }))
+      // Storekeeper: one issue task per batch, due issueLeadMin before the meal's cooking start (A.1).
+      const cfg = foodConfig()
+      cat.batches.filter((b) => b.opId === op.id && b.meal === s.meal).forEach((b) => add({ ...base, key: `issue:${b.id}`, title: `Issue ingredients · ${recipeOf(b.recipeId)!.name} · ${s.meal}`, source: { kind: "event", id: b.id, ref: b.ref, label: "Production batch" }, correlation: op.id, role: STOREKEEPER, due: at(op.date, cfg.cookStart[s.meal] || MEAL_TIME[s.meal], -cfg.issueLeadMin), priority: "High", note: `${b.qty} portions · issue first-expiry-first-out on the batch card` }))
       add({ ...base, key: `trays:${op.id}:${s.meal}`, title: `Assemble, verify and dispatch ${s.meal} trays`, role: TRAY_LINE, due: at(op.date, MEAL_TIME[s.meal], 60), priority: "High", dependsOn: batchTasks.map((t) => t.id), note: "Starts when the batches for this meal are released." })
     })
+    // Storekeeper: each expected delivery is a receiving task.
+    EXPECTED_DELIVERIES.forEach((d) => add({ ...base, key: `recv:${op.date}:${d.id}`, title: `Receive delivery · ${d.supplier} · ${d.items.join(", ")}`, source: { kind: "event", id: `${op.date}:${d.id}`, ref: d.supplier, label: "Expected delivery" }, correlation: op.id, role: STOREKEEPER, due: at(op.date, d.time), priority: "Normal", note: "Record it on Stores & Inventory → Receiving (OPRP-RF-01)" }))
     if (created) {
       const roles = new Set(db.tasks.filter((t) => t.correlation === op.id && t.parentId === parent.id).map((t) => t.role))
       roles.forEach((r) => (db = notify(db, r, "task", `Plan released for ${op.date}: your tasks for the day are in My Tasks`, { type: "operation", id: op.id })))
@@ -215,10 +225,19 @@ export function releasePlan(opId: string, actor: Actor): [number, string] {
 export function syncPlanTasks(records: FormRecord[], cat: CateringDb = loadCatering()) {
   const engine = loadEngine()
   const changes: [string, TaskStatus, string][] = []
-  engine.tasks.filter((t) => t.status !== "Cancelled" && (t.key.startsWith("op:") || t.key.startsWith("batch:") || t.key.startsWith("trays:"))).forEach((task) => {
+  engine.tasks.filter((t) => t.status !== "Cancelled" && /^(op|batch|trays|issue|recv):/.test(t.key)).forEach((task) => {
     let status: TaskStatus | null = null
     let note = ""
-    if (task.key.startsWith("batch:")) {
+    if (task.key.startsWith("issue:")) {
+      const b = cat.batches.find((x) => x.id === task.source.id)
+      status = b && (b.issued.length || b.status === "Released") ? "Completed" : "Assigned"
+      note = b?.issued.length ? `Issued: ${b.issued.map((i) => i.ref).join(", ")}` : task.note || ""
+    } else if (task.key.startsWith("recv:")) {
+      const [, date, id] = task.key.split(":")
+      const d = EXPECTED_DELIVERIES.find((x) => x.id === id)
+      status = d && deliveryReceived(cat, date, d.supplier) ? "Completed" : "Assigned"
+      note = status === "Completed" ? "Recorded on OPRP-RF-01" : task.note || ""
+    } else if (task.key.startsWith("batch:")) {
       const b = cat.batches.find((x) => x.id === task.source.id)
       status = b?.status === "Released" ? "Completed" : b && b.status !== "To Prepare" ? "In Progress" : "Assigned"
       note = b ? `${b.ref} ${b.status}` : ""
@@ -381,4 +400,53 @@ export function closeMenuRound(date: string, meal: Meal, actor: Actor): number {
   })
   logEvent("menu.cutoff_reached", `${meal} ${date}: menu round closed`, actor, [`${defaulted.length} defaulted`, `${Object.values(smr).filter((v, i, a) => a.indexOf(v) === i).length} F&N-SMR filed`])
   return defaulted.length
+}
+
+/* ───────────── Daily Operation tracker (A.5) ───────────── */
+export type StepStatus = "Done" | "Due" | "Overdue"
+export type DayStep = { key: string; label: string; owner: string; due?: Date; status: StepStatus; detail: string; meal?: Meal; screen: string }
+const minus = (d: Date, min: number) => new Date(d.getTime() - min * 60000)
+const timeOn = (date: string, hhmm: string) => new Date(at(date, hhmm))
+/** The eight steps of the kitchen day with owner, due time and status. Per-meal steps follow the first meal not yet done. */
+export function dayTracker(cat: CateringDb, date: string, now = Date.now()): DayStep[] {
+  const cfg = foodConfig()
+  const op = operationFor(cat, date)
+  const status = (done: boolean, due?: Date): StepStatus => (done ? "Done" : due && due.getTime() < now ? "Overdue" : "Due")
+  const sessions: Session[] = op?.sessions || []
+  const meals: Meal[] = sessions.length ? sessions.map((s) => s.meal) : ["Breakfast", "Lunch", "Dinner"]
+  const cook = (m: Meal) => timeOn(date, cfg.cookStart[m] || MEAL_TIME[m])
+  const serve = (m: Meal) => timeOn(date, MEAL_TIME[m])
+  const batchesOf = (m: Meal) => cat.batches.filter((b) => b.opId === op?.id && b.meal === m)
+  const traysOf = (m: Meal) => cat.trays.filter((t) => t.opId === op?.id && t.meal === m && !["Not eligible", "Cancelled"].includes(t.status))
+  /** A per-meal step: done when every meal is done; otherwise due for the first meal that isn't. */
+  const perMeal = (key: string, label: string, owner: string, screen: string, done: (m: Meal) => boolean, due: (m: Meal) => Date, detail: (m: Meal) => string): DayStep => {
+    const next = meals.find((m) => !done(m))
+    if (!op || !next) return { key, label, owner, screen, status: op ? "Done" : "Due", due: op ? undefined : due(meals[0]), detail: op ? `${meals.length}/${meals.length} ${meals.length === 1 ? "meal" : "meals"}` : "—" }
+    const waits = key !== "demand" && !(op.status === "Released" || op.status === "Closed")
+    return { key, label, owner, screen, meal: next, due: due(next), status: status(false, due(next)), detail: `${next} · ${waits ? "waits for the plan release" : detail(next)}` }
+  }
+  const released = op?.status === "Released" || op?.status === "Closed"
+  const firstCook = meals.map(cook).sort((a, b) => a.getTime() - b.getTime())[0]
+  return [
+    { key: "create", label: "Create", owner: KITCHEN_SUP, screen: "Daily Operation", due: timeOn(date, cfg.createBy), status: status(Boolean(op), timeOn(date, cfg.createBy)), detail: op ? `${op.ref} · ${op.createdBy}` : "Start today's kitchen day" },
+    perMeal("demand", "Demand", TRAY_LINE, "Daily Operation", (m) => Boolean(sessions.find((s) => s.meal === m)?.final), (m) => cutoffAt(date, m), () => "finalize the trays per ward and diet"),
+    { key: "release", label: "Release", owner: KITCHEN_SUP, screen: "Daily Operation", due: minus(firstCook, cfg.issueLeadMin + 15), status: status(released, minus(firstCook, cfg.issueLeadMin + 15)), detail: released ? `${op?.released?.tasks ?? 0} tasks created` : "Release the plan after the demand is final" },
+    perMeal("issue", "Issue", STOREKEEPER, "Production Board", (m) => released && batchesOf(m).every((b) => b.issued.length > 0 || b.status === "Released"), (m) => minus(cook(m), cfg.issueLeadMin), (m) => `${batchesOf(m).filter((b) => b.issued.length).length}/${batchesOf(m).length} batches issued`),
+    perMeal("cook", "Cook", KITCHEN_SUP, "Production Board", (m) => released && batchesOf(m).every((b) => ["Awaiting Verification", "Released"].includes(b.status)), (m) => minus(serve(m), 30), (m) => `${batchesOf(m).filter((b) => ["Awaiting Verification", "Released"].includes(b.status)).length}/${batchesOf(m).length} batches cooked`),
+    perMeal("verify", "Verify / release", "Food Safety Specialist", "Production Board", (m) => released && batchesOf(m).every((b) => b.status === "Released"), (m) => minus(serve(m), 15), (m) => `${batchesOf(m).filter((b) => b.status === "Released").length}/${batchesOf(m).length} batches released`),
+    perMeal("trays", "Trays", TRAY_LINE, "Trays & Distribution", (m) => released && traysOf(m).every((t) => ["Dispatched", "Delivered", "Not served", "Collected"].includes(t.status)), (m) => serve(m), (m) => `${traysOf(m).filter((t) => ["Dispatched", "Delivered", "Not served", "Collected"].includes(t.status)).length}/${traysOf(m).length} trays dispatched`),
+    perMeal("deliver", "Deliver", "Food Server", "Trays & Distribution", (m) => released && traysOf(m).every((t) => ["Delivered", "Not served", "Collected"].includes(t.status)), (m) => new Date(serve(m).getTime() + 45 * 60000), (m) => `${traysOf(m).filter((t) => ["Delivered", "Not served", "Collected"].includes(t.status)).length}/${traysOf(m).length} trays delivered`),
+  ]
+}
+/** An overdue step alerts its owner once (per step and meal). */
+export function alertOverdueSteps(date: string) {
+  const cat = loadCatering()
+  const op = operationFor(cat, date)
+  const late = dayTracker(cat, date).filter((s) => s.status === "Overdue")
+  const fresh = late.filter((s) => !(op?.alerted || []).includes(`${s.key}:${s.meal || ""}`) && !(s.key === "create" && localStorage.getItem(`kfmc-alert-create-${date}`)))
+  if (!fresh.length) return
+  updateEngine((db) => fresh.reduce((d, s) => notify(d, s.owner, "task", `Overdue · ${s.label}${s.meal ? ` · ${s.meal}` : ""}: ${s.detail} (due ${s.due?.toTimeString().slice(0, 5)})`, { type: "operation", id: op?.id || date }), db))
+  if (op) updateCatering((db) => ({ ...db, operations: db.operations.map((o) => (o.id === op.id ? { ...o, alerted: [...(o.alerted || []), ...fresh.map((s) => `${s.key}:${s.meal || ""}`)] } : o)) }))
+  else localStorage.setItem(`kfmc-alert-create-${date}`, "1")
+  fresh.forEach((s) => logEvent("step.overdue", `Daily Operation step overdue · ${s.label}${s.meal ? ` · ${s.meal}` : ""}`, { role: "System", person: "System" }, [`${s.owner} alerted`]))
 }

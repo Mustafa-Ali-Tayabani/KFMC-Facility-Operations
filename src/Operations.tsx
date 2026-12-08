@@ -1,3 +1,4 @@
+import { demoMode } from "./ss-config"
 import { useEffect, useState, type FormEvent } from "react"
 import {
   checklist,
@@ -319,7 +320,7 @@ export default function Operations({
   const myNotices = (db.notifications || []).filter((n) => n.to === me)
   const engine = useEngine()
   const engineUnread = unreadCount(engine, role, person)
-  const sharedCtx: Ctx = { role, person, dept: "housekeeping", mobile, onToast: (m) => setToast(m), onNavigate: (m) => setActive(m), onSwitchRole: onRoleChange }
+  const sharedCtx: Ctx = { role, person, dept: "housekeeping", mobile, onToast: (m) => setToast(m), onNavigate: (m) => setActive(m), onSwitchRole: demoMode() ? onRoleChange : undefined }
   // Tasks, approvals and notifications open records on the screen that shows them.
   useEffect(() => {
     const go = (e: Event) => {
@@ -1528,7 +1529,7 @@ export default function Operations({
           ) : active === "Form Settings" && role === "Housekeeping Section Head" ? (
             <FormAdmin dept="housekeeping" role={role} person={person} onToast={setToast} />
           ) : active === "Official Checklists" ? (
-            <FormsModule key={role} dept="housekeeping" role={role} person={person} mobile={mobile} onToast={setToast} onSwitchRole={onRoleChange} />
+            <FormsModule key={role} dept="housekeeping" role={role} person={person} mobile={mobile} onToast={setToast} onSwitchRole={demoMode() ? onRoleChange : undefined} />
           ) : active === "Staff Workload" ? (
             <WorkloadView
               db={db}

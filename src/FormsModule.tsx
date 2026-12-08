@@ -47,6 +47,7 @@ import { isAr, t as tr, tf } from "./i18n"
 import { isOnline, useOnline } from "./net"
 import { onFormEvent, onFormSigned, onFormSubmitted } from "./form-links"
 import { OPEN_EVENT, openRecord, routedItems, taskClosed, takeOpen, useEngine } from "./engine"
+import { prefillFor } from "./form-prefill"
 import { routeInfo, ROUTED_FORMS } from "./routing"
 
 export type FormsTab = "today" | "signoffs" | "records" | "library" | "register"
@@ -256,7 +257,9 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
     if (blocked) return toast(blocked)
     const def = defOf(t.id)
     setError([])
-    setDraft({ id: crypto.randomUUID(), ref: "", templateId: t.id, rev: def ? currentRevision(def).rev : 1, header, values: {}, extraRows: {}, remarks: "", photos: [], status: "Draft", step: 0, signatures: [], createdBy: person, createdAt: new Date().toISOString() })
+    const pre = prefillFor(t.id, header)
+    if (pre) toast(tr("Pre-filled from today's records — check before submitting"))
+    setDraft({ id: crypto.randomUUID(), ref: "", templateId: t.id, rev: def ? currentRevision(def).rev : 1, header, values: pre?.values || {}, extraRows: pre?.extraRows || {}, remarks: pre?.remarks || "", photos: [], status: "Draft", step: 0, signatures: [], createdBy: person, createdAt: new Date().toISOString() })
   }
   function persist(record: FormRecord, submit: boolean) {
     const t = templateOf(record)!

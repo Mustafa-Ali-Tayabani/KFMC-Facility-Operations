@@ -9,6 +9,7 @@ export type EventType =
   | "housing.movement_completed" | "maintenance.requested" | "extract.submitted"
   | "signoff.overdue" | "nc.opened" | "nc.overdue" | "evacuation.breach" | "override.requested"
   | "menu.selected" | "menu.defaulted" | "menu.cutoff_reached" | "menu.selection_invalidated"
+  | "step.overdue" | "formula.ordered" | "formula.delivered" | "patient.admitted" | "patient.transferred" | "stock.below_min" | "staff.cert_expiring" | "sensor.breach" | "waste.flagged"
 export type Source = { type: string; id: string; ref: string }
 export type BusEvent = { id: string; type: EventType; at: string; by: string; role: string; summary: string; source?: Source; effects: string[] }
 const KEY = "kfmc-events-v1"

@@ -18,6 +18,7 @@ import { releasedToday, syncPlanTasks } from "./catering-forms"
 import { routeInfo } from "./routing"
 import { syncRoomTasks, UV_TECH } from "./rooms-data"
 import {
+  type OpenTarget,
   OPEN_EVENT,
   PENDING,
   deskOwner,
@@ -68,7 +69,7 @@ export type Ctx = {
 /* ───────────── Small helpers ───────────── */
 export const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
 const personOf = (role?: string) => (role ? accountFor(role)?.person || role : "—")
-function dueText(due: string, done: boolean) {
+export function dueText(due: string, done: boolean) {
   if (!due) return "—"
   const min = Math.round((new Date(due).getTime() - Date.now()) / 60000)
   if (done) return when(due)
@@ -141,7 +142,7 @@ function PhotoInput({ onPhoto }: { onPhoto: (data: string) => void }) {
 /** Opens a record from anywhere: the shell switches screen, the screen opens the record. */
 const open = (type: RecordType, id: string) => openRecord({ type, id })
 /** Listens for "open this record" requests addressed to this screen. */
-function useOpenTarget(types: RecordType[], onOpen: (id: string) => void) {
+export function useOpenTarget(types: RecordType[], onOpen: (id: string) => void) {
   useEffect(() => {
     const consume = () => {
       const t = takeOpen(types)
@@ -155,7 +156,7 @@ function useOpenTarget(types: RecordType[], onOpen: (id: string) => void) {
 
 /* ───────────── My Tasks ───────────── */
 /** Today's due form slots for this role become tasks in the shared store (once — idempotent by key). */
-function useScheduledTasks(role: string, dept: EngineDept) {
+export function useScheduledTasks(role: string, dept: EngineDept) {
   const [forms] = useForms()
   useEffect(() => {
     // Forms covered by today's released catering plan get their tasks from the plan, not the schedule.
@@ -735,8 +736,33 @@ export function KV({ rows }: { rows: [string, ReactNode][] }) {
 }
 function SwitchTo({ ctx, roles, verb }: { ctx: Ctx; roles: string[]; verb: string }) {
   const target = roles.find((r) => r !== ctx.role && accountFor(r))
-  if (!ctx.onSwitchRole || !target || roles.includes(ctx.role)) return null
+  if (!target || roles.includes(ctx.role)) return null
+  if (!ctx.onSwitchRole) return <NotifyRole ctx={ctx} role={target} what={`${verb} — requested by ${ctx.role}`} />
   return <button className="forms-switch" onClick={() => ctx.onSwitchRole!(target)}>{tr("Switch to")} {target} &amp; {verb} <Icon name="arrow" size={13} /></button>
+}
+/**
+ * Hands a blocked step to the role that does it, without switching roles: creates (or raises to Urgent) a task in that
+ * role's My forms today and sends a notification. Used everywhere the demo shows "Switch to <role> & …".
+ */
+export function nudgeRole(ctx: Pick<Ctx, "role" | "person" | "dept" | "onToast">, role: string, what: string, target?: OpenTarget) {
+  const day = new Date().toISOString().slice(0, 10)
+  const key = `nudge:${role}:${target ? `${target.type}:${target.id}` : what}:${day}`
+  updateEngine((db) => {
+    const [task, next, isNew] = ensureTask(db, {
+      key, title: what, dept: ctx.dept, location: "—",
+      source: { kind: "manual", id: key, ref: tr("Notify"), label: `${tr("From")} ${ctx.role} · ${ctx.person}` },
+      ...(target?.type === "start" ? { formId: target.id, formHeader: target.header } : {}),
+      role, due: new Date(Date.now() + 30 * 60000).toISOString(), priority: "High",
+    }, { role: ctx.role, person: ctx.person }, true)
+    const raised = isNew ? next : { ...next, tasks: next.tasks.map((t) => (t.id === task.id ? { ...t, priority: "Urgent" as const } : t)) }
+    const to = target && target.type !== "start" ? { type: target.type, id: target.id } : { type: "task" as const, id: task.id }
+    return notify(raised, role, "task", `${isNew ? "" : "Reminder · "}${ctx.role}: ${what}`, to)
+  })
+  ctx.onToast(`${tr(role)} ${tr("notified")}`)
+}
+export function NotifyRole({ ctx, role, what, target }: { ctx: Ctx; role: string; what: string; target?: OpenTarget }) {
+  if (ctx.role === role) return null
+  return <button className="forms-switch notify" onClick={() => nudgeRole(ctx, role, what, target)}><Icon name="bell" size={13} /> {tr("Notify")} {tr(role)}</button>
 }
 
 function TaskSummary({ task, ctx }: { task: Task; ctx: Ctx }) {

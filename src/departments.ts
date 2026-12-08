@@ -100,6 +100,7 @@ const allAccounts: Account[] = [
   { username: "diettech", password: "diet123", role: "Diet Technician", dept: "food", stage: "Patient meals", apps: ["mobile", "web"], person: "Mariam Al-Juhani" },
   { username: "server", password: "serve123", role: "Food Server", dept: "food", stage: "Patient meals", apps: ["mobile"], person: "Joseph Mathew" },
   { username: "nutsup", password: "nut123", role: "Nutrition Supervisor", dept: "food", stage: "Patient meals", apps: ["mobile", "web"], person: "Aisha Al-Qarni", profile: { hospital: "Maternity Hospital" } },
+  { username: "formula", password: "formula123", role: "Formula Room Technician", dept: "food", stage: "Patient meals", apps: ["mobile", "web"], person: "Rana Al-Fayez" },
   { username: "fstore", password: "fstore123", role: "Food Storekeeper", dept: "food", stage: "Kitchen & stores", apps: ["mobile", "web"], person: "Imran Sheikh" },
   { username: "chef", password: "chef123", role: "Head Chef", dept: "food", stage: "Kitchen & stores", apps: ["mobile", "web"], person: "Chef Ramesh Kumar", profile: { site: "Kitchen" } },
   { username: "cafe", password: "cafe123", role: "Cafeteria Supervisor", dept: "food", stage: "Kitchen & stores", apps: ["mobile", "web"], person: "Vikram Nair", profile: { site: "Cafeteria" } },

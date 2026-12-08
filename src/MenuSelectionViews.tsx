@@ -49,6 +49,7 @@ import {
   type MenuCourse,
   type MenuDay,
   type Meal,
+  type Rating,
   type Patient,
   type Selection,
 } from "./catering-data"
@@ -451,6 +452,7 @@ export function PatientMenuPage() {
   return page(
     <>
       <p className="pm-who">{p.room} · {dietOf(p.dietId)?.name}</p>
+      <PatientFeedback patientId={p.id} />
       <div className="forms-filter">{meals.map((x) => <button key={x} className={m === x ? "active" : ""} onClick={() => setMeal(x)}>{tr(x)}</button>)}</div>
       <p className="ops-muted">{closed ? `${tr("Locked")} · ${tr("cut-off")} ${hhmm(cutoffAt(date, m))}` : `${tr("Choose before")} ${hhmm(cutoffAt(date, m))}`}</p>
       {opts.map((c) => (
@@ -474,6 +476,22 @@ export function PatientMenuPage() {
   )
 }
 
+/** After a meal is delivered the patient can rate it (temperature, taste, quantity) from the bed link. */
+function PatientFeedback({ patientId }: { patientId: string }) {
+  const cat = useCatering()
+  const t = cat.trays.filter((x) => x.date === todayIso() && x.patientId === patientId && ["Delivered", "Collected"].includes(x.status) && !x.feedback && !x.companion).sort((a, b) => b.history[b.history.length - 1].at.localeCompare(a.history[a.history.length - 1].at))[0]
+  const [v, setV] = useState<Record<"temp" | "taste" | "qty", Rating>>({ temp: "Good", taste: "Good", qty: "Good" })
+  if (!t) return null
+  const q = (k: "temp" | "taste" | "qty", label: string) => <label className="hs-field">{tr(label)}<span className="forms-filter">{(["Good", "OK", "Poor"] as Rating[]).map((r) => <button key={r} className={v[k] === r ? "active" : ""} onClick={() => setV({ ...v, [k]: r })}>{tr(r)}</button>)}</span></label>
+  return (
+    <section className="pm-feedback">
+      <h3>{tr("How was your")} {tr(t.meal)}?</h3>
+      {q("temp", "Food temperature")}{q("taste", "Taste")}{q("qty", "Quantity")}
+      <button className="ops-primary" onClick={() => updateCatering((db) => ({ ...db, trays: db.trays.map((x) => (x.id === t.id ? { ...x, feedback: { ...v, by: `Patient ${t.room}`, at: new Date().toISOString(), channel: "Patient (QR)" } } : x)) }))}>{tr("Send")}</button>
+    </section>
+  )
+}
+
 /* ───────────── Food Settings: cut-offs, buffer, patient QR ───────────── */
 export function MenuSettings({ edit }: { edit: boolean }) {
   const [c, setC] = useState(foodConfig())
@@ -483,7 +501,7 @@ export function MenuSettings({ edit }: { edit: boolean }) {
       <span className="eyebrow">{tr("Pending KFMC confirmation")}</span>
       <h2>{tr("Selective menu")}</h2>
       <div className="forms-table-wrap"><table className="hs-table compact">
-        <thead><tr><th>{tr("Meal")}</th><th>{tr("Cut-off")}</th><th>{tr("Evening before")}</th></tr></thead>
+        <thead><tr><th>{tr("Meal")}</th><th>{tr("Cut-off")}</th><th>{tr("Evening before")}</th><th>{tr("Cooking starts")}</th></tr></thead>
         <tbody>
           {[...MEALS, ...RAMADAN_MEALS].map((m) => {
             const v = c.cutoffs[m] || defaultCutoffs[m]
@@ -492,12 +510,16 @@ export function MenuSettings({ edit }: { edit: boolean }) {
                 <td>{tr(m)}</td>
                 <td><input type="time" disabled={!edit} value={v.time} onChange={(e) => put({ cutoffs: { ...c.cutoffs, [m]: { ...v, time: e.target.value } } })} /></td>
                 <td><input type="checkbox" disabled={!edit} checked={Boolean(v.dayBefore)} onChange={(e) => put({ cutoffs: { ...c.cutoffs, [m]: { ...v, dayBefore: e.target.checked } } })} /></td>
+                <td><input type="time" disabled={!edit} value={c.cookStart[m] || ""} onChange={(e) => put({ cookStart: { ...c.cookStart, [m]: e.target.value } })} /></td>
               </tr>
             )
           })}
         </tbody>
       </table></div>
       <label className="hs-field">{tr("Production buffer on top of the selections (%)")}<input type="number" min={0} max={50} disabled={!edit} value={c.bufferPct} onChange={(e) => put({ bufferPct: Math.max(0, Number(e.target.value) || 0) })} /></label>
+      <label className="hs-field">{tr("Issue ingredients this many minutes before cooking starts")}<input type="number" min={0} max={240} disabled={!edit} value={c.issueLeadMin} onChange={(e) => put({ issueLeadMin: Math.max(0, Number(e.target.value) || 0) })} /></label>
+      <label className="hs-field">{tr("Kitchen day started by")}<input type="time" disabled={!edit} value={c.createBy} onChange={(e) => put({ createBy: e.target.value })} /></label>
+      <label className="hs-field">{tr("Waste above this % of a dish flags it for menu review")}<input type="number" min={5} max={100} disabled={!edit} value={c.wastePct} onChange={(e) => put({ wastePct: Math.max(5, Number(e.target.value) || 30) })} /></label>
       <label className="hs-check"><input type="checkbox" disabled={!edit} checked={c.patientQr} onChange={(e) => put({ patientQr: e.target.checked })} /> {tr("Patients may choose their own meal from a QR code on the bed (no login; bed + MRN)")}</label>
     </article>
   )

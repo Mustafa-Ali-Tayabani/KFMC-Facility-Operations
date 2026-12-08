@@ -4,14 +4,18 @@
  * Recipes, Stores & Inventory, Food Safety Monitoring Centre, Equipment & Calibration and the
  * Daily Catering Report.
  */
+import { foodScreens } from "./food-menu"
+import { DayTracker, useOverdueAlerts } from "./TodayViews"
+import { FORMULA_ROOM, belowMinimum, costSummary, recordReturned, wasteByDish, alertWaste } from "./catering-extra"
+import { AdmitPanel, FormulaFeeds, FormulaOrderBox, ReorderView, SensorPanel, TransferBox } from "./CateringExtraViews"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import Icon from "./Icon"
 import Select from "./Select"
 import { useForms } from "./FormsModule"
-import { allTemplates, issuesOf, ownersOf, templateById, templateOf, type FormRecord } from "./forms-data"
+import { allTemplates, loadForms, issuesOf, ownersOf, templateById, templateOf, type FormRecord } from "./forms-data"
 import { ppmAreas } from "./ppm-data"
 import { openRecord, ncrOpen, srOpen, taskDone, isOverdue, useEngine, updateEngine, audit, routedItems, type Actor, type OpenTarget } from "./engine"
-import { Empty, KV, Metric, Panel, tone, when, type Ctx } from "./SharedViews"
+import { Empty, KV, Metric, NotifyRole, Panel, tone, when, type Ctx } from "./SharedViews"
 import {
   type CheckState,
   ALLERGENS,
@@ -35,6 +39,8 @@ import {
   SMR_REASONS,
   TRAY_LINE,
   TTT_REASONS,
+  EXPECTED_DELIVERIES,
+  deliveryReceived,
   WARDS,
   allowed,
   batchChecks,
@@ -111,8 +117,9 @@ const R = {
 }
 const can = (ctx: Ctx, roles: string[]) => roles.includes(ctx.role)
 /** Demo shortcut: hand the next step to the role that does it (hidden when demo mode is off). */
-function SwitchStep({ ctx, role, verb, screen, open }: { ctx: Ctx; role: string; verb: string; screen?: string; open?: OpenTarget }) {
-  if (!ctx.onSwitchRole || ctx.role === role || !demoMode()) return null
+function SwitchStep({ ctx, role, verb, screen, open, what }: { ctx: Ctx; role: string; verb: string; screen?: string; open?: OpenTarget; what?: string }) {
+  if (ctx.role === role) return null
+  if (!ctx.onSwitchRole || !demoMode()) return <NotifyRole ctx={ctx} role={role} what={what || `${tr(verb)} · ${tr(screen || "Daily Operation")}`} target={open} />
   return <button className="forms-switch" onClick={() => { ctx.onSwitchRole!(role); if (screen) ctx.onNavigate?.(screen); if (open) setTimeout(() => openRecord(open), 150) }}>{tr("Switch to")} {tr(role)} &amp; {tr(verb)} <Icon name="arrow" size={13} /></button>
 }
 /** Meal / ward picked on the tray and production screens survive a demo role switch. */
@@ -135,7 +142,7 @@ function CheckAct({ ctx, c, meal }: { ctx: Ctx; c: CheckState; meal: Meal }) {
   const { role, verb } = checkOwner(c)
   const target = checkTarget(c, meal)
   if (ctx.role === role) return <button className="ops-primary" onClick={() => openRecord(target)}>{tr(c.state === "awaiting" ? "Open & sign" : c.state === "failed" ? "Record the re-check" : c.recordId ? "Fill the reading" : "Start the form")}</button>
-  return demoMode() && ctx.onSwitchRole ? <SwitchStep ctx={ctx} role={role} verb={verb} screen="Forms" open={target} /> : <button onClick={() => openRecord(target)}>{tr("Open record")}</button>
+  return <SwitchStep ctx={ctx} role={role} verb={verb} screen="Forms" open={target} what={`${tr(verb)} · ${templateById(c.check.formId)?.title || c.check.formId} · ${meal}`} />
 }
 /** Move several batches at once (bulk actions on the board). */
 function moveBatches(ctx: Ctx, ids: string[], status: Batch["status"], text: string) {
@@ -193,6 +200,7 @@ export function DailyOperationView(ctx: Ctx) {
   const [reopenFor, setReopenFor] = useState<Meal | null>(null)
   const [view, setView] = useState<Record<string, "diet" | "dish">>({})
   useCutoffWatcher(ctx, cat, date)
+  useOverdueAlerts(date)
   const [reopenWhy, setReopenWhy] = useState("")
   useEffect(() => syncPlanTasks(forms.records, cat), [forms, cat])
   if (!op) {
@@ -268,13 +276,6 @@ export function DailyOperationView(ctx: Ctx) {
   const eligible = trays.filter((t) => !["Not eligible", "Cancelled"].includes(t.status))
   const sent = eligible.filter((t) => ["Dispatched", "Delivered", "Not served", "Collected"].includes(t.status))
   const planTasks = engine.tasks.filter((t) => t.correlation === op.id)
-  const steps: [string, boolean, string][] = [
-    ["Operation created", true, `${op.ref} · ${op.createdBy}`],
-    ["Diet demand finalized", op.sessions.every((s) => s.final), `${op.sessions.filter((s) => s.final).length}/${op.sessions.length} ${tr("sessions")}`],
-    ["Plan released", op.status !== "Planning", op.released ? `${when(op.released.at)} · ${op.released.by}` : "—"],
-    ["Batches released", batches.length > 0 && batches.every((b) => b.status === "Released"), `${batches.filter((b) => b.status === "Released").length}/${batches.length}`],
-    ["Trays dispatched", eligible.length > 0 && sent.length === eligible.length, `${sent.length}/${eligible.length}`],
-  ]
   function release() {
     const [n, err] = releasePlan(op!.id, actor)
     if (err) return ctx.onToast(err)
@@ -290,9 +291,7 @@ export function DailyOperationView(ctx: Ctx) {
         </div>
         <b className={`m-pill ${op.status === "Released" ? "ok" : "warn"}`}>{tr(op.status)}</b>
       </article>
-      <ol className="ct-steps">
-        {steps.map(([l, done, d]) => <li key={l} className={done ? "done" : ""}><span>{done ? <Icon name="check" size={13} /> : "·"}</span><strong>{tr(l)}</strong><small>{d}</small></li>)}
-      </ol>
+      <DayTracker ctx={ctx} cat={cat} date={date} />
       <div className="ct-sessions">
         {op.sessions.map((s) => { const editing = can(ctx, R.demand) && !s.final; const md = menuDayFor(cat, op.date, s.meal); const roundOpen = Boolean(md) && !cutoffClosed(cat, op.date, s.meal); const byDish = (view[s.meal] || (s.dishDemand ? "dish" : "diet")) === "dish" && Boolean(s.dishDemand); return (
           <article key={s.meal} className="ops-panel ct-session">
@@ -589,6 +588,18 @@ function BatchPanel({ ctx, batch: b, records, onClose }: { ctx: Ctx; batch: Batc
 
 /* ───────────── Trays & Distribution ───────────── */
 export function TraysView(ctx: Ctx) {
+  const formulaRole = ctx.role === FORMULA_ROOM
+  const [tab, setTab] = useState<"trays" | "formula">(() => (sessionStorage.getItem("kfmc-trays-tab") as "formula" | null) || (formulaRole ? "formula" : "trays"))
+  useEffect(() => sessionStorage.removeItem("kfmc-trays-tab"), [])
+  if (formulaRole) return <FormulaFeeds ctx={ctx} />
+  return (
+    <div className="hs-dash">
+      <Tabs value={tab} onChange={setTab} items={[["trays", "Meal trays"], ["formula", "Formula feeds"]]} />
+      {tab === "trays" ? <TrayBoard {...ctx} /> : <FormulaFeeds ctx={ctx} />}
+    </div>
+  )
+}
+function TrayBoard(ctx: Ctx) {
   const cat = useCatering()
   const [forms] = useForms()
   const op = operationFor(cat, todayIso())
@@ -597,6 +608,7 @@ export function TraysView(ctx: Ctx) {
   const [temp, setTemp] = useState("68")
   const [reason, setReason] = useState<Record<string, string>>({})
   const [fb, setFb] = useState<{ tray: string; temp: Rating; taste: Rating; qty: Rating } | null>(null)
+  const [ret, setRet] = useState<{ tray: string; values: Record<string, number> } | null>(null)
   const [scan, setScan] = useState<{ tray: string; label: string; items: string[]; error?: string } | null>(null)
   useEffect(() => {
     const timer = window.setInterval(() => updateCatering(collectionAlerts), 60000)
@@ -624,6 +636,25 @@ export function TraysView(ctx: Ctx) {
     { done: !toVerify.length && !toAssemble.length && !waitingBatch.length, label: toVerify.length ? `${toVerify.length} ${tr("trays to verify against the diet order")}` : tr("Trays verified"), who: "Nutrition Supervisor", action: toVerify.length ? (can(ctx, R.verifyTray) ? <button className="ops-primary" onClick={() => save((db) => setTray(db, toVerify.map((t) => t.id), "Verified", actor), tr("Assembled trays verified against the diet orders"))}>{tr("Verify all")} · {toVerify.length}</button> : <SwitchStep ctx={ctx} role="Nutrition Supervisor" verb="verify" screen="Trays & Distribution" />) : null },
     { done: false, label: canDispatch ? tr("Ready to dispatch") : tr("Dispatch the trolley"), who: TRAY_LINE, action: canDispatch && !can(ctx, R.dispatch) ? <SwitchStep ctx={ctx} role={TRAY_LINE} verb="dispatch" screen="Trays & Distribution" /> : null },
   ]
+  /** Per-tray actions, shared by the table (web) and the bed cards (phone). */
+  const actions = (t: Tray, block: string) => (
+    <>
+                    {t.status === "Planned" && can(ctx, R.assemble) && <button disabled={Boolean(block) && !block.startsWith("Allergy")} title={block} onClick={() => setScan({ tray: t.id, label: "", items: t.items })}>{tr("Scan & assemble")}</button>}
+                    {t.status === "Not served" && !t.nurseAck && ctx.role === WARD_NURSE && <button onClick={() => save((db) => nurseAcknowledge(db, t.id, actor), `${t.room} ${tr("acknowledged")}`)}>{tr("Acknowledge undelivered")}</button>}
+                    {t.nurseAck && <small>{tr("Nurse acknowledged")} · {t.nurseAck.by}</small>}
+                    {["Delivered", "Collected"].includes(t.status) && !t.feedback && can(ctx, R.distribute) && <button onClick={() => setFb({ tray: t.id, temp: "Good", taste: "Good", qty: "Good" })}>{tr("Feedback")}</button>}
+                    {t.status === "Assembled" && can(ctx, R.verifyTray) && <button disabled={Boolean(block)} title={block} onClick={() => save((db) => setTray(db, [t.id], "Verified", actor), `${t.room} ${tr("verified")}`)}>{tr("Verify")}</button>}
+                    {t.status === "Dispatched" && can(ctx, R.distribute) && (
+                      <>
+                        <button onClick={() => save((db) => setTray(db, [t.id], "Delivered", actor), `${t.room} ${tr("delivered")}`)}>{tr("Delivered")}</button>
+                        <Select value={reason[t.id] || ""} onChange={(e) => setReason({ ...reason, [t.id]: e.target.value })} aria-label={tr("Reason")}><option value="">{tr("Not served…")}</option>{TTT_REASONS.map((x) => <option key={x}>{x}</option>)}</Select>
+                        <button disabled={!reason[t.id]} onClick={() => save((db) => setTray(db, [t.id], "Not served", actor, { reason: reason[t.id] }), `${t.room} ${tr("not served")}`)}>{tr("Save")}</button>
+                      </>
+                    )}
+      {["Delivered", "Collected"].includes(t.status) && !t.returned && can(ctx, R.collect) && <button onClick={() => setRet({ tray: t.id, values: Object.fromEntries(t.items.map((id) => [id, 0])) })}>{tr("Returned portions")}</button>}
+      {t.returned && Object.values(t.returned).some((v) => v > 0) && <small>{tr("Returned")}: {Object.entries(t.returned).filter(([, v]) => v > 0).map(([id, v]) => `${recipeOf(id)?.name} ${v === 1 ? tr("all") : tr("half")}`).join(", ")}</small>}
+    </>
+  )
   const late = trolley.status === "Arrived" && trolley.arriveAt && Date.now() - new Date(trolley.arriveAt).getTime() > COLLECT_MIN * 60000
   return (
     <div className="hs-dash">
@@ -687,7 +718,30 @@ export function TraysView(ctx: Ctx) {
           {trolley.tttRecordId && <button onClick={() => openRecord({ type: "form", id: trolley.tttRecordId! })}>F&N-TTT</button>}
         </div>
         <p className="ops-muted">{tr("Dispatching a trolley does not mark patients as served: each tray is recorded delivered or not served on the ward.")}</p>
-        <div className="forms-table-wrap"><table className="hs-table">
+        {ctx.mobile ? (
+          <div className="ct-traycards">
+            {trays.map((t) => {
+              const p = cat.patients.find((x) => x.id === t.patientId)
+              const block = ["Planned", "Assembled"].includes(t.status) ? trayBlocker(cat, forms.records, t) : ""
+              return (
+                <article key={t.id} className={`ct-traycard ${["Delivered", "Collected"].includes(t.status) ? "done" : t.status === "Not served" ? "bad" : ""}`}>
+                  <header><strong>{t.room}</strong><b className={`m-pill ${["Not served", "Cancelled"].includes(t.status) ? "bad" : t.status === "Not eligible" ? "" : ["Delivered", "Collected", "Verified"].includes(t.status) ? "ok" : "warn"}`}>{tr(t.status)}</b></header>
+                  <div className="ct-tc-diet">{dietOf(t.dietId)?.name}{p?.allergies.length ? <b className="m-pill bad">{tr("Allergy")}: {p.allergies.join(", ")}</b> : null}{p?.isolation ? <b className="m-pill warn">{tr("ISO")}</b> : null}</div>
+                  <small>{t.items.map((i) => recipeOf(i)?.name).join(", ") || "—"}</small>
+                  {t.flag && <small className="eng-flag">{tr(t.flag)}</small>}
+                  {t.reason && <small>{t.reason}</small>}
+                  {block && <small className="eng-flag">{block}</small>}
+                  {t.status === "Dispatched" && can(ctx, R.distribute) ? (
+                    <div className="ct-tc-big">
+                      <button className="ops-primary" onClick={() => save((db) => setTray(db, [t.id], "Delivered", actor), `${t.room} ${tr("delivered")}`)}><Icon name="check" size={16} /> {tr("Delivered")}</button>
+                      <div className="ct-tc-reasons">{TTT_REASONS.map((x) => <button key={x} onClick={() => save((db) => setTray(db, [t.id], "Not served", actor, { reason: x }), `${t.room} ${tr("not served")}`)}>{tr("Not served")} · {tr(x)}</button>)}</div>
+                    </div>
+                  ) : <div className="ct-tc-acts">{actions(t, block)}</div>}
+                </article>
+              )
+            })}
+          </div>
+        ) : <div className="forms-table-wrap"><table className="hs-table">
           <thead><tr><th>{tr("Room")}</th><th>{tr("Diet")}</th><th>{tr("Items")}</th><th>{tr("Status")}</th><th /></tr></thead>
           <tbody>
             {trays.map((t) => {
@@ -699,26 +753,22 @@ export function TraysView(ctx: Ctx) {
                   <td>{dietOf(t.dietId)?.name}{t.flag && <small className="eng-flag">{tr(t.flag)}</small>}</td>
                   <td><small>{t.items.map((i) => recipeOf(i)?.name).join(", ") || "—"}</small>{menuDayFor(cat, t.date, t.meal) && t.items.length > 0 && <small className="ct-from">{selectionOf(cat, t.date, t.meal, t.patientId)?.status === "Selected" ? tr("patient's choice") : tr("diet default")}</small>}{t.feedback && <small>{tr("Feedback")}: {tr("temperature")} {tr(t.feedback.temp)} · {tr("taste")} {tr(t.feedback.taste)} · {tr("quantity")} {tr(t.feedback.qty)}</small>}</td>
                   <td><b className={`m-pill ${["Not served", "Cancelled"].includes(t.status) ? "bad" : t.status === "Not eligible" ? "" : ["Delivered", "Collected", "Verified"].includes(t.status) ? "ok" : "warn"}`}>{tr(t.status)}</b>{t.reason && <small>{t.reason}</small>}{block && <small className="eng-flag">{block}</small>}</td>
-                  <td className="ct-inline">
-                    {t.status === "Planned" && can(ctx, R.assemble) && <button disabled={Boolean(block) && !block.startsWith("Allergy")} title={block} onClick={() => setScan({ tray: t.id, label: "", items: t.items })}>{tr("Scan & assemble")}</button>}
-                    {t.status === "Not served" && !t.nurseAck && ctx.role === WARD_NURSE && <button onClick={() => save((db) => nurseAcknowledge(db, t.id, actor), `${t.room} ${tr("acknowledged")}`)}>{tr("Acknowledge undelivered")}</button>}
-                    {t.nurseAck && <small>{tr("Nurse acknowledged")} · {t.nurseAck.by}</small>}
-                    {["Delivered", "Collected"].includes(t.status) && !t.feedback && can(ctx, R.distribute) && <button onClick={() => setFb({ tray: t.id, temp: "Good", taste: "Good", qty: "Good" })}>{tr("Feedback")}</button>}
-                    {t.status === "Assembled" && can(ctx, R.verifyTray) && <button disabled={Boolean(block)} title={block} onClick={() => save((db) => setTray(db, [t.id], "Verified", actor), `${t.room} ${tr("verified")}`)}>{tr("Verify")}</button>}
-                    {t.status === "Dispatched" && can(ctx, R.distribute) && (
-                      <>
-                        <button onClick={() => save((db) => setTray(db, [t.id], "Delivered", actor), `${t.room} ${tr("delivered")}`)}>{tr("Delivered")}</button>
-                        <Select value={reason[t.id] || ""} onChange={(e) => setReason({ ...reason, [t.id]: e.target.value })} aria-label={tr("Reason")}><option value="">{tr("Not served…")}</option>{TTT_REASONS.map((x) => <option key={x}>{x}</option>)}</Select>
-                        <button disabled={!reason[t.id]} onClick={() => save((db) => setTray(db, [t.id], "Not served", actor, { reason: reason[t.id] }), `${t.room} ${tr("not served")}`)}>{tr("Save")}</button>
-                      </>
-                    )}
-                  </td>
+                  <td className="ct-inline">{actions(t, block)}</td>
                 </tr>
               )
             })}
           </tbody>
-        </table></div>
+        </table></div>}
       </article>
+      {ret && (() => {
+        const t = cat.trays.find((x) => x.id === ret.tray)!
+        return (
+          <Panel title={`${tr("Returned portions")} · ${t.room}`} eyebrow={`${tr(t.meal)} · ${tr("for waste per dish")}`} onClose={() => setRet(null)}>
+            {t.items.map((id) => <label key={id} className="hs-field">{recipeOf(id)?.name}<span className="forms-filter">{([[0, "None"], [0.5, "Half"], [1, "All"]] as [number, string][]).map(([v, l]) => <button key={l} className={ret.values[id] === v ? "active" : ""} onClick={() => setRet({ ...ret, values: { ...ret.values, [id]: v } })}>{tr(l)}</button>)}</span></label>)}
+            <footer className="eng-actions"><button onClick={() => setRet(null)}>{tr("Cancel")}</button><button className="ops-primary" onClick={() => { save((db) => recordReturned(db, t.id, ret.values, actor), `${t.room} · ${tr("returned portions saved")}`); setRet(null) }}>{tr("Save")}</button></footer>
+          </Panel>
+        )
+      })()}
       {fb && (() => {
         const t = cat.trays.find((x) => x.id === fb.tray)!
         const q = (k: "temp" | "taste" | "qty", label: string) => <label className="hs-field">{tr(label)}<span className="forms-filter">{(["Good", "OK", "Poor"] as Rating[]).map((v) => <button key={v} className={fb[k] === v ? "active" : ""} onClick={() => setFb({ ...fb, [k]: v })}>{tr(v)}</button>)}</span></label>
@@ -754,6 +804,10 @@ export function TraysView(ctx: Ctx) {
 }
 
 /* ───────────── Patients & Diets ───────────── */
+/** Food Server's home: the bedside menu round. */
+export function MenuRoundView(ctx: Ctx) {
+  return <div className="hs-dash"><SelectionWorklist ctx={ctx} legacy={(meal) => <SelectiveMenu ctx={ctx} meal={meal} />} /></div>
+}
 export function PatientsView(ctx: Ctx) {
   const [tab, setTab] = useState<"orders" | "menu" | "manual">(ctx.role === FOOD_SERVER ? "menu" : "orders")
   return (
@@ -771,10 +825,22 @@ function DietOrders({ ctx }: { ctx: Ctx }) {
   const editor = can(ctx, DIET_EDITORS)
   const list = cat.patients.filter((p) => ward === "All" || p.ward === ward).sort((a, b) => a.room.localeCompare(b.room))
   const open = cat.patients.find((p) => p.id === openId)
+  const [admit, setAdmit] = useState(false)
   return (
     <article className="ops-panel">
-      <div className="forms-filter">{["All", ...WARDS].map((w) => <button key={w} className={ward === w ? "active" : ""} onClick={() => setWard(w)}>{w === "All" ? tr("All wards") : w}</button>)}</div>
-      <div className="forms-table-wrap"><table className="hs-table">
+      <div className="forms-filter">{["All", ...WARDS].map((w) => <button key={w} className={ward === w ? "active" : ""} onClick={() => setWard(w)}>{w === "All" ? tr("All wards") : w}</button>)}{(editor || can(ctx, WARD_FLAGGERS)) && <button className="ct-admit" onClick={() => setAdmit(true)}><Icon name="plus" size={13} /> {tr("Admit a patient")}</button>}</div>
+      {admit && <AdmitPanel ctx={ctx} onClose={() => setAdmit(false)} />}
+      {ctx.mobile ? (
+        <div className="ct-traycards">
+          {list.map((p) => (
+            <button key={p.id} className="ct-traycard ct-ptcard" onClick={() => setOpenId(p.id)}>
+              <header><strong>{p.room}</strong><span>{tr(p.status)}</span></header>
+              <div className="ct-tc-diet">{dietOf(p.dietId)?.name}{p.npo && <b className="m-pill bad">NPO</b>}{p.isolation && <b className="m-pill warn">{tr("ISO")}</b>}{p.allergies.map((a) => <b key={a} className="m-pill bad">{tr(a)}</b>)}</div>
+              <small>{p.label} · {p.mrn}</small>
+            </button>
+          ))}
+        </div>
+      ) : <div className="forms-table-wrap"><table className="hs-table">
         <thead><tr><th>{tr("Patient")}</th><th>{tr("Ward / room")}</th><th>{tr("Authorized diet")}</th><th>{tr("Allergies")}</th><th>{tr("Flags")}</th><th>{tr("Status")}</th></tr></thead>
         <tbody>
           {list.map((p) => (
@@ -788,7 +854,7 @@ function DietOrders({ ctx }: { ctx: Ctx }) {
             </tr>
           ))}
         </tbody>
-      </table></div>
+      </table></div>}
       {open && <PatientPanel ctx={ctx} p={open} editor={editor} onClose={() => setOpenId(null)} />}
     </article>
   )
@@ -826,12 +892,14 @@ function PatientPanel({ ctx, p, editor, onClose }: { ctx: Ctx; p: Patient; edito
         <label className="reg-toggle"><input type="checkbox" disabled={!editor} checked={iso} onChange={(e) => setIso(e.target.checked)} /> {tr("Isolation")}</label>
         <label className="reg-toggle"><input type="checkbox" disabled={!editor} checked={companion} onChange={(e) => setCompanion(e.target.checked)} /> {tr("Companion meal (separate selection)")}</label>
       </div>
+      <FormulaOrderBox ctx={ctx} p={p} />
       {foodConfig().patientQr && p.status === "Admitted" && <p className="ct-note"><Icon name="link" size={13} /> {tr("Bed QR link")}: <a href={patientLink(p)} target="_blank" rel="noreferrer">{p.room} · {tr("open the patient menu page")}</a></p>}
       {p.history.length > 0 && <ol className="eng-steps">{p.history.map((h, i) => <li key={i}><strong>{h.change}</strong><small>{h.by} · {when(h.at)}</small></li>)}</ol>}
       <footer className="eng-actions">
         {flagger && p.status === "Admitted" && !editor && <button onClick={() => { updateCatering((db) => changeDiet(db, p.id, { npo: !p.npo }, actorOf(ctx))[0]); ctx.onToast(p.npo ? tr("NPO lifted") : tr("NPO flagged · no oral tray")); onClose() }}>{p.npo ? tr("Lift NPO") : tr("Flag NPO")}</button>}
         {flagger && p.status === "Admitted" && <button onClick={() => run("patient.iso_flagged", { patientId: p.id, isolation: !p.isolation })}>{p.isolation ? tr("Lift isolation") : tr("Flag isolation (ISO)")}</button>}
-        {flagger && p.status === "Admitted" && <button className="hx-danger" onClick={() => run("patient.discharged", { patientId: p.id })}>{tr("Discharge / transfer")}</button>}
+        {flagger && <TransferBox ctx={ctx} p={p} onDone={onClose} />}
+        {flagger && p.status === "Admitted" && <button className="hx-danger" onClick={() => run("patient.discharged", { patientId: p.id })}>{tr("Discharge")}</button>}
         {editor ? <button className="ops-primary" onClick={save}>{tr("Save diet order")}</button> : !flagger && <span className="ops-muted">{tr("Only the Clinical Dietitian changes a diet order; the Ward Nurse flags NPO, isolation and discharge")}</span>}
       </footer>
     </Panel>
@@ -998,7 +1066,9 @@ function CycleAndRecipes() {
 export function StoresView(ctx: Ctx) {
   const cat = useCatering()
   const engine = useEngine()
-  const [tab, setTab] = useState<"stock" | "receive" | "moves" | "exceptions">("stock")
+  const [tab, setTab] = useState<"stock" | "receive" | "moves" | "exceptions" | "reorder">(() => (sessionStorage.getItem("kfmc-stores-tab") as "receive" | "reorder" | null) || "stock")
+  useEffect(() => sessionStorage.removeItem("kfmc-stores-tab"), [])
+  const low = belowMinimum(cat).length
   const [loc, setLoc] = useState("All")
   const date = todayIso()
   const live = cat.stock.filter((l) => l.qty > 0 && !["Used", "Discarded", "Rejected"].includes(l.status))
@@ -1012,7 +1082,8 @@ export function StoresView(ctx: Ctx) {
         <Metric label={tr("Expiring in 3 days")} value={live.filter((l) => l.status === "Accepted" && l.expiry >= date && l.expiry <= new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10)).length} note={tr("Issue these first (FEFO)")} icon="clock" onClick={() => setTab("stock")} />
         <Metric label={tr("Movements today")} value={cat.movements.filter((m) => m.at.slice(0, 10) === date).length} note={tr("Received, issued, held, released")} icon="activity" active={tab === "moves"} onClick={() => setTab("moves")} />
       </div>
-      <Tabs value={tab} onChange={setTab} items={[["stock", "Stock"], ["receive", "Receiving"], ["moves", "Movements"], ["exceptions", "Exceptions", exceptions.length]]} />
+      <Tabs value={tab} onChange={setTab} items={[["stock", "Stock"], ["receive", "Receiving"], ["reorder", "Reorder", low], ["moves", "Movements"], ["exceptions", "Exceptions", exceptions.length]]} />
+      {tab === "reorder" && <ReorderView ctx={ctx} />}
       {tab === "stock" && (
         <article className="ops-panel">
           <div className="forms-filter">{["All", ...locations].map((l) => <button key={l} className={loc === l ? "active" : ""} onClick={() => setLoc(l)}>{l === "All" ? tr("All locations") : l}</button>)}</div>
@@ -1070,6 +1141,7 @@ export function StoresView(ctx: Ctx) {
   )
 }
 function Receiving({ ctx }: { ctx: Ctx }) {
+  const cat = useCatering()
   const date = todayIso()
   const plus = (d: number) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10)
   const blank = (item = "Chicken breast"): ReceiptLine => ({ item, qty: 20, temp: "3", expiry: plus(5), prod: date, supplier: "Al-Watania Poultry" })
@@ -1079,6 +1151,7 @@ function Receiving({ ctx }: { ctx: Ctx }) {
   const set = (i: number, patch: Partial<ReceiptLine>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)))
   function submit() {
     const rec = receiveDelivery(lines, date, time, actorOf(ctx))
+    syncPlanTasks(loadForms().records)
     const bad = lines.filter((l) => (ITEM_HOME[l.item].kind !== "Dry" && Number(l.temp) > 5) || l.expiry < date).length
     ctx.onToast(`${rec ? `OPRP-RF-01 ${rec.ref} · ` : ""}${lines.length - bad} ${tr("lots accepted")}${bad ? ` · ${bad} ${tr("on hold / rejected with NCR")}` : ""}`)
     setLines([blank()])
@@ -1086,6 +1159,13 @@ function Receiving({ ctx }: { ctx: Ctx }) {
   return (
     <article className="ops-panel">
       <h2>{tr("Receive a delivery")}</h2>
+      <div className="ct-expected">
+        <small>{tr("Expected today")}:</small>
+        {EXPECTED_DELIVERIES.map((d) => {
+          const got = deliveryReceived(cat, date, d.supplier)
+          return <button key={d.id} className={got ? "done" : ""} disabled={got} onClick={() => setLines(d.items.map((item) => ({ ...blank(item), supplier: d.supplier, temp: ITEM_HOME[item].kind === "Dry" ? "" : "3", qty: ITEM_HOME[item].unit === "pcs" ? 180 : 20 })))}>{got ? <Icon name="check" size={12} /> : null} {d.time} · {d.supplier}{got ? ` · ${tr("received")}` : ""}</button>
+        })}
+      </div>
       <p className="ops-muted">{tr("Chilled items are recorded on OPRP-RF-01. Received above 5 °C → quarantined with an NCR; expired → rejected. Dry items are booked into stock (record them on F&N-DRY-RC).")}</p>
       <div className="forms-table-wrap"><table className="hs-table ct-receive">
         <thead><tr><th>{tr("Item")}</th><th>{tr("Supplier")}</th><th>{tr("Quantity")}</th><th>{tr("Received temp")} °C</th><th>{tr("Expiry")}</th><th /></tr></thead>
@@ -1188,7 +1268,7 @@ export function MonitoringCentre(ctx: Ctx) {
 }
 
 /* ───────────── Equipment & Calibration ───────────── */
-export function EquipmentRegister() {
+export function EquipmentRegister({ ctx }: { ctx: Ctx }) {
   const [forms] = useForms()
   const engine = useEngine()
   const cat = useCatering()
@@ -1201,6 +1281,7 @@ export function EquipmentRegister() {
   const calT = templateById("thermo-cal")!
   return (
     <div className="hs-dash">
+      {["Food Safety Specialist", "Food Safety Team", "Head Chef", "Food Safety Section", "Diet Technician", "Maintenance Technician"].includes(ctx.role) && <SensorPanel ctx={ctx} />}
       <article className="ops-panel">
         <h2>{tr("Cold rooms and freezers")}</h2>
         <div className="forms-table-wrap"><table className="hs-table">
@@ -1289,8 +1370,6 @@ export function CateringReport(ctx: Ctx) {
     const top = [...dishCount.entries()].sort((a, b) => b[1] - a[1])
     const reasons = new Map<string, number>()
     notColl.forEach((x) => reasons.set(x.reason!, (reasons.get(x.reason!) || 0) + 1))
-    const notServedDish = new Map<string, number>()
-    notServed.forEach((t) => t.items.forEach((id) => notServedDish.set(id, (notServedDish.get(id) || 0) + 1)))
     const fbTrays = trays.filter((t) => t.feedback)
     const ward = (id: string) => cat.patients.find((p) => p.id === id)?.ward || ""
     const trayRow = (t: Tray) => ({ text: `${t.meal} · ${t.ward} · ${t.room} · ${dietOf(t.dietId)?.name}`, sub: `${t.status}${t.reason ? ` · ${t.reason}` : ""}`, open: () => ctx.onNavigate("Trays & Distribution") })
@@ -1298,12 +1377,21 @@ export function CateringReport(ctx: Ctx) {
       { key: "meals", label: "Meals served vs planned", value: `${served.length} / ${oral.length}`, tone: served.length === oral.length && oral.length ? "ok" : "warn", rows: oral.map(trayRow) },
       { key: "notserved", label: "Not served (with reason)", value: String(notServed.length), tone: notServed.length ? "warn" : "ok", rows: notServed.map(trayRow) },
       { key: "excluded", label: "Not eligible / cancelled (not missed service)", value: String(trays.length - oral.length), tone: "", rows: trays.filter((t) => !oral.includes(t)).map(trayRow) },
+      ...((): Line[] => {
+        const c = costSummary(cat, date)
+        const w = wasteByDish(cat, date)
+        const flagged = w.filter((x) => x.flagged)
+        const sar = (n: number) => `SAR ${n.toFixed(2)}`
+        return [
+          { key: "cost", label: "Food cost (issued ingredients)", value: c.total ? `${sar(c.total)} · ${sar(c.perPatientDay)} ${tr("per patient-day")}` : tr("No ingredients issued yet"), tone: "", rows: [...c.perMeal.filter((m) => m.cost).map((m) => ({ text: `${tr(m.meal)} · ${sar(m.cost)}`, sub: `${m.trays} ${tr("trays")} · ${sar(m.perTray)} ${tr("per tray")}` })), ...c.perDish.map((d) => ({ text: `${d.dish} · ${tr(d.meal)}`, sub: `${d.ref} · ${d.qty} ${tr("portions")} · ${sar(d.cost)} · ${sar(d.perPortion)} ${tr("per portion")}`, open: () => ctx.onNavigate("Production Board") }))] },
+          { key: "dishwaste", label: "Waste per dish (returned + not served)", value: w.length ? `${flagged.length} ${tr("over")} ${foodConfig().wastePct}%` : "—", tone: flagged.length ? "bad" : "ok", rows: w.map((x) => ({ text: `${x.dish} · ${x.wastePct}%${x.flagged ? ` · ${tr("menu review")}` : ""}`, sub: `${tr("produced")} ${x.produced} · ${tr("chosen")} ${x.chosen} · ${tr("served")} ${x.served} · ${tr("returned")} ${x.returned} · ${tr("not served")} ${x.notServed}` })) },
+        ]
+      })(),
       ...(sels.length ? ([
         { key: "selrate", label: "Menu selection rate", value: `${chosenSel.length} / ${eligibleSel.length} · ${pct(chosenSel.length, eligibleSel.length)}`, tone: chosenSel.length / Math.max(1, eligibleSel.length) >= 0.8 ? "ok" : "warn", rows: WARDS.map((w) => { const all = eligibleSel.filter((x) => ward(x.patientId) === w); const c = all.filter((x) => x.status === "Selected").length; return { text: w, sub: `${c} / ${all.length} chosen · ${pct(c, all.length)}`, open: () => ctx.onNavigate("Patients & Diets") } }) },
         { key: "defaults", label: "Diet defaults applied", value: `${defSel.length} · ${pct(defSel.length, eligibleSel.length)}`, tone: defSel.length ? "warn" : "ok", rows: defSel.map((x) => { const p = cat.patients.find((q) => q.id === x.patientId); return { text: `${x.meal} · ${p?.ward} · ${p?.room}`, sub: `${x.reason || "—"} · ${x.items.map((id) => recipeOf(id)?.name).join(", ")}`, open: x.smrRecordId ? () => openRecord({ type: "form", id: x.smrRecordId! }) : undefined } }) },
         { key: "top", label: "Top chosen dishes", value: top[0] ? `${recipeOf(top[0][0])?.name} · ${top[0][1]}` : "—", tone: "", rows: top.map(([id, n]) => ({ text: recipeOf(id)?.name || id, sub: `${n} choices` })) },
         { key: "reasons", label: "Reasons for not collected", value: String(notColl.length), tone: notColl.length ? "warn" : "ok", rows: [...reasons.entries()].map(([r, n]) => ({ text: r, sub: `${n} patients` })) },
-        { key: "dishwaste", label: "Not served per dish (waste)", value: String(notServed.reduce((n, t) => n + t.items.length, 0)), tone: notServed.length ? "warn" : "ok", rows: [...notServedDish.entries()].map(([id, n]) => ({ text: recipeOf(id)?.name || id, sub: `${n} portions not served` })) },
         { key: "feedback", label: "Patient feedback", value: fbTrays.length ? `${fbTrays.length} trays · ${tr("taste")} ${pct(fbTrays.filter((t) => t.feedback!.taste === "Good").length, fbTrays.length)} ${tr("good")}` : "—", tone: "", rows: fbTrays.map((t) => ({ text: `${t.meal} · ${t.ward} · ${t.room}`, sub: `temperature ${t.feedback!.temp} · taste ${t.feedback!.taste} · quantity ${t.feedback!.qty}` })) },
       ] as Line[]) : []),
       { key: "batches", label: "Batches released", value: `${batches.filter((b) => b.status === "Released").length} / ${batches.length}`, tone: batches.every((b) => b.status === "Released") && batches.length ? "ok" : "warn", rows: batches.map((b) => ({ text: `${b.meal} · ${b.ref} · ${recipeOf(b.recipeId)?.name}`, sub: b.status === "Released" ? `Released by ${b.releasedBy}` : releaseBlocker(forms.records, b) || b.status, open: () => ctx.onNavigate("Production Board") })) },
@@ -1314,6 +1402,7 @@ export function CateringReport(ctx: Ctx) {
       { key: "approvals", label: "Approval status of today's records", value: `${recs.filter((r) => r.status === "Approved").length} approved · ${recs.filter((r) => r.status === "In review").length} in review · ${recs.filter((r) => r.status === "Returned").length} returned`, tone: recs.some((r) => r.status === "Returned") ? "bad" : "", rows: recs.map((r) => ({ text: `${r.ref} · ${templateOf(r)?.code} · ${templateOf(r)?.title}`, sub: r.status, open: () => openRecord({ type: "form", id: r.id }) })) },
     ]
   }, [cat, engine, forms, date])
+  useEffect(() => alertWaste(cat, date), [cat, date])
   const line = lines.find((l) => l.key === openKey)
   return (
     <div className="hs-dash">
@@ -1366,13 +1455,4 @@ export function CateringReport(ctx: Ctx) {
 }
 
 /** Which catering screens a role sees (no empty routes). */
-export function cateringScreens(role: string): string[] {
-  if (["Pest Control Contractor", "Contractor Accountant", "Cafeteria Supervisor"].includes(role)) return []
-  if (role === FOOD_SERVER || role === WARD_NURSE) return ["Trays & Distribution", "Patients & Diets"]
-  if (role === TRAY_LINE) return ["Trays & Distribution", "Patients & Diets", "Daily Operation", "Equipment & Calibration", "Catering Report"]
-  const all = ["Daily Operation", "Production Board", "Trays & Distribution", "Catering Report", "Patients & Diets", "Menus & Recipes", "Stores & Inventory", "Monitoring Centre", "Equipment & Calibration"]
-  if (role === TRAY_LINE) return ["Trays & Distribution", "Patients & Diets", "Catering Report"]
-  if (role === "Food Storekeeper") return ["Stores & Inventory", "Production Board", "Daily Operation"]
-  if (role === "Maintenance Technician") return ["Equipment & Calibration"]
-  return all
-}
+export const cateringScreens = (role: string): string[] => foodScreens(role)

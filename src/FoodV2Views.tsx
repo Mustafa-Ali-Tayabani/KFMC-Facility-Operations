@@ -3,6 +3,7 @@
  * Housekeeping People Master (5.0), the cross-department event log (5.1–5.4), overdue sign-offs (section 1)
  * and the two KFMC role flags (section 3).
  */
+import { StaffRoster } from "./CateringExtraViews"
 import { MenuSettings } from "./MenuSelectionViews"
 import { useEffect, useMemo, useState } from "react"
 import Icon from "./Icon"
@@ -91,6 +92,9 @@ function ensureFoodStaff(): RecordItem[] {
   return (loadOps().records["Staff & Roster"] || []).filter((p) => isFoodDept(p.department))
 }
 export function StaffRegisterView() {
+  return <div className="hs-dash"><StaffRoster /><StaffList /></div>
+}
+function StaffList() {
   const [staff] = useState(ensureFoodStaff)
   const forms = loadForms()
   const hygiene = forms.records.filter((r) => r.templateId === "hygiene" && r.status !== "Draft").sort((a, b) => b.createdAt.localeCompare(a.createdAt))

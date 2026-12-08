@@ -179,6 +179,15 @@ export const ITEM_HOME: Record<string, { kind: StockLot["kind"]; location: strin
   "Jelly powder": { kind: "Dry", location: "General store", unit: "kg" },
 }
 
+/** Deliveries expected each day (sample supplier schedule, Pending KFMC): each one is a receiving task for the Food Storekeeper. */
+export const EXPECTED_DELIVERIES: { id: string; supplier: string; items: string[]; time: string }[] = [
+  { id: "poultry", supplier: "Al-Watania Poultry", items: ["Chicken breast"], time: "07:00" },
+  { id: "farms", supplier: "Al-Watania Farms", items: ["Mixed vegetables", "Tomato", "Cucumber"], time: "07:30" },
+  { id: "dairy", supplier: "Gulf Dairy Co.", items: ["Fresh milk", "Eggs"], time: "08:00" },
+]
+/** A delivery counts as received once any lot from that supplier is recorded for the day (accepted, held or rejected). */
+export const deliveryReceived = (db: CateringDb, date: string, supplier: string) => db.stock.some((l) => l.receivedOn === date && l.supplier === supplier)
+
 /* ───────────── Daily operation ───────────── */
 /** count = patients from the diet orders; adjust = manual +/- trays (late admissions, extras) — Pending KFMC confirmation. */
 export type DemandRow = { ward: string; dietId: string; count: number; adjust?: number }
@@ -195,6 +204,8 @@ export type Operation = {
   ramadan: boolean
   sessions: Session[]
   status: "Planning" | "Released" | "Closed"
+  /** Tracker steps whose owner was already alerted for being overdue (step:meal). */
+  alerted?: string[]
   released?: { at: string; by: string; tasks: number }
   /** Forms the released plan covers — the daily schedule leaves these to the plan's tasks. */
   plannedForms: string[]
@@ -206,7 +217,7 @@ export type Operation = {
 export type BatchStatus = "To Prepare" | "Preparing" | "Awaiting Verification" | "Released"
 export type Batch = { id: string; ref: string; opId: string; date: string; meal: Meal; recipeId: string; dietIds: string[]; qty: number; chef: string; station: string; status: BatchStatus; issued: { lotId: string; ref: string; item: string; qty: number }[]; releasedAt?: string; releasedBy?: string; history: { at: string; by: string; text: string }[]; fromChoices?: number; fromDefaults?: number }
 export type TrayStatus = "Planned" | "Assembled" | "Verified" | "Dispatched" | "Delivered" | "Not served" | "Collected" | "Not eligible" | "Cancelled"
-export type Tray = { id: string; opId: string; date: string; meal: Meal; patientId: string; ward: string; room: string; dietId: string; items: string[]; status: TrayStatus; trolleyId?: string; reason?: string; flag?: string; nurseAck?: { by: string; at: string }; scanned?: string[]; history: { at: string; by: string; text: string }[]; feedback?: TrayFeedback; companion?: boolean }
+export type Tray = { id: string; opId: string; date: string; meal: Meal; patientId: string; ward: string; room: string; dietId: string; items: string[]; status: TrayStatus; trolleyId?: string; reason?: string; flag?: string; nurseAck?: { by: string; at: string }; scanned?: string[]; returned?: Record<string, number>; history: { at: string; by: string; text: string }[]; feedback?: TrayFeedback; companion?: boolean }
 /** Optional 3-question patient feedback per tray. */
 export type Rating = "Good" | "OK" | "Poor"
 export type TrayFeedback = { temp: Rating; taste: Rating; qty: Rating; by: string; at: string; channel: string }
@@ -217,7 +228,12 @@ export const SMR_REASONS = ["Sleep", "Not available", "Discharge", "NPO", "Anyth
 export type Selection = { id: string; date: string; meal: Meal; patientId: string; status: SelectionStatus; items: string[]; reason?: string; notes?: string; by?: string; at?: string; reviewedBy?: string; channel?: SelectionChannel; role?: string; companion?: boolean; invalidated?: string; trayId?: string; smrRecordId?: string }
 export const TTT_REASONS = ["OOP · Out on pass", "CD · Change diet", "SL · Sleeping", "NR · Not in the room", "DC · Discharged", "DF · Dislike food", "O · Others"]
 
-export type CateringDb = { patients: Patient[]; stock: StockLot[]; movements: Movement[]; operations: Operation[]; batches: Batch[]; trays: Tray[]; trolleys: Trolley[]; selections: Selection[]; seq: Record<string, number>; menuDays?: MenuDay[]; cutoffOverride?: Record<string, "open" | "closed">; cutoffDone?: string[] }
+/** Enteral / formula feed order by the Clinical Dietitian (B.9). */
+export type FormulaOrder = { id: string; ref: string; patientId: string; product: string; volumeMl: number; frequency: string; times: string[]; route: "Oral" | "NG tube" | "PEG" | "NJ tube"; status: "Active" | "Stopped"; by: string; at: string; note?: string }
+export type FeedStatus = "To prepare" | "Prepared" | "Checked" | "Delivered" | "Received"
+/** One feed of an order on one day: prepared and labelled in the Formula Room → checked → delivered → acknowledged on the ward. */
+export type FeedRun = { id: string; orderId: string; date: string; time: string; patientId: string; ward: string; room: string; product: string; volumeMl: number; route: FormulaOrder["route"]; status: FeedStatus; label?: string; history: { at: string; by: string; text: string }[] }
+export type CateringDb = { formula?: FormulaOrder[]; feeds?: FeedRun[]; patients: Patient[]; stock: StockLot[]; movements: Movement[]; operations: Operation[]; batches: Batch[]; trays: Tray[]; trolleys: Trolley[]; selections: Selection[]; seq: Record<string, number>; menuDays?: MenuDay[]; cutoffOverride?: Record<string, "open" | "closed">; cutoffDone?: string[] }
 
 /* ───────────── Menu options (selective menu) ───────────── */
 export const COURSES = ["Main", "Side", "Soup/Salad", "Dessert", "Drink"] as const
@@ -665,9 +681,10 @@ export function receiveLots(db: CateringDb, lines: ReceiptLine[], date: string, 
 }
 
 /* ───────────── Diet changes after release ───────────── */
-export function changeDiet(db: CateringDb, patientId: string, patch: Partial<Pick<Patient, "dietId" | "npo" | "allergies" | "isolation" | "status">>, actor: Actor, today = todayIso()): [CateringDb, string[]] {
+export function changeDiet(db: CateringDb, patientId: string, patch: Partial<Pick<Patient, "dietId" | "npo" | "allergies" | "isolation" | "status" | "ward" | "room">>, actor: Actor, today = todayIso()): [CateringDb, string[]] {
   const p = db.patients.find((x) => x.id === patientId)!
   const changes: string[] = []
+  if ((patch.ward && patch.ward !== p.ward) || (patch.room && patch.room !== p.room)) changes.push(`transfer ${p.ward} ${p.room} → ${patch.ward || p.ward} ${patch.room || p.room}`)
   if (patch.dietId && patch.dietId !== p.dietId) changes.push(`diet ${dietOf(p.dietId)?.name} → ${dietOf(patch.dietId)?.name}`)
   if (patch.npo !== undefined && patch.npo !== p.npo) changes.push(patch.npo ? "NPO ordered" : "NPO lifted")
   if (patch.allergies && patch.allergies.join() !== p.allergies.join()) changes.push(`allergies: ${patch.allergies.join(", ") || "none"}`)
@@ -677,6 +694,8 @@ export function changeDiet(db: CateringDb, patientId: string, patch: Partial<Pic
   const np: Patient = { ...p, ...patch, history: [...p.history, { at: nowIso(), by: `${actor.person} (${actor.role})`, change: changes.join(" · ") }] }
   let out: CateringDb = { ...db, patients: db.patients.map((x) => (x.id === p.id ? np : x)) }
   out = revalidateSelections(out, np, changes, actor, today)
+  const moved = changes.find((c) => c.startsWith("transfer"))
+  if (moved) logEvent("patient.transferred", `${p.label} · ${moved}`, actor, ["Trays not yet dispatched follow the patient", "Food Server, Head Chef and Diet Technician alerted after release"])
   const effects: string[] = []
   const op = operationFor(out, today)
   if (op?.status === "Released") {
@@ -690,7 +709,7 @@ export function changeDiet(db: CateringDb, patientId: string, patch: Partial<Pic
       const items = np.npo || leaving ? [] : trayItems(out, np, s, op.date)
       const status: TrayStatus = leaving ? "Cancelled" : np.npo ? "Not eligible" : "Planned"
       const text = `Order changed (${changes.join(" · ")}) → ${status}${tray && ["Assembled", "Verified"].includes(tray.status) ? " · was assembled, reassemble" : ""}`
-      if (tray) out = { ...out, trays: out.trays.map((t) => (t.id === tray.id ? { ...t, dietId: np.dietId, items, status, reason: np.npo ? "NPO — no oral tray" : leaving ? `Patient ${np.status.toLowerCase()}` : undefined, flag: leaving ? `Patient ${np.status.toLowerCase()} — meal cancelled` : "Diet changed after release", history: [...t.history, { at: nowIso(), by: actor.person, text }] } : t)) }
+      if (tray) out = { ...out, trays: out.trays.map((t) => (t.id === tray.id ? { ...t, ward: np.ward, room: np.room, dietId: np.dietId, items, status, reason: np.npo ? "NPO — no oral tray" : leaving ? `Patient ${np.status.toLowerCase()}` : undefined, flag: leaving ? `Patient ${np.status.toLowerCase()} — meal cancelled` : changes.some((c) => c.startsWith("transfer")) ? `Transferred — deliver to ${np.ward} ${np.room}` : "Diet changed after release", history: [...t.history, { at: nowIso(), by: actor.person, text }] } : t)) }
       else if (!leaving) out = planSession(out, op, s, actor)
       // Batch quantities follow the trays.
       out = { ...out, batches: out.batches.map((b) => (b.opId === op.id && b.meal === s.meal && b.status !== "Released" ? { ...b, qty: out.trays.filter((t) => t.opId === op.id && t.meal === s.meal && t.items.includes(b.recipeId)).length } : b)) }
@@ -698,7 +717,7 @@ export function changeDiet(db: CateringDb, patientId: string, patch: Partial<Pic
     })
     updateEngine((e) => {
       let n = audit(e, actor, "patient", p.id, p.label, "Diet order changed", { comment: `${changes.join(" · ")} · ${effects.join(" · ")}` })
-      ;[KITCHEN_SUP, TRAY_LINE].forEach((r) => (n = notify(n, r, "task", `Diet change after release · ${p.label} (${p.ward}): ${changes.join(" · ")} — demand and trays updated`, { type: "operation", id: op.id })))
+      ;[KITCHEN_SUP, TRAY_LINE, "Food Server"].forEach((r) => (n = notify(n, r, "task", `Diet change after release · ${p.label} (${p.ward}): ${changes.join(" · ")} — demand and trays updated`, { type: "operation", id: op.id })))
       return n
     })
   }

@@ -195,18 +195,73 @@ export function DailyOperationView(ctx: Ctx) {
   useCutoffWatcher(ctx, cat, date)
   const [reopenWhy, setReopenWhy] = useState("")
   useEffect(() => syncPlanTasks(forms.records, cat), [forms, cat])
-  if (!op)
+  if (!op) {
+    const planner = can(ctx, R.plan)
+    const meanwhile: [string, string] | null = ["Clinical Dietitian", "Head Chef"].includes(ctx.role)
+      ? ["Check today's menu options", "Menus & Recipes"]
+      : [FOOD_SERVER, "Nutrition Supervisor", "Ward Nurse", "Diet Technician"].includes(ctx.role)
+        ? ["Check the patients and their diets", "Patients & Diets"]
+        : null
+    const flow: [string, string, string][] = [
+      ["Start the day", "Opens today's meals: breakfast, lunch and dinner.", KITCHEN_SUP],
+      ["Count the trays", "How many trays per ward and diet. Patients pick their dishes until the cut-off.", "Diet Technician"],
+      ["Release the plan", "Creates the cooking batches, the patient trays and everyone's tasks.", KITCHEN_SUP],
+      ["Cook and check", "The kitchen cooks each batch; Food Safety checks the temperature and releases it.", "Food Safety Specialist"],
+      ["Send the trays", "Trays are built, checked against the diet, and taken to the wards.", FOOD_SERVER],
+    ]
     return (
-      <article className="ops-panel ct-create">
-        <span className="eyebrow">{tr("Step 1")} · {date}</span>
-        <h2>{tr("Create today's Daily Catering Operation")}</h2>
-        <KV rows={[["Facility", FACILITY], ["Kitchen", KITCHEN], ["Date", date], ["Contractor", CONTRACTOR], ["Meal sessions", ramadan ? "Iftar · Sahoor" : MEALS.join(" · ")], ["Menu of the day", `${tr("Cycle day")} ${cycleDay(date) + 1} / ${CYCLE.length} · ${tr(SAMPLE)}`]]} />
-        <label className="reg-toggle"><input type="checkbox" checked={ramadan} onChange={(e) => setRamadan(e.target.checked)} /> {tr("Ramadan (Iftar and Sahoor sessions)")}</label>
-        <footer className="eng-actions">
-          {can(ctx, R.plan) ? <button className="ops-primary" onClick={() => { updateCatering((db) => createOperation(db, date, ramadan, actorOf(ctx))); ctx.onToast(tr("Daily Catering Operation created")) }}>{tr("Create operation")}</button> : <span className="ops-muted">{tr("Created by the Kitchen Supervisor")}</span>}
-        </footer>
-      </article>
+      <div className="ct-start">
+        <article className="ops-panel ct-start-main">
+          <span className="ct-start-icon"><Icon name="calendar" size={22} /></span>
+          <span className="eyebrow">{tr("Today")} · {date}</span>
+          <h2>{planner ? tr("Start today's kitchen day") : tr("Today's kitchen day hasn't started yet")}</h2>
+          <p className="ct-start-lead">
+            {planner
+              ? tr("One click opens breakfast, lunch and dinner for every ward. Nothing is cooked or sent until you release the plan later.")
+              : `${tr(KITCHEN_SUP)} ${tr("starts the day. Once it's started, this page shows each meal and what to do next.")}`}
+          </p>
+          <div className="ct-start-facts">
+            <span><small>{tr("Kitchen")}</small>{KITCHEN}</span>
+            <span><small>{tr("Meals")}</small>{ramadan ? `${tr("Iftar")} · ${tr("Sahoor")}` : MEALS.map((m) => tr(m)).join(" · ")}</span>
+            <span><small>{tr("Menu")}</small>{tr("Cycle day")} {cycleDay(date) + 1} / {CYCLE.length}</span>
+            <span><small>{tr("Contractor")}</small>{CONTRACTOR}</span>
+          </div>
+          {planner ? (
+            <>
+              <label className="reg-toggle"><input type="checkbox" checked={ramadan} onChange={(e) => setRamadan(e.target.checked)} /> {tr("It's Ramadan — use Iftar and Sahoor instead")}</label>
+              <div className="ct-start-go">
+                <button className="ops-primary" onClick={() => { updateCatering((db) => createOperation(db, date, ramadan, actorOf(ctx))); ctx.onToast(tr("Daily Catering Operation created")) }}>{tr("Start today")} <Icon name="arrow" size={14} /></button>
+              </div>
+            </>
+          ) : (
+            <div className="ct-start-wait">
+              <span className="ct-start-dot" />
+              <div>
+                <strong>{tr("Waiting for the")} {tr(KITCHEN_SUP)}</strong>
+                <small>{tr("You're signed in as")} {tr(ctx.role)} — {tr("you don't need to do anything here yet.")}</small>
+              </div>
+              <div className="ct-start-btns">
+                <SwitchStep ctx={ctx} role={KITCHEN_SUP} verb="start the day" />
+                {meanwhile && <button onClick={() => ctx.onNavigate(meanwhile[1])}>{tr(meanwhile[0])}</button>}
+              </div>
+            </div>
+          )}
+          <small className="ct-start-note"><Pending text={SAMPLE} /></small>
+        </article>
+        <article className="ops-panel ct-start-flow">
+          <h3>{tr("How a kitchen day works")}</h3>
+          <ol>
+            {flow.map(([t, d, who], i) => (
+              <li key={t} className={i === 0 ? "now" : ""}>
+                <span className="n">{i + 1}</span>
+                <div><strong>{tr(t)}</strong><small>{tr(d)}</small><em>{tr(who)}{ctx.role === who ? ` · ${tr("you")}` : ""}</em></div>
+              </li>
+            ))}
+          </ol>
+        </article>
+      </div>
     )
+  }
   const actor = actorOf(ctx)
   const batches = cat.batches.filter((b) => b.opId === op.id)
   const trays = cat.trays.filter((t) => t.opId === op.id)

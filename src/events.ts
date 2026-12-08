@@ -6,31 +6,10 @@
 import { audit, ensureRequest, ensureTask, loadEngine, notify, updateEngine, type Actor, type EngineDb } from "./engine"
 import { changeDiet, loadCatering, setTray, updateCatering } from "./catering-data"
 import { areaOf, loadRooms, simulateDischarge } from "./rooms-data"
+import { loadEvents, logEvent, record, type BusEvent, type EventType, type Source } from "./event-log"
+export { loadEvents, logEvent, type BusEvent, type EventType, type Source }
 
-export type EventType =
-  | "patient.discharged" | "patient.iso_flagged" | "ward.pantry_issue" | "trays.uncollected" | "pest.sighted"
-  | "housing.movement_completed" | "maintenance.requested" | "extract.submitted"
-  | "signoff.overdue" | "nc.opened" | "nc.overdue" | "evacuation.breach" | "override.requested"
-export type Source = { type: string; id: string; ref: string }
-export type BusEvent = { id: string; type: EventType; at: string; by: string; role: string; summary: string; source?: Source; effects: string[] }
-const KEY = "kfmc-events-v1"
 const hours = (h: number) => new Date(Date.now() + h * 3600000).toISOString()
-export const loadEvents = (): BusEvent[] => {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) || "[]")
-  } catch {
-    return []
-  }
-}
-function record(ev: BusEvent) {
-  localStorage.setItem(KEY, JSON.stringify([ev, ...loadEvents()].slice(0, 400)))
-  window.dispatchEvent(new Event("kfmc-events"))
-}
-/** For events raised inside another transaction (form routing): log what already happened. */
-export function logEvent(type: EventType, summary: string, actor: Actor, effects: string[], source?: Source) {
-  record({ id: crypto.randomUUID(), type, at: new Date().toISOString(), by: actor.person, role: actor.role, summary, source, effects })
-}
-
 /* ───────────── Staff-meal entitlement (5.2): one record per KFMC ID ───────────── */
 export type Entitlement = { kfmcId: string; name: string; from: string; to?: string; source: string }
 const EKEY = "kfmc-meal-entitlements-v1"

@@ -9,7 +9,9 @@
  */
 import { useEffect, useState } from "react"
 import { cellIssue, colsOf, recheckOf, rowsOf, templateById, type FormRecord } from "./forms-data"
-import { audit, notify, updateEngine, type Actor } from "./engine"
+import { audit, ensureNcr, notify, updateEngine, type Actor } from "./engine"
+import { foodConfig } from "./food-config"
+import { logEvent } from "./event-log"
 
 export const SAMPLE = "Sample — pending KFMC menu"
 export type Meal = "Breakfast" | "Lunch" | "Dinner" | "Iftar" | "Sahoor"
@@ -132,6 +134,8 @@ export type Patient = {
   allergies: string[]
   isolation: boolean
   npo: boolean
+  /** Diet order says a companion (escort) meal is served too. */
+  companion?: boolean
   status: "Admitted" | "Discharged" | "Transferred"
   history: { at: string; by: string; change: string }[]
 }
@@ -178,7 +182,9 @@ export const ITEM_HOME: Record<string, { kind: StockLot["kind"]; location: strin
 /* ───────────── Daily operation ───────────── */
 /** count = patients from the diet orders; adjust = manual +/- trays (late admissions, extras) — Pending KFMC confirmation. */
 export type DemandRow = { ward: string; dietId: string; count: number; adjust?: number }
-export type Session = { meal: Meal; menu: string[]; demand: DemandRow[]; demandAt?: string; demandBy?: string; final: boolean; mtRecordId?: string; adjustReason?: string; reopened?: { at: string; by: string; reason: string }[] }
+/** Portions of one dish for one ward: from the patients' choices and from the diet defaults. */
+export type DishDemand = { recipeId: string; ward: string; chosen: number; defaults: number }
+export type Session = { meal: Meal; menu: string[]; demand: DemandRow[]; dishDemand?: DishDemand[]; demandAt?: string; demandBy?: string; final: boolean; mtRecordId?: string; adjustReason?: string; reopened?: { at: string; by: string; reason: string }[] }
 export type Operation = {
   id: string
   ref: string
@@ -198,16 +204,36 @@ export type Operation = {
   createdBy: string
 }
 export type BatchStatus = "To Prepare" | "Preparing" | "Awaiting Verification" | "Released"
-export type Batch = { id: string; ref: string; opId: string; date: string; meal: Meal; recipeId: string; dietIds: string[]; qty: number; chef: string; station: string; status: BatchStatus; issued: { lotId: string; ref: string; item: string; qty: number }[]; releasedAt?: string; releasedBy?: string; history: { at: string; by: string; text: string }[] }
+export type Batch = { id: string; ref: string; opId: string; date: string; meal: Meal; recipeId: string; dietIds: string[]; qty: number; chef: string; station: string; status: BatchStatus; issued: { lotId: string; ref: string; item: string; qty: number }[]; releasedAt?: string; releasedBy?: string; history: { at: string; by: string; text: string }[]; fromChoices?: number; fromDefaults?: number }
 export type TrayStatus = "Planned" | "Assembled" | "Verified" | "Dispatched" | "Delivered" | "Not served" | "Collected" | "Not eligible" | "Cancelled"
-export type Tray = { id: string; opId: string; date: string; meal: Meal; patientId: string; ward: string; room: string; dietId: string; items: string[]; status: TrayStatus; trolleyId?: string; reason?: string; flag?: string; nurseAck?: { by: string; at: string }; scanned?: string[]; history: { at: string; by: string; text: string }[] }
+export type Tray = { id: string; opId: string; date: string; meal: Meal; patientId: string; ward: string; room: string; dietId: string; items: string[]; status: TrayStatus; trolleyId?: string; reason?: string; flag?: string; nurseAck?: { by: string; at: string }; scanned?: string[]; history: { at: string; by: string; text: string }[]; feedback?: TrayFeedback; companion?: boolean }
+/** Optional 3-question patient feedback per tray. */
+export type Rating = "Good" | "OK" | "Poor"
+export type TrayFeedback = { temp: Rating; taste: Rating; qty: Rating; by: string; at: string; channel: string }
 export type Trolley = { id: string; ref: string; opId: string; date: string; meal: Meal; ward: string; status: "Loading" | "Dispatched" | "Arrived" | "Collected"; dispatchAt?: string; dispatchTemp?: string; arriveAt?: string; arriveTemp?: string; collectedAt?: string; porter?: string; alerted?: boolean; tttRecordId?: string }
-export type SelectionStatus = "Pending" | "Selected" | "Declined" | "Not distributed" | "Not eligible"
+export type SelectionStatus = "Pending" | "Selected" | "Default" | "Declined" | "Not distributed" | "Not eligible"
+export type SelectionChannel = "Menu round" | "Patient (QR)" | "Nurse on behalf" | "Dietitian override" | "Default at cut-off"
 export const SMR_REASONS = ["Sleep", "Not available", "Discharge", "NPO", "Anything (no preference)", "Others"]
-export type Selection = { id: string; date: string; meal: Meal; patientId: string; status: SelectionStatus; items: string[]; reason?: string; notes?: string; by?: string; at?: string; reviewedBy?: string }
+export type Selection = { id: string; date: string; meal: Meal; patientId: string; status: SelectionStatus; items: string[]; reason?: string; notes?: string; by?: string; at?: string; reviewedBy?: string; channel?: SelectionChannel; role?: string; companion?: boolean; invalidated?: string; trayId?: string; smrRecordId?: string }
 export const TTT_REASONS = ["OOP · Out on pass", "CD · Change diet", "SL · Sleeping", "NR · Not in the room", "DC · Discharged", "DF · Dislike food", "O · Others"]
 
-export type CateringDb = { patients: Patient[]; stock: StockLot[]; movements: Movement[]; operations: Operation[]; batches: Batch[]; trays: Tray[]; trolleys: Trolley[]; selections: Selection[]; seq: Record<string, number> }
+export type CateringDb = { patients: Patient[]; stock: StockLot[]; movements: Movement[]; operations: Operation[]; batches: Batch[]; trays: Tray[]; trolleys: Trolley[]; selections: Selection[]; seq: Record<string, number>; menuDays?: MenuDay[]; cutoffOverride?: Record<string, "open" | "closed">; cutoffDone?: string[] }
+
+/* ───────────── Menu options (selective menu) ───────────── */
+export const COURSES = ["Main", "Side", "Soup/Salad", "Dessert", "Drink"] as const
+export type Course = (typeof COURSES)[number]
+/** One course of a menu day: the dishes offered, how many a patient picks, and the dish served when they don't. */
+export type MenuCourse = { course: Course; choose: number; dishes: string[]; defaultDish?: string }
+export type MenuDayStatus = "Draft" | "Submitted" | "Approved" | "Returned"
+/** Menu options for one cycle day and meal: built by the Head Chef, approved by the Clinical Dietitian. */
+export type MenuDay = { id: string; cycleDay: number; meal: Meal; courses: MenuCourse[]; status: MenuDayStatus; comment?: string; history: { at: string; by: string; text: string }[] }
+export const MENU_BUILDER = "Head Chef"
+export const MENU_APPROVER = "Clinical Dietitian"
+/** Who takes a selection, and through which channel. Kitchen roles never change a selection. */
+export const CHOOSERS: Record<string, SelectionChannel> = { "Food Server": "Menu round", "Nutrition Supervisor": "Menu round", "Ward Nurse": "Nurse on behalf", "Clinical Dietitian": "Dietitian override" }
+export const NOT_COLLECTED = ["Sleep", "Not available", "Discharge", "NPO", "Declined", "Other"]
+export const courseOfRecipe = (r: Recipe): Course => (r.category === "Main" || r.category === "Breakfast" ? "Main" : r.category === "Starch" || r.category === "Side" ? "Side" : r.category === "Soup" || r.category === "Salad" ? "Soup/Salad" : "Dessert")
+const menuKey = (date: string, meal: Meal) => `${date}|${meal}`
 
 /* ───────────── Store ───────────── */
 export const cateringKey = "kfmc-catering-v1"
@@ -218,12 +244,13 @@ export const todayIso = () => new Date().toISOString().slice(0, 10)
 const dayOffset = (d: number) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10)
 
 function seed(): CateringDb {
-  const diets = ["normal", "normal", "low-sodium", "dm-low-salt", "soft", "normal", "renal-dialysis", "puree", "hcp", "insulin", "soft-renal", "normal", "low-fat", "normal", "soft-dm", "postpartum", "restricted-fat", "normal", "high-fiber", "normal"]
+  // Ward 4A (indexes 1, 5, 9, 13, 17) holds a renal patient and a fish allergy for the selective-menu demo.
+  const diets = ["normal", "normal", "low-sodium", "dm-low-salt", "soft", "renal-dialysis", "normal", "puree", "hcp", "insulin", "soft-renal", "normal", "low-fat", "normal", "soft-dm", "postpartum", "restricted-fat", "normal", "high-fiber", "normal"]
   const patients: Patient[] = diets.map((dietId, i) => {
     const ward = WARDS[i % WARDS.length]
     const bed = String(Math.floor(i / WARDS.length) + 1).padStart(2, "0")
     const room = `${ward === "ICU" ? "ICU" : ward.replace("Ward ", "")}-${bed}`
-    return { id: uid(), mrn: `SYN-${(30412 + i * 37).toString()}`, label: `Patient ${room}`, hospital: FACILITY, ward, room, dietId, allergies: i === 5 ? ["Egg"] : i === 12 ? ["Fish"] : [], isolation: i === 4 || i === 9, npo: i === 8 || i === 16, status: "Admitted", history: [] }
+    return { id: uid(), mrn: `SYN-${(30412 + i * 37).toString()}`, label: `Patient ${room}`, hospital: FACILITY, ward, room, dietId, allergies: i === 5 ? ["Egg"] : i === 12 || i === 13 ? ["Fish"] : [], isolation: i === 4 || i === 9, npo: i === 8 || i === 16, status: "Admitted", history: [] }
   })
   const lots: [string, number, number, string][] = [
     // item, qty, expiry (days from today), supplier
@@ -277,7 +304,7 @@ export const operationFor = (db: CateringDb, date: string) => db.operations.find
 export function createOperation(db: CateringDb, date: string, ramadan: boolean, actor: Actor): CateringDb {
   if (operationFor(db, date)) return db
   const meals = ramadan ? RAMADAN_MEALS : MEALS
-  const op: Operation = { id: uid(), ref: `DCO-${date}`, date, facility: FACILITY, kitchen: KITCHEN, contractor: CONTRACTOR, ramadan, sessions: meals.map((meal) => ({ meal, menu: menuFor(date, meal), demand: [], final: false })), status: "Planning", plannedForms: [], createdAt: nowIso(), createdBy: actor.person }
+  const op: Operation = { id: uid(), ref: `DCO-${date}`, date, facility: FACILITY, kitchen: KITCHEN, contractor: CONTRACTOR, ramadan, sessions: meals.map((meal) => ({ meal, menu: sessionMenu(db, date, meal), demand: [], final: false })), status: "Planning", plannedForms: [], createdAt: nowIso(), createdBy: actor.person }
   updateEngine((e) => audit(e, actor, "operation", op.id, op.ref, "Daily Catering Operation created", { comment: `${op.kitchen} · ${meals.join(", ")}` }))
   return { ...db, operations: [op, ...db.operations] }
 }
@@ -297,7 +324,8 @@ export const demandAdjusted = (s: Session) => s.demand.some((d) => d.adjust)
 const patchOp = (db: CateringDb, id: string, f: (o: Operation) => Operation): CateringDb => ({ ...db, operations: db.operations.map((o) => (o.id === id ? f(o) : o)) })
 export function loadDemand(db: CateringDb, opId: string, meal: Meal, actor: Actor): CateringDb {
   // Reload keeps the manual adjustments of lines that still exist.
-  return patchOp(db, opId, (o) => ({ ...o, sessions: o.sessions.map((s) => (s.meal === meal ? { ...s, demand: demandFrom(db).map((d) => ({ ...d, adjust: s.demand.find((x) => x.ward === d.ward && x.dietId === d.dietId)?.adjust })), demandAt: nowIso(), demandBy: actor.person } : s)) }))
+  const date = db.operations.find((o) => o.id === opId)?.date || todayIso()
+  return patchOp(db, opId, (o) => ({ ...o, sessions: o.sessions.map((s) => (s.meal === meal ? { ...s, menu: sessionMenu(db, date, meal), demand: demandFrom(db).map((d) => ({ ...d, adjust: s.demand.find((x) => x.ward === d.ward && x.dietId === d.dietId)?.adjust })), dishDemand: dishDemandFrom(db, date, meal), demandAt: nowIso(), demandBy: actor.person } : s)) }))
 }
 /** Manual +/- trays on one ward × diet line (before the demand is finalized). */
 export function adjustDemand(db: CateringDb, opId: string, meal: Meal, ward: string, dietId: string, delta: number): CateringDb {
@@ -319,6 +347,11 @@ export const setFinal = (db: CateringDb, opId: string, meal: Meal, mtRecordId: s
 
 /** Dishes on one patient's tray: the session menu filtered by diet and allergies, or their selection. */
 export function trayItems(db: CateringDb, p: Patient, s: Session, date: string): string[] {
+  const md = menuDayFor(db, date, s.meal)
+  if (md) {
+    const sel = selectionOf(db, date, s.meal, p.id)
+    return sel && (sel.status === "Selected" || sel.status === "Default") && !choiceError(p, md, sel.items) ? sel.items : defaultsFor(p, md)
+  }
   const diet = dietOf(p.dietId)!
   const fit = s.menu.filter((id) => {
     const r = recipeOf(id)
@@ -349,12 +382,178 @@ export function planSession(db: CateringDb, op: Operation, s: Session, actor: Ac
     const trays = out.trays.filter((t) => t.opId === op.id && t.meal === s.meal && t.items.includes(rid))
     // Manual demand adjustments add (or remove) portions for the diets this dish suits.
     const extra = s.demand.reduce((n, d) => n + (d.adjust && allowed(recipeOf(rid)!, dietOf(d.dietId)!) ? d.adjust : 0), 0)
-    const qty = Math.max(0, trays.length + extra)
+    // Companion meals are counted per dish (they have no patient tray).
+    const companions = out.selections.filter((x) => x.date === op.date && x.meal === s.meal && x.companion && ["Selected", "Default"].includes(x.status) && x.items.includes(rid)).length
+    const chosen = trays.filter((t) => selectionOf(out, op.date, s.meal, t.patientId)?.status === "Selected").length
+    const base = Math.max(0, trays.length + extra + companions)
+    const qty = Math.ceil(base * (1 + (foodConfig().bufferPct || 0) / 100))
     if (!qty) return
     let ref: string
     ;[ref, out] = next(out, "BAT")
     const station = recipeOf(rid)!.category === "Salad" || recipeOf(rid)!.category === "Dessert" ? "Cold kitchen" : "Hot kitchen"
-    out = { ...out, batches: [...out.batches, { id: uid(), ref, opId: op.id, date: op.date, meal: s.meal, recipeId: rid, dietIds: [...new Set([...trays.map((t) => t.dietId), ...s.demand.filter((d) => (d.adjust || 0) > 0 && allowed(recipeOf(rid)!, dietOf(d.dietId)!)).map((d) => d.dietId)])], qty, chef: "Chef Ramesh Kumar", station, status: "To Prepare", issued: [], history: [{ at: nowIso(), by: actor.person, text: `Planned · ${qty} portions${extra ? ` (${extra > 0 ? "+" : ""}${extra} manual adjustment)` : ""}` }] }] }
+    out = { ...out, batches: [...out.batches, { id: uid(), ref, opId: op.id, date: op.date, meal: s.meal, recipeId: rid, dietIds: [...new Set([...trays.map((t) => t.dietId), ...s.demand.filter((d) => (d.adjust || 0) > 0 && allowed(recipeOf(rid)!, dietOf(d.dietId)!)).map((d) => d.dietId)])], qty, fromChoices: menuDayFor(out, op.date, s.meal) ? chosen : undefined, fromDefaults: menuDayFor(out, op.date, s.meal) ? trays.length - chosen + companions : undefined, chef: "Chef Ramesh Kumar", station, status: "To Prepare", issued: [], history: [{ at: nowIso(), by: actor.person, text: `Planned · ${qty} portions${extra ? ` (${extra > 0 ? "+" : ""}${extra} manual adjustment)` : ""}${qty > base ? ` · incl. ${qty - base} buffer` : ""}` }] }] }
+  })
+  // Each selection points at its tray; the audit log keeps the selection → tray → batch link.
+  const md = menuDayFor(out, op.date, s.meal)
+  if (md) {
+    const trays = out.trays.filter((t) => t.opId === op.id && t.meal === s.meal)
+    out = { ...out, selections: out.selections.map((x) => (x.date === op.date && x.meal === s.meal && !x.companion ? { ...x, trayId: trays.find((t) => t.patientId === x.patientId)?.id } : x)) }
+    const batches = out.batches.filter((b) => b.opId === op.id && b.meal === s.meal)
+    updateEngine((e) => audit(e, actor, "operation", op.id, op.ref, `Selections linked · ${s.meal}`, { comment: `${trays.filter((t) => t.items.length).length} trays from ${out.selections.filter((x) => x.date === op.date && x.meal === s.meal && x.status === "Selected").length} choices + defaults → ${batches.map((b) => `${b.ref} ${recipeOf(b.recipeId)?.name} ${b.qty}`).join(", ")}` }))
+  }
+  return out
+}
+
+/* ───────────── Selective menu: options, defaults, cut-off ───────────── */
+/** The approved menu options for a date and meal, if any (otherwise trays follow the cycle menu). */
+export const menuDayFor = (db: CateringDb, date: string, meal: Meal) => (db.menuDays || []).find((m) => m.cycleDay === cycleDay(date) && m.meal === meal && m.status === "Approved")
+export const menuDraft = (db: CateringDb, day: number, meal: Meal) => (db.menuDays || []).find((m) => m.cycleDay === day && m.meal === meal)
+/** Dishes a session cooks from: every dish of the approved options, else the cycle menu. */
+export function sessionMenu(db: CateringDb, date: string, meal: Meal): string[] {
+  const md = menuDayFor(db, date, meal)
+  return md ? [...new Set(md.courses.flatMap((c) => c.dishes))] : menuFor(date, meal)
+}
+/** Companions eat from the normal diet and have no allergy on record. */
+const companionOf = (p: Patient): Patient => ({ ...p, dietId: "normal", allergies: [] })
+/** The options a patient may see: each course filtered by their diet and allergies. */
+export function optionsFor(p: Patient, md: MenuDay, companion = false): MenuCourse[] {
+  const who = companion ? companionOf(p) : p
+  const diet = dietOf(who.dietId)!
+  return md.courses.map((c) => ({ ...c, dishes: c.dishes.filter((id) => { const r = recipeOf(id); return r && allowed(r, diet) && !r.allergens.some((a) => who.allergies.includes(a)) }) })).filter((c) => c.dishes.length)
+}
+/** Dishes served when the patient does not choose: the course default when allowed, else the first allowed options. */
+export function defaultsFor(p: Patient, md: MenuDay, companion = false): string[] {
+  return optionsFor(p, md, companion).flatMap((c) => {
+    const first = c.defaultDish && c.dishes.includes(c.defaultDish) ? [c.defaultDish] : []
+    return [...first, ...c.dishes.filter((d) => !first.includes(d))].slice(0, Math.max(1, c.choose))
+  })
+}
+/** Why a set of dishes is not a valid choice for this patient, or "". */
+export function choiceError(p: Patient, md: MenuDay, items: string[], companion = false): string {
+  const opts = optionsFor(p, md, companion)
+  const off = items.find((id) => !opts.some((c) => c.dishes.includes(id)))
+  if (off) return `${recipeOf(off)?.name || off} is not allowed for ${companion ? "the companion" : dietOf(p.dietId)?.name}${!companion && recipeOf(off)?.allergens.some((a) => p.allergies.includes(a)) ? " (allergy)" : ""}`
+  const over = opts.find((c) => items.filter((id) => c.dishes.includes(id)).length > c.choose)
+  return over ? `${over.course}: choose ${over.choose}` : ""
+}
+export const selectionOf = (db: CateringDb, date: string, meal: Meal, patientId: string, companion = false) => db.selections.find((x) => x.date === date && x.meal === meal && x.patientId === patientId && Boolean(x.companion) === companion)
+/** When the menu round for a meal closes (the evening before for breakfast by default). */
+export function cutoffAt(date: string, meal: Meal): Date {
+  const c = foodConfig().cutoffs[meal] || { time: "10:00" }
+  const [h, m] = c.time.split(":").map(Number)
+  const d = new Date(`${date}T00:00:00`)
+  if (c.dayBefore) d.setDate(d.getDate() - 1)
+  d.setHours(h || 0, m || 0, 0, 0)
+  return d
+}
+/** Whether selections for a meal are locked: a demo override, else the clock. */
+export function cutoffClosed(db: CateringDb, date: string, meal: Meal): boolean {
+  const o = db.cutoffOverride?.[menuKey(date, meal)]
+  return o ? o === "closed" : Date.now() >= cutoffAt(date, meal).getTime()
+}
+export const cutoffApplied = (db: CateringDb, date: string, meal: Meal) => (db.cutoffDone || []).includes(menuKey(date, meal))
+export function setCutoffOverride(db: CateringDb, date: string, meal: Meal, v: "open" | "closed"): CateringDb {
+  const key = menuKey(date, meal)
+  return { ...db, cutoffOverride: { ...(db.cutoffOverride || {}), [key]: v }, cutoffDone: v === "open" ? (db.cutoffDone || []).filter((k) => k !== key) : db.cutoffDone }
+}
+/** Saves a patient's (or companion's) choice. Returns an error when locked, not allowed, or the role may not choose. */
+export function saveSelection(db: CateringDb, date: string, meal: Meal, patientId: string, patch: { items?: string[]; status?: SelectionStatus; reason?: string; notes?: string; companion?: boolean; channel?: SelectionChannel }, actor: Actor): [CateringDb, string] {
+  const p = db.patients.find((x) => x.id === patientId)
+  if (!p) return [db, "Patient not found"]
+  const channel = patch.channel || CHOOSERS[actor.role]
+  if (!channel) return [db, `${actor.role} can't change a patient's selection`]
+  const md = menuDayFor(db, date, meal)
+  if (!md) return [db, `No approved menu options for ${meal} — ask the Head Chef and Clinical Dietitian`]
+  if (cutoffClosed(db, date, meal) && channel !== "Dietitian override") return [db, `${meal} selections are locked after the cut-off`]
+  if (channel === "Dietitian override" && !(patch.notes || "").trim() && patch.status !== "Not distributed") return [db, "Give the clinical reason for the override"]
+  if (p.status !== "Admitted" || p.npo) return [db, p.npo ? "NPO — no oral tray" : "Patient is not admitted"]
+  const status = patch.status || "Selected"
+  const items = status === "Selected" ? patch.items || [] : []
+  if (status === "Selected") {
+    if (!items.length) return [db, "Pick at least one dish"]
+    const err = choiceError(p, md, items, patch.companion)
+    if (err) return [db, err]
+  }
+  const cur = selectionOf(db, date, meal, patientId, Boolean(patch.companion))
+  const next: Selection = { ...(cur || { id: uid(), date, meal, patientId }), status, items, reason: status === "Selected" ? undefined : patch.reason, notes: patch.notes, companion: patch.companion || undefined, channel, by: actor.person, role: actor.role, at: nowIso(), invalidated: undefined }
+  const out = { ...db, selections: cur ? db.selections.map((x) => (x.id === cur.id ? next : x)) : [...db.selections, next] }
+  logEvent("menu.selected", `${p.room} ${meal}${patch.companion ? " (companion)" : ""}: ${status === "Selected" ? items.map((id) => recipeOf(id)?.name).join(", ") : `not collected · ${patch.reason}`}`, actor, [`${channel}${patch.notes ? ` · ${patch.notes}` : ""}`], { type: "selection", id: next.id, ref: p.mrn })
+  return [out, ""]
+}
+/**
+ * At the cut-off: every eligible patient without a choice gets the diet defaults (reason kept for F&N-SMR),
+ * NPO / discharged patients lose their selection, and the meal locks. Runs once per date and meal.
+ * Returns the defaulted selections so the caller can file F&N-SMR and notify.
+ */
+export function applyCutoff(db: CateringDb, date: string, meal: Meal, actor: Actor): [CateringDb, Selection[]] {
+  const md = menuDayFor(db, date, meal)
+  const key = menuKey(date, meal)
+  if (!md || cutoffApplied(db, date, meal)) return [db, []]
+  let selections = [...db.selections]
+  const defaulted: Selection[] = []
+  const put = (sel: Selection) => (selections = selections.some((x) => x.id === sel.id) ? selections.map((x) => (x.id === sel.id ? sel : x)) : [...selections, sel])
+  db.patients.forEach((p) => {
+    ;[false, ...(p.companion ? [true] : [])].forEach((companion) => {
+      const cur = selections.find((x) => x.date === date && x.meal === meal && x.patientId === p.id && Boolean(x.companion) === companion)
+      const base = cur || { id: uid(), date, meal, patientId: p.id, status: "Pending" as SelectionStatus, items: [], companion: companion || undefined }
+      // Discharged: no meal; NPO: no patient tray (the companion still eats).
+      if (p.status !== "Admitted" || (p.npo && !companion)) return put({ ...base, status: "Not eligible", items: [], reason: p.status !== "Admitted" ? "Discharge" : "NPO", at: nowIso() })
+      if (cur?.status === "Selected" && !choiceError(p, md, cur.items, companion)) return
+      const sel: Selection = { ...base, status: "Default", items: defaultsFor(p, md, companion), reason: cur?.reason || (cur?.status === "Declined" ? "Declined" : cur?.status === "Selected" ? "Choice no longer allowed" : "Other"), notes: cur?.reason ? cur.notes : cur?.notes || "No selection by the cut-off", channel: "Default at cut-off", by: actor.person, role: actor.role, at: nowIso() }
+      put(sel)
+      defaulted.push(sel)
+    })
+  })
+  return [{ ...db, selections, cutoffDone: [...(db.cutoffDone || []), key] }, defaulted]
+}
+/** Per-dish demand: each patient's choice (or the diet defaults) by ward, plus companion meals. */
+export function dishDemandFrom(db: CateringDb, date: string, meal: Meal): DishDemand[] | undefined {
+  const md = menuDayFor(db, date, meal)
+  if (!md) return undefined
+  const rows = new Map<string, DishDemand>()
+  const add = (rid: string, ward: string, chosen: boolean) => {
+    const k = `${rid}|${ward}`
+    const r = rows.get(k) || { recipeId: rid, ward, chosen: 0, defaults: 0 }
+    if (chosen) r.chosen++
+    else r.defaults++
+    rows.set(k, r)
+  }
+  db.patients.filter((p) => p.status === "Admitted").forEach((p) => {
+    ;[false, ...(p.companion ? [true] : [])].forEach((companion) => {
+      if (p.npo && !companion) return
+      const sel = selectionOf(db, date, meal, p.id, companion)
+      const ok = sel?.status === "Selected" && !choiceError(p, md, sel.items, companion)
+      const items = ok ? sel!.items : sel?.status === "Default" ? sel.items : defaultsFor(p, md, companion)
+      items.forEach((rid) => add(rid, p.ward, ok))
+    })
+  })
+  return [...rows.values()].sort((a, b) => a.recipeId.localeCompare(b.recipeId) || a.ward.localeCompare(b.ward))
+}
+/** After a diet / allergy / NPO / discharge change: re-check today's selections; replace dishes no longer allowed. */
+function revalidateSelections(db: CateringDb, p: Patient, changes: string[], actor: Actor, today: string): CateringDb {
+  let out = db
+  db.selections.filter((x) => x.patientId === p.id && x.date === today && ["Selected", "Default", "Pending", "Not distributed", "Declined"].includes(x.status)).forEach((sel) => {
+    const md = menuDayFor(out, today, sel.meal)
+    if (!md) return
+    let next: Selection | null = null
+    let why = ""
+    if (p.status !== "Admitted" || (p.npo && !sel.companion)) {
+      next = { ...sel, status: "Not eligible", items: [], reason: p.npo ? "NPO" : "Discharge", invalidated: changes.join(" · ") }
+      why = p.npo ? "NPO — selection removed" : "Discharged — selection removed"
+    } else if (["Selected", "Default"].includes(sel.status) && choiceError(p, md, sel.items, sel.companion)) {
+      const keep = sel.items.filter((id) => !choiceError(p, md, [id], sel.companion))
+      const opts = optionsFor(p, md, sel.companion)
+      const defs = defaultsFor(p, md, sel.companion)
+      const items = [...keep, ...defs.filter((d) => { const c = opts.find((o) => o.dishes.includes(d)); return c && keep.filter((k) => c.dishes.includes(k)).length < c.choose })]
+      const gone = sel.items.filter((id) => !keep.includes(id)).map((id) => recipeOf(id)?.name)
+      next = { ...sel, items, invalidated: `${gone.join(", ")} no longer allowed (${changes.join(" · ")}) — replaced with the diet default` }
+      why = next.invalidated!
+    }
+    if (!next) return
+    const n = next
+    out = { ...out, selections: out.selections.map((x) => (x.id === n.id ? n : x)) }
+    updateEngine((e) => [FOOD_SERVER, "Nutrition Supervisor"].reduce((m, r) => notify(m, r, "task", `Menu selection changed · ${p.room} ${sel.meal}: ${why}`, { type: "operation", id: today }), e))
+    logEvent("menu.selection_invalidated", `${p.room} ${sel.meal}: ${why}`, actor, ["Food Server and Nutrition Supervisor notified"], { type: "selection", id: sel.id, ref: p.mrn })
   })
   return out
 }
@@ -477,6 +676,7 @@ export function changeDiet(db: CateringDb, patientId: string, patch: Partial<Pic
   if (!changes.length) return [db, []]
   const np: Patient = { ...p, ...patch, history: [...p.history, { at: nowIso(), by: `${actor.person} (${actor.role})`, change: changes.join(" · ") }] }
   let out: CateringDb = { ...db, patients: db.patients.map((x) => (x.id === p.id ? np : x)) }
+  out = revalidateSelections(out, np, changes, actor, today)
   const effects: string[] = []
   const op = operationFor(out, today)
   if (op?.status === "Released") {
@@ -485,7 +685,7 @@ export function changeDiet(db: CateringDb, patientId: string, patch: Partial<Pic
       const tray = out.trays.find((t) => t.opId === op.id && t.meal === s.meal && t.patientId === p.id)
       const gone = tray && ["Dispatched", "Delivered", "Collected", "Not served"].includes(tray.status)
       if (gone) return
-      out = patchOp(out, op.id, (o) => ({ ...o, sessions: o.sessions.map((x) => (x.meal === s.meal ? { ...x, demand: demandFrom(out) } : x)) }))
+      out = patchOp(out, op.id, (o) => ({ ...o, sessions: o.sessions.map((x) => (x.meal === s.meal ? { ...x, demand: demandFrom(out), dishDemand: dishDemandFrom(out, op.date, s.meal) } : x)) }))
       const leaving = np.status !== "Admitted"
       const items = np.npo || leaving ? [] : trayItems(out, np, s, op.date)
       const status: TrayStatus = leaving ? "Cancelled" : np.npo ? "Not eligible" : "Planned"
@@ -535,7 +735,11 @@ export function scanAssemble(db: CateringDb, trayId: string, patientLabel: strin
   const t = db.trays.find((x) => x.id === trayId)!
   const p = db.patients.find((x) => x.id === t.patientId)!
   const err = (m: string): [CateringDb, string] => {
-    updateEngine((e) => audit(e, actor, "patient", p.id, p.label, "Tray line scan blocked", { comment: m }))
+    updateEngine((e) => {
+      const n = audit(e, actor, "patient", p.id, p.label, "Tray line scan blocked", { comment: m })
+      // Any mismatch at the tray line opens a corrective action (one per tray).
+      return ensureNcr(n, { key: `trayline:${t.id}`, dept: "food", source: { kind: "manual", id: t.id, ref: `${t.meal} ${t.room}`, label: "Tray line scan" }, location: `${t.ward} · ${t.room}`, category: "Tray line", severity: m.startsWith("Allergy") ? "Critical" : "Major", description: `Tray line mismatch · ${t.room} ${t.meal}: ${m}`, ownerRole: TRAY_LINE, verifierRoles: ["Nutrition Supervisor"] }, actor)[1]
+    })
     return [{ ...db, trays: db.trays.map((x) => (x.id === t.id ? { ...x, history: [...x.history, { at: nowIso(), by: actor.person, text: `Scan blocked · ${m}` }] } : x)) }, m]
   }
   if (patientLabel.trim() && patientLabel.trim() !== p.mrn && patientLabel.trim() !== p.room) return err(`Label ${patientLabel} does not match ${p.label} (${p.mrn})`)
@@ -545,6 +749,13 @@ export function scanAssemble(db: CateringDb, trayId: string, patientLabel: strin
   const diet = dietOf(p.dietId)!
   const off = scanned.map(recipeOf).find((r) => r && !allowed(r, diet))
   if (off) return err(`${off.name} is not allowed on ${diet.name}`)
+  // With menu options, the tray must carry exactly the patient's choice (or the diet default).
+  if (menuDayFor(db, t.date, t.meal)) {
+    const extra = scanned.find((id) => !t.items.includes(id))
+    if (extra) return err(`${recipeOf(extra)?.name} is not on ${p.room}'s selection (${t.items.map((id) => recipeOf(id)?.name).join(", ")})`)
+    const missing = t.items.find((id) => !scanned.includes(id))
+    if (missing) return err(`Missing ${recipeOf(missing)?.name} from ${p.room}'s selection`)
+  }
   return [{ ...db, trays: db.trays.map((x) => (x.id === t.id ? { ...x, items: scanned, scanned, status: "Assembled", history: [...x.history, { at: nowIso(), by: actor.person, text: `Assembled · labels scanned (${scanned.map((id) => recipeOf(id)?.name).join(", ")})` }] } : x)) }, ""]
 }
 /** Ward Nurse acknowledges a tray that was not delivered (v2 §2.6). */

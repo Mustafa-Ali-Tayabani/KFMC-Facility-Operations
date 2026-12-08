@@ -1,3 +1,4 @@
+import { PatientMenuPage } from "./MenuSelectionViews"
 import { migrateRoleNames } from "./food-config"
 migrateRoleNames()
 import { officialTitle } from "./housing-data"
@@ -263,6 +264,8 @@ export default function App() {
     persist({ role: next.role, mode: nextMode, dept: next.dept })
   }
 
+  // Patient self-service menu page (QR on the bed): no login, tied to bed + MRN.
+  if (window.location.hash.startsWith("#patient-menu")) return <PatientMenuPage />
   if (mode === "entry") return <Entry onOpen={(d) => openLogin(d)} />
   if (mode === "login") {
     const login = <Login dept={dept} kind={loginKind} onKind={setLoginKind} onDept={(d) => openLogin(d, loginKind)} onBack={() => setMode("entry")} onSuccess={completeLogin} />

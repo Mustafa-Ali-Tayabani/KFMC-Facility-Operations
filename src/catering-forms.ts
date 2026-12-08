@@ -28,7 +28,15 @@ import {
   type Trolley,
   type Batch,
   batchChecks,
+  WARDS,
+  applyCutoff,
+  cutoffAt,
+  cutoffClosed,
+  loadDemand,
+  menuDayFor,
+  type Selection,
 } from "./catering-data"
+import { logEvent } from "./event-log"
 
 /** Files a form record produced by the operation, signed by the actor when their role fills the form. */
 export function fileFormRecord(templateId: string, header: Record<string, string>, values: Record<string, string>, extraRows: Record<number, string[]>, actor: Actor, remarks = ""): FormRecord {
@@ -54,6 +62,18 @@ export function fileFormRecord(templateId: string, header: Record<string, string
 
 /** Diet Technician finalizes demand → Meal Traceability (F&N-MT) record with the ward × diet counts. */
 export function finalizeDemand(opId: string, meal: Meal, actor: Actor): string {
+  const op = loadCatering().operations.find((o) => o.id === opId)!
+  const s = op.sessions.find((x) => x.meal === meal)!
+  // With menu options, demand is frozen only after the menu round closes; then defaults are applied and counts reloaded.
+  if (menuDayFor(loadCatering(), op.date, meal)) {
+    if (!cutoffClosed(loadCatering(), op.date, meal)) return `The ${meal} menu round is open until ${cutoffAt(op.date, meal).toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" })} — finalize after the cut-off`
+    closeMenuRound(op.date, meal, actor)
+    updateCatering((db) => loadDemand(db, opId, meal, actor))
+    return finalizeLoaded(opId, meal, actor)
+  }
+  return finalizeLoaded(opId, meal, actor)
+}
+function finalizeLoaded(opId: string, meal: Meal, actor: Actor): string {
   const op = loadCatering().operations.find((o) => o.id === opId)!
   const s = op.sessions.find((x) => x.meal === meal)!
   if (!s.demand.length) return "Load the demand first"
@@ -322,4 +342,43 @@ export function demoFillReadings(batches: Batch[]): number {
   })
   window.dispatchEvent(new StorageEvent("storage", { key: formsKey }))
   return touched.size
+}
+
+/* ───────────── Selective menu: cut-off ───────────── */
+const SMR_REASON: Record<string, string> = { Sleep: "Sleep", "Not available": "Not available", Discharge: "Discharge", NPO: "NPO", Declined: "Others", Other: "Others" }
+/**
+ * Closes the menu round for a meal (once): defaults for everyone who did not choose, one F&N-SMR per ward
+ * with the reasons, and the Nutrition Supervisor notified for corrective action. Returns the number defaulted.
+ */
+export function closeMenuRound(date: string, meal: Meal, actor: Actor): number {
+  let defaulted: Selection[] = []
+  updateCatering((db) => {
+    const [out, d] = applyCutoff(db, date, meal, actor)
+    defaulted = d
+    return out
+  })
+  const cat = loadCatering()
+  if (!cutoffClosed(cat, date, meal) || !menuDayFor(cat, date, meal)) return 0
+  const smr: Record<string, string> = {}
+  WARDS.forEach((ward) => {
+    const rows = defaulted.filter((x) => cat.patients.find((p) => p.id === x.patientId)?.ward === ward)
+    if (!rows.length) return
+    const values: Record<string, string> = {}
+    const rooms: string[] = []
+    rows.forEach((x, r) => {
+      const p = cat.patients.find((q) => q.id === x.patientId)!
+      rooms.push(`${p.room}${x.companion ? " (companion)" : ""}`)
+      Object.entries({ patient: p.label, file: p.mrn, reason: SMR_REASON[x.reason || "Other"] || "Others", notes: [meal, x.reason === "Declined" ? "Declined" : "", x.notes || "", "diet default served"].filter(Boolean).join(" · ") }).forEach(([k, v]) => (values[`0:${r}:${k}`] = v))
+    })
+    const rec = fileFormRecord("selective-menu", { hospital: FACILITY, ward, date }, values, { 0: rooms }, actor, `${meal} menu round closed at the cut-off`)
+    rows.forEach((x) => (smr[x.id] = rec.id))
+  })
+  if (Object.keys(smr).length) updateCatering((db) => ({ ...db, selections: db.selections.map((x) => (smr[x.id] ? { ...x, smrRecordId: smr[x.id] } : x)) }))
+  if (defaulted.length) updateEngine((e) => notify(e, "Nutrition Supervisor", "task", `${meal} menu round closed · ${defaulted.length} patient${defaulted.length === 1 ? "" : "s"} on the diet default — reasons filed on F&N-SMR for corrective action`, { type: "operation", id: date }))
+  defaulted.forEach((x) => {
+    const p = cat.patients.find((q) => q.id === x.patientId)!
+    logEvent("menu.defaulted", `${p.room} ${meal}${x.companion ? " (companion)" : ""}: diet default · ${x.reason}`, actor, ["F&N-SMR filed for the Nutrition Supervisor"], { type: "selection", id: x.id, ref: p.mrn })
+  })
+  logEvent("menu.cutoff_reached", `${meal} ${date}: menu round closed`, actor, [`${defaulted.length} defaulted`, `${Object.values(smr).filter((v, i, a) => a.indexOf(v) === i).length} F&N-SMR filed`])
+  return defaulted.length
 }

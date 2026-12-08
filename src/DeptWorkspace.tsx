@@ -251,7 +251,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     : active === "Trays & Distribution" ? <TraysView key={role} {...ctx} />
     : active === "Catering Report" ? <CateringReport key={role} {...ctx} />
     : active === "Patients & Diets" ? <PatientsView key={role} {...ctx} />
-    : active === "Menus & Recipes" ? <MenusView />
+    : active === "Menus & Recipes" ? <MenusView {...ctx} />
     : active === "Stores & Inventory" ? <StoresView key={role} {...ctx} />
     : active === "Monitoring Centre" ? <MonitoringCentre key={role} {...ctx} />
     : active === "Equipment & Calibration" ? <EquipmentRegister />

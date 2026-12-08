@@ -3,6 +3,7 @@
  * Housekeeping People Master (5.0), the cross-department event log (5.1–5.4), overdue sign-offs (section 1)
  * and the two KFMC role flags (section 3).
  */
+import { MenuSettings } from "./MenuSelectionViews"
 import { useEffect, useMemo, useState } from "react"
 import Icon from "./Icon"
 import { t as tr } from "./i18n"
@@ -182,6 +183,7 @@ export function FoodSettings({ actor }: { actor: Actor }) {
         <label className="hs-field">{tr("Extract amount needing the Executive Director (SAR)")}<input type="number" disabled={!edit} value={threshold} onChange={(e) => setThreshold(e.target.value)} onBlur={() => Number(threshold) !== c.execThreshold && setFoodConfig({ execThreshold: Number(threshold) || 0 })} /></label>
         {!edit && <p className="ops-muted">{tr("Read only — the KFMC Food Safety Section sets these flags.")}</p>}
       </article>
+      <MenuSettings edit={edit} />
       <article className="ops-panel">
         <span className="eyebrow">{tr("Form ownership matrix")}</span>
         <div className="forms-table-wrap"><table className="hs-table compact">

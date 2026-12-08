@@ -9,9 +9,16 @@ export type FoodConfig = {
   mergeFso: boolean
   /** Extract amount above which the Executive Director of Operations must approve (SAR). Pending KFMC. */
   execThreshold: number
+  /** Selective-menu cut-off per meal (HH:MM; dayBefore = the evening before). Pending KFMC confirmation. */
+  cutoffs: Record<string, { time: string; dayBefore?: boolean }>
+  /** Extra portions cooked on top of the finalized selections (%). */
+  bufferPct: number
+  /** Patients may choose their own meal from a QR code on the bed. */
+  patientQr: boolean
 }
 const KEY = "kfmc-food-config"
-export const defaultFoodConfig: FoodConfig = { cafeteriaSupervisor: true, mergeFso: false, execThreshold: 1000000 }
+export const defaultCutoffs: FoodConfig["cutoffs"] = { Breakfast: { time: "20:00", dayBefore: true }, Lunch: { time: "10:00" }, Dinner: { time: "15:00" }, Iftar: { time: "13:00" }, Sahoor: { time: "22:00", dayBefore: true } }
+export const defaultFoodConfig: FoodConfig = { cafeteriaSupervisor: true, mergeFso: false, execThreshold: 1000000, cutoffs: defaultCutoffs, bufferPct: 0, patientQr: false }
 export function foodConfig(): FoodConfig {
   try {
     return { ...defaultFoodConfig, ...JSON.parse(localStorage.getItem(KEY) || "{}") }
@@ -23,6 +30,11 @@ export function foodConfig(): FoodConfig {
 export function setFoodConfig(patch: Partial<FoodConfig>) {
   localStorage.setItem(KEY, JSON.stringify({ ...foodConfig(), ...patch }))
   window.location.reload()
+}
+/** Saves settings that don't change roles or chains (cut-offs, buffer, QR) without a reload. */
+export function saveFoodConfig(patch: Partial<FoodConfig>) {
+  localStorage.setItem(KEY, JSON.stringify({ ...foodConfig(), ...patch }))
+  window.dispatchEvent(new Event("kfmc-food-config"))
 }
 
 /* Roles (section 3). Owners fill forms; followers note, review, approve. */

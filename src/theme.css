@@ -686,3 +686,14 @@ tr.ct-blocked td { background: #fff6f5; }
 .ct-sensor h2 { display: flex; align-items: center; gap: 8px; }
 .pm-feedback { padding: 14px; border-radius: 14px; background: #fffaf0; border: 1px solid #f3dca5; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
 .pm-feedback h3 { margin: 0; }
+
+/* Support Services dashboard: section headings clear of the cards, flat department accent, even spacing. */
+.ops-shell .exd-section { margin: 0 0 28px; }
+.ops-shell .exd-section .exec-h { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; line-height: 1.4; }
+.ops-shell .exd-section .exec-h::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--dept); flex: none; }
+.ops-shell .exd-section .ops-metrics { margin: 0; }
+.ops-shell .exd-section .ops-metrics button { border-top: 1px solid var(--line, #e4e7ec); position: relative; overflow: hidden; text-align: start; }
+.ops-shell .exd-section .ops-metrics button::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--dept); }
+[dir="rtl"] .ops-shell .exd-section .ops-metrics button::before { inset: 0 0 0 auto; }
+.ops-shell .exd-section .ops-metrics button:hover { border-color: var(--dept); }
+.hs-dash > .ops-panel + .ops-panel, .hs-dash > .exd-section + .ops-panel { margin-top: 20px; }

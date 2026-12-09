@@ -122,7 +122,7 @@ export function CommandDashboard({ ctx }: { ctx: Ctx }) {
       </div>
       <article className="ops-panel ss-red">
         <span className="eyebrow">{tr("Red list")}</span>
-        <h2>{red.length} {tr("items need management attention")}</h2>
+        <h2>{red.length} {tr(red.length === 1 ? "item needs management attention" : "items need management attention")}</h2>
         <div className="ss-redkinds">{kinds.map((k) => <button key={k} onClick={() => setDrill({ title: k, rows: red.filter((x) => x.kind === k).map(redRow) })}><b>{red.filter((x) => x.kind === k).length}</b> {tr(k)}</button>)}</div>
         <RedTable items={red.slice(0, 15)} ctx={ctx} />
         {!red.length && <p className="ops-muted">{tr("Nothing on the red list.")}</p>}

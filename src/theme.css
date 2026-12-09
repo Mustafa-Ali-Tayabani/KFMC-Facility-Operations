@@ -697,3 +697,10 @@ tr.ct-blocked td { background: #fff6f5; }
 [dir="rtl"] .ops-shell .exd-section .ops-metrics button::before { inset: 0 0 0 auto; }
 .ops-shell .exd-section .ops-metrics button:hover { border-color: var(--dept); }
 .hs-dash > .ops-panel + .ops-panel, .hs-dash > .exd-section + .ops-panel { margin-top: 20px; }
+
+/* Director dashboard: one even rhythm between every block. */
+.dash-stack { display: flex; flex-direction: column; gap: 28px; }
+.dash-stack > *, .dash-stack .hs-dash > *, .dash-stack .exd-section, .dash-stack .ops-panel { margin-top: 0; margin-bottom: 0; }
+.dash-stack .hs-dash, .dash-stack > div:has(> .ss-red) { display: flex; flex-direction: column; gap: 28px; }
+.dash-stack .exd-section .ops-metrics button.ops-panel { margin: 0; }
+.hs-table .hs-link:disabled { color: var(--ink, #101828); opacity: 1; cursor: default; text-decoration: none; }

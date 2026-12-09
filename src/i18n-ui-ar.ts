@@ -4229,4 +4229,5 @@ export const UI_AR: Record<string, string> = {
   "waits for the plan release": "ينتظر اعتماد الخطة",
   "All trays are closed — confirm the served counts for the extract": "أُغلقت جميع الصواني — أكّد أعداد الوجبات المقدّمة للمستخلص",
   "Not ready yet": "غير جاهز بعد",
+  "item needs management attention": "بند يحتاج إلى متابعة الإدارة",
 }

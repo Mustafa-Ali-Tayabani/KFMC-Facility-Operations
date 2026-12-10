@@ -89,7 +89,7 @@ export function DemoChip({ role, roleGroups, onRoleChange }: { role: string; rol
           <RoleSwitch role={role} roleGroups={roleGroups} onRoleChange={onRoleChange} />
           <label><small>{tr("Connection (simulate offline)")}</small><NetSwitch /></label>
           <div className="ui-menu-sep" />
-          <button className="danger" onClick={resetDemo}><Icon name="activity" size={16} />{tr("Reset demo data")}</button>
+          <button className="danger" onClick={resetDemo}><Icon name="reset" size={16} />{tr("Reset demo data")}</button>
         </div>
       )}
     </span>
@@ -123,8 +123,8 @@ export function UserMenu({ person, role, dept, roleGroups, onRoleChange, onSignO
           <header><strong>{person}</strong><small>{tr(role)}</small><small>{tr(dept)}</small></header>
           {demoMode() && <RoleSwitch role={role} roleGroups={roleGroups} onRoleChange={(r) => { setOpen(false); onRoleChange(r) }} />}
           {extra?.map((x) => <button key={x.label} role="menuitem" onClick={() => { setOpen(false); x.onClick() }}><Icon name={x.icon} size={16} />{tr(x.label)}</button>)}
-          {demoMode() && <button role="menuitem" onClick={resetDemo}><Icon name="activity" size={16} />{tr("Reset demo data")}</button>}
-          <button role="menuitem" data-bilingual onClick={() => { setOpen(false); setLang(getLang() === "ar" ? "en" : "ar") }}><Icon name="link" size={16} />{tr("Language")} · {getLang() === "ar" ? "English" : "العربية"}</button>
+          {demoMode() && <button role="menuitem" onClick={resetDemo}><Icon name="reset" size={16} />{tr("Reset demo data")}</button>}
+          <button role="menuitem" data-bilingual onClick={() => { setOpen(false); setLang(getLang() === "ar" ? "en" : "ar") }}><Icon name="globe" size={16} />{tr("Language")} · {getLang() === "ar" ? "English" : "العربية"}</button>
           <div className="ui-menu-sep" />
           <button role="menuitem" className="danger" onClick={onSignOut}><Icon name="logout" size={16} />{tr("Sign out")}</button>
         </div>

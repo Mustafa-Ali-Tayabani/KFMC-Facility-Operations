@@ -412,3 +412,43 @@ body { background: var(--canvas); color: var(--ink-900); }
 .report-metrics article { min-width: 0; }
 .reports-grid, .reports-grid.lower { grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); }
 .reports-grid > * { min-width: 0; }
+/* Account menu: readable secondary text, role picker fits the menu, roomier rows */
+.ops-shell .ops-sidebar-foot small, .ops-shell .ui-menu header small, .ops-shell .ui-menu label small, .ops-shell .ui-user-text small { color: var(--ink-500); }
+.ops-shell .ops-sidebar-foot > small { display: block; text-align: center; margin-block-start: 8px; }
+.ops-shell .ui-menu { padding: 12px; gap: 2px; box-sizing: border-box; }
+.ops-shell .ui-menu header { padding: 6px 10px 12px; margin-block-end: 6px; }
+.ops-shell .ui-menu header strong { font-size: 15px; line-height: 22px; }
+.ops-shell .ui-menu header small { font-size: 13px; line-height: 18px; }
+.ops-shell .ui-menu > label { padding: 8px 10px 10px; gap: 8px; }
+.ops-shell .ui-menu > label small { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.ops-shell .ui-menu .ui-select { inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; block-size: 44px; box-sizing: border-box; border-radius: var(--r-input); }
+.ops-shell .ui-menu > button { min-height: 44px; border-radius: var(--r-input); color: var(--ink-700); }
+.ops-shell .ui-menu > button svg { color: var(--ink-500); flex: none; }
+.ops-shell .ui-menu > button:hover { background: var(--kfmc-blue-050); color: var(--ink-900); }
+.ops-shell .ui-menu > button:hover svg { color: var(--kfmc-blue-600); }
+.ops-shell .ui-menu > button.danger, .ops-shell .ui-menu > button.danger svg { color: var(--bad-ink); }
+.ops-shell .ui-menu > button.danger:hover { background: var(--bad-bg); }
+.ui-user-btn[aria-expanded="true"] { background: var(--kfmc-blue-050); box-shadow: inset 0 0 0 1px var(--kfmc-blue-100); }
+.ui-user-btn:focus-visible { outline: 2px solid var(--kfmc-blue-600); outline-offset: 2px; }
+.ui-user-btn:focus:not(:focus-visible) { outline: none; }
+/* Mobile view (the phone frame sits inside a desktop window, so width media queries don't apply): one column */
+.ops-shell.ops-mobile :is(.ui-grid-3, .ui-grid-2) { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.ops-shell.ops-mobile .ui-span-2 { grid-column: auto; }
+.ops-shell.ops-mobile .ui-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ops-shell.ops-mobile .ui-kpi { padding: 16px; }
+.ops-shell.ops-mobile .ui-kpi-value, .ops-shell.ops-mobile .ui-kpi strong { font-size: 24px; line-height: 30px; }
+.ops-shell.ops-mobile .ui-col:has(> .ui-stat) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ops-shell.ops-mobile .ui-col > .ui-stat { padding: 16px; }
+.ops-shell.ops-mobile .ui-highlight { flex-wrap: wrap; }
+.ops-shell.ops-mobile .ui-highlight .ui-btn, .ops-shell.ops-mobile .ui-highlight button { inline-size: 100%; }
+.ui-panel-head { flex-wrap: wrap; gap: 8px 12px; }
+.ui-panel-head h2 { min-width: 0; }
+/* Tab bar: no stuck focus ring after a tap; content clears the bar */
+.ops-shell.ops-mobile .m-tab:focus:not(:focus-visible) { outline: none; box-shadow: none; }
+.ops-shell.ops-mobile .m-tab:focus-visible { outline: 2px solid var(--kfmc-blue-600); outline-offset: -2px; border-radius: 14px; }
+/* Mobile tab bar docked to the bottom edge (nothing shows underneath), room for the home indicator */
+.ops-shell.ops-mobile .m-tabbar { inset-inline: 0; inset-block-end: 0; height: auto; padding: 8px 10px 24px; border: 0; border-radius: 20px 20px 0 0; background: var(--surface); box-shadow: 0 -1px 0 var(--line), 0 -8px 24px rgba(20, 33, 43, .06); }
+.device-native .ops-shell.ops-mobile .m-tabbar { inset-block-end: 0; height: auto; padding-block-end: max(12px, env(safe-area-inset-bottom)); }
+/* A chart with no data yet stays compact */
+.ui-chart:has(.ui-chart-empty) { min-height: 0; }
+.ui-chart-empty { min-height: 96px; flex: none; }

@@ -4569,4 +4569,5 @@ export const UI_AR: Record<string, string> = {
   "Reset demo data (demo)": "إعادة ضبط بيانات العرض (عرض تجريبي)",
   "Messages": "الرسائل",
   "Search records, units, people…": "ابحث في السجلات والوحدات والأشخاص…",
+  "Day plan": "خطة اليوم",
 }

@@ -237,7 +237,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
   const FOOD_LABELS: Record<string, string> = { "My Tasks": "My forms today", "My Approvals": "Waiting for my signature" }
   const labelOf = (key: string) => (dept === "food" && FOOD_LABELS[key]) || NAV[key].label
   /** Short names for the phone's bottom tab bar. */
-  const TAB_SHORT: Record<string, string> = { Today: "Today", "My Ward": "My ward", "Menu Round": "Menu", Dashboard: "Home", "My Tasks": dept === "food" ? "Forms" : "Tasks", "My Approvals": "Sign-offs", "Trays & Distribution": "Trays", "Patients & Diets": "Patients", "Unit Work": "Make-ready", "Maintenance": "Repairs", Documents: "Documents", Notifications: "Alerts", Requests: "Requests", "Daily Operation": "Today", "Production Board": "Production", Calendar: "Calendar" }
+  const TAB_SHORT: Record<string, string> = { Today: "Today", "My Ward": "My ward", "Menu Round": "Menu", Dashboard: "Home", "My Tasks": dept === "food" ? "Forms" : "Tasks", "My Approvals": "Sign-offs", "Trays & Distribution": "Trays", "Patients & Diets": "Patients", "Unit Work": "Make-ready", "Maintenance": "Repairs", Documents: "Documents", Notifications: "Alerts", Requests: "Requests", "Daily Operation": "Day plan", "Production Board": "Production", Calendar: "Calendar" }
   const tabLabel = (key: string) => TAB_SHORT[key] || labelOf(key).replace(/^My /, "").split(" ")[0]
   const nav0 = NAV[active] || NAV.Dashboard
   const nav = { ...nav0, label: labelOf(nav0.key) }
@@ -373,7 +373,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
             </div>
           </div>
           <SideNav groups={groups} active={active} onSelect={(k) => { setActive(k); setNavOpen(false) }} labelOf={labelOf} iconOf={(k) => NAV[k].icon} badgeOf={badge} badTone={(k) => k === "My Approvals" || k === "Corrective Actions" || k === "Approvals Inbox"} rail={rail} onToggleRail={toggleRail}
-            user={<UserMenu card person={person} role={role} dept={info.name} roleGroups={roleGroups(dept)} onRoleChange={onRoleChange} onSignOut={onSignOut} extra={accounts.find((a) => a.role === role)?.apps.includes("mobile") ? [{ label: "Mobile view", icon: "phone", onClick: () => onSwitch("mobile") }] : []} />} />
+            user={<UserMenu card person={person} role={role} dept={info.name} roleGroups={roleGroups(dept)} onRoleChange={onRoleChange} onSignOut={onSignOut} extra={accounts.find((a) => a.role === role)?.apps.includes("mobile") ? [{ label: "Mobile view", icon: "mobile", onClick: () => onSwitch("mobile") }] : []} />} />
         </aside>
       )}
       <div className="ops-main">

@@ -1240,7 +1240,7 @@ export default function Operations({
             badgeOf={(m) => (m === "Photo Review" ? pending.length : 0)}
             rail={rail}
             onToggleRail={toggleRail}
-            user={<UserMenu card person={worker ? owner : person} role={role} dept={t("Housekeeping")} roleGroups={hkRoleGroups} onRoleChange={onRoleChange} onSignOut={onSignOut} extra={supervisor ? [{ label: "Mobile view", icon: "phone", onClick: () => onSwitch("mobile") }] : []} />}
+            user={<UserMenu card person={worker ? owner : person} role={role} dept={t("Housekeeping")} roleGroups={hkRoleGroups} onRoleChange={onRoleChange} onSignOut={onSignOut} extra={supervisor ? [{ label: "Mobile view", icon: "mobile", onClick: () => onSwitch("mobile") }] : []} />}
           />
         </aside>
       )}

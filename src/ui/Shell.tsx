@@ -5,7 +5,7 @@
  */
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react"
 import Icon, { type IconName } from "../Icon"
-import { t as tr } from "../i18n"
+import { getLang, setLang, t as tr } from "../i18n"
 import { demoMode } from "../ss-config"
 import { resetDemo } from "../SharedViews"
 import { NetSwitch } from "../TopbarTools"
@@ -20,14 +20,15 @@ export function useRail(): [boolean, () => void] {
 }
 
 export type NavGroup = { label: string; items: string[] }
-export function SideNav({ groups, active, onSelect, labelOf, iconOf, badgeOf, badTone, rail, onToggleRail, footer }: {
+export function SideNav({ groups, active, onSelect, labelOf, iconOf, badgeOf, badTone, rail, onToggleRail, footer, user }: {
   groups: NavGroup[]; active: string; onSelect: (k: string) => void; labelOf: (k: string) => string; iconOf: (k: string) => IconName
-  badgeOf: (k: string) => number; badTone?: (k: string) => boolean; rail: boolean; onToggleRail: () => void; footer?: ReactNode
+  badgeOf: (k: string) => number; badTone?: (k: string) => boolean; rail: boolean; onToggleRail: () => void; footer?: ReactNode; user?: ReactNode
 }) {
   const [closed, setClosed] = useState<Record<string, boolean>>(() => read("kfmc-ui-nav", {}))
   const toggle = (label: string) => { const next = { ...closed, [label]: !closed[label] }; setClosed(next); write("kfmc-ui-nav", next) }
   return (
     <>
+      <button type="button" className="ui-rail-toggle" aria-label={rail ? tr("Expand menu") : tr("Collapse menu")} title={rail ? tr("Expand menu") : tr("Collapse menu")} onClick={onToggleRail}><Icon name={rail ? "expand" : "collapse"} size={18} /></button>
       <nav aria-label={tr("Main menu")}>
         {groups.map((g) => {
           const isClosed = closed[g.label] && !g.items.includes(active)
@@ -55,8 +56,8 @@ export function SideNav({ groups, active, onSelect, labelOf, iconOf, badgeOf, ba
         })}
       </nav>
       <div className="ops-sidebar-foot">
+        {user}
         {!rail && <small>{footer ?? `${tr("Developed by QBS")} · v4.0`}</small>}
-        <button type="button" className="ui-rail-toggle" aria-label={rail ? tr("Expand menu") : tr("Collapse menu")} title={rail ? tr("Expand menu") : tr("Collapse menu")} onClick={onToggleRail}><Icon name={rail ? "expand" : "collapse"} size={18} /></button>
       </div>
     </>
   )
@@ -107,19 +108,23 @@ function RoleSwitch({ role, roleGroups, onRoleChange }: { role: string; roleGrou
 
 const initials = (p: string) => p.replace(/^(Dr\.|Eng\.|Chef) /, "").split(" ").map((s) => s[0]).slice(0, 2).join("")
 /** Avatar → name, role, department, Switch role and Reset (demo only), Mobile view, Sign out. */
-export function UserMenu({ person, role, dept, roleGroups, onRoleChange, onSignOut, extra }: { person: string; role: string; dept: string; roleGroups: RoleGroup[]; onRoleChange: (r: string) => void; onSignOut: () => void; extra?: { label: string; icon: IconName; onClick: () => void }[] }) {
+/** `card` is the sidebar user card (avatar, name, role, ⌄) whose menu opens upward; the default is the compact avatar button. */
+export function UserMenu({ person, role, dept, roleGroups, onRoleChange, onSignOut, extra, card }: { person: string; role: string; dept: string; roleGroups: RoleGroup[]; onRoleChange: (r: string) => void; onSignOut: () => void; extra?: { label: string; icon: IconName; onClick: () => void }[]; card?: boolean }) {
   const [open, setOpen, ref] = usePopover()
   return (
-    <span className="ui-pop-wrap" ref={ref}>
-      <button type="button" className="ui-avatar-btn" aria-haspopup="menu" aria-expanded={open} aria-label={`${person} · ${tr("Account")}`} onClick={() => setOpen(!open)}>
-        <span className="ui-avatar">{initials(person)}</span><Icon name="down" size={14} />
+    <span className={`ui-pop-wrap ${card ? "ui-user-card" : ""}`} ref={ref}>
+      <button type="button" className={card ? "ui-user-btn" : "ui-avatar-btn"} aria-haspopup="menu" aria-expanded={open} aria-label={`${person} · ${tr("Account")}`} title={card ? `${person} · ${tr(role)}` : undefined} onClick={() => setOpen(!open)}>
+        <span className="ui-avatar">{initials(person)}</span>
+        {card && <span className="ui-user-text"><strong>{person}</strong><small>{tr(role)}</small></span>}
+        <Icon name="down" size={14} />
       </button>
       {open && (
-        <div className="ui-menu" role="menu">
+        <div className={`ui-menu ${card ? "up" : ""}`} role="menu">
           <header><strong>{person}</strong><small>{tr(role)}</small><small>{tr(dept)}</small></header>
           {demoMode() && <RoleSwitch role={role} roleGroups={roleGroups} onRoleChange={(r) => { setOpen(false); onRoleChange(r) }} />}
           {extra?.map((x) => <button key={x.label} role="menuitem" onClick={() => { setOpen(false); x.onClick() }}><Icon name={x.icon} size={16} />{tr(x.label)}</button>)}
           {demoMode() && <button role="menuitem" onClick={resetDemo}><Icon name="activity" size={16} />{tr("Reset demo data")}</button>}
+          <button role="menuitem" data-bilingual onClick={() => { setOpen(false); setLang(getLang() === "ar" ? "en" : "ar") }}><Icon name="link" size={16} />{tr("Language")} · {getLang() === "ar" ? "English" : "العربية"}</button>
           <div className="ui-menu-sep" />
           <button role="menuitem" className="danger" onClick={onSignOut}><Icon name="logout" size={16} />{tr("Sign out")}</button>
         </div>

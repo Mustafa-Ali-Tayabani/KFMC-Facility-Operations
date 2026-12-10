@@ -31,10 +31,12 @@ import { isAr, t as tr, tf } from "./i18n"
 import { DeptActionBar, SUPPORT_ALIAS, supportNav } from "./SSOpsViews"
 import { ContractorsScreen, ContractsScreen, DocumentsScreen, MasterDataScreen } from "./SSMasterViews"
 import { Crumbs, DemoChip, SideNav, UserMenu, useRail } from "./ui/Shell"
-import { KpiCard } from "./ui"
+import { KpiCard, homeSentence } from "./ui"
 import HousingMasterView from "./HousingMaster"
+import { myInbox } from "./SupportViews"
+import { redList } from "./ss-data"
 import { resetDemo, AuditLogView, CorrectiveActionsView, DemoBanner, EngineBell, RoleNeeds, MyApprovalsView, MyTasksView, ServiceDeskView, collectApprovals, hasApprovals, hasTasks, type Ctx } from "./SharedViews"
-import { OPEN_EVENT, OPEN_KEY, ncrOpen, useEngine, type EngineDept, type OpenTarget } from "./engine"
+import { OPEN_EVENT, OPEN_KEY, isOverdue, ncrOpen, taskDone, useEngine, type EngineDept, type OpenTarget } from "./engine"
 import { templateById } from "./forms-data"
 import { CalendarView, ComplianceView, ContractorsView, ExecutiveDashboard, GlobalSearch } from "./GlobalViews"
 import { CateringReport, DailyOperationView, EquipmentRegister, MenuRoundView, MenusView, MonitoringCentre, PatientsView, ProductionBoard, StoresView, TraysView } from "./CateringViews"
@@ -322,7 +324,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     else if (active === "Staff Register") content = <StaffRegisterView />
     else if (active === "Food Settings") content = <FoodSettings actor={actor} />
   } else {
-    if (active === "Dashboard") content = role === "Support Services Director" ? <div className="ui-dash"><CommandDashboard ctx={ctx} /><ContractorStrip ctx={ctx} /><EventLog limit={8} /></div> : role === "Executive Director of Operations" ? <ExecutiveSummary ctx={ctx} /> : role === "Support Services Accountant" ? <FinanceDashboard ctx={ctx} /> : role === "Quality / Infection Control Officer" ? <ComplianceNCView ctx={ctx} /> : role === "Contract Administrator" ? <ContractsView ctx={ctx} /> : <div className="dash-stack"><ExecutiveDashboard ctx={ctx} /><OverdueSignoffs /><EventLog limit={12} /><ExecutiveOverview housing={housing} forms={forms} onNavigate={setActive} /></div>
+    if (active === "Dashboard") content = role === "Support Services Director" ? <div className="ui-dash"><CommandDashboard ctx={ctx} /><ContractorStrip ctx={ctx} /><OverdueSignoffs /><EventLog limit={8} /></div> : role === "Executive Director of Operations" ? <ExecutiveSummary ctx={ctx} /> : role === "Support Services Accountant" ? <FinanceDashboard ctx={ctx} /> : role === "Quality / Infection Control Officer" ? <ComplianceNCView ctx={ctx} /> : role === "Contract Administrator" ? <ContractsView ctx={ctx} /> : <div className="dash-stack"><ExecutiveDashboard ctx={ctx} /><OverdueSignoffs /><EventLog limit={12} /><ExecutiveOverview housing={housing} forms={forms} onNavigate={setActive} /></div>
     else if (active === "Approvals Inbox") content = <SSApprovalsInbox ctx={ctx} />
     else if (active === "My Work") content = <MyWorkView ctx={ctx} />
     else if (active === "Findings") content = <ComplianceNCView ctx={ctx} />
@@ -349,6 +351,15 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     else if (active === "Daily Report") content = <DailyReportView db={housing} />
   }
 
+  // Top bar (KFMC theme §3): the page title and one line under it; on the home screen a greeting and what is waiting.
+  const atHome = active === home(items)
+  const overdueTasks = engine.tasks.filter((x) => x.role === role && (!x.assignee || x.assignee === person) && isOverdue(x.due, taskDone(x.status))).length
+  // Items in "Needs you now": approvals and sign-offs, plus the Director's critical and unassigned red-list items.
+  const listWaiting = ["Requests", "Unit Work", "HR Inbox", "Maintenance"].filter((k) => items.includes(k)).reduce((n, k) => n + badge(k), 0)
+  const waiting = approvals + myInbox(role).length + listWaiting + (role === "Support Services Director" ? redList().filter((x) => x.critical || x.kind === "Unassigned past response target").length : 0)
+  const homeLine = homeSentence(waiting, overdueTasks)
+  const today = new Date().toLocaleDateString(isAr() ? "ar-SA-u-ca-gregory" : "en-GB", { weekday: "long", day: "numeric", month: "long" })
+  const inboxKey = ["My Approvals", "My Work", "Approvals Inbox", "Notifications"].find((k) => items.includes(k))
   const title = active === "Dashboard" ? (role === "Resident" ? "My housing" : dept === "executive" ? "Executive Dashboard" : `${info.name} overview`) : nav.label
   return (
     <div className={`ops-shell dept-${dept} ${mobile ? "ops-mobile" : ""} ${rail && !mobile ? "rail" : ""} ${navOpen ? "nav-open" : ""}`} style={{ ["--dept" as string]: DEPT_ACCENT[dept] || info.color }}>
@@ -361,7 +372,8 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
               <small>{isAr() ? info.nameAr : info.name}</small>
             </div>
           </div>
-          <SideNav groups={groups} active={active} onSelect={(k) => { setActive(k); setNavOpen(false) }} labelOf={labelOf} iconOf={(k) => NAV[k].icon} badgeOf={badge} badTone={(k) => k === "My Approvals" || k === "Corrective Actions" || k === "Approvals Inbox"} rail={rail} onToggleRail={toggleRail} />
+          <SideNav groups={groups} active={active} onSelect={(k) => { setActive(k); setNavOpen(false) }} labelOf={labelOf} iconOf={(k) => NAV[k].icon} badgeOf={badge} badTone={(k) => k === "My Approvals" || k === "Corrective Actions" || k === "Approvals Inbox"} rail={rail} onToggleRail={toggleRail}
+            user={<UserMenu card person={person} role={role} dept={info.name} roleGroups={roleGroups(dept)} onRoleChange={onRoleChange} onSignOut={onSignOut} extra={accounts.find((a) => a.role === role)?.apps.includes("mobile") ? [{ label: "Mobile view", icon: "phone", onClick: () => onSwitch("mobile") }] : []} />} />
         </aside>
       )}
       <div className="ops-main">
@@ -378,30 +390,24 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
           </header>
         ) : (
           <header className="ops-topbar">
-            <div>
+            <div className="ui-topbar-title">
               <button type="button" className="ui-icon-btn ui-burger" aria-label={tr("Menu")} onClick={() => setNavOpen(!navOpen)}><Icon name="menu" size={18} /></button>
-              <Crumbs parts={[isAr() ? info.nameAr : info.name, nav.label]} />
+              <div>
+                <h1>{atHome ? `${tr("Welcome back")}, ${person.split(" ").slice(0, 2).join(" ")}` : nav.label}</h1>
+                <p>{atHome ? `${homeLine} · ${today}` : nav.intro}</p>
+              </div>
             </div>
             <div>
               {role !== "Resident" && <GlobalSearch role={role} dept={engineDept} onNavigate={setActive} />}
+              {inboxKey && <button type="button" className="ui-icon-btn ui-round" aria-label={tr(labelOf(inboxKey))} title={tr(labelOf(inboxKey))} onClick={() => setActive(inboxKey)}><Icon name="inbox" size={18} />{badge(inboxKey) > 0 && <i className="ui-dot" />}</button>}
               <EngineBell role={role} person={person} />
               <LangSwitch />
-              <UserMenu person={person} role={role} dept={info.name} roleGroups={roleGroups(dept)} onRoleChange={onRoleChange} onSignOut={onSignOut} extra={accounts.find((a) => a.role === role)?.apps.includes("mobile") ? [{ label: "Mobile view", icon: "phone", onClick: () => onSwitch("mobile") }] : []} />
             </div>
           </header>
         )}
         <main className="ops-content">
-          {!mobile && (
-            <header className="ops-heading">
-              <div>
-                <span className="eyebrow">{new Date().toLocaleDateString("en", { weekday: "long", day: "numeric", month: "long" })} · {info.unit}</span>
-                <h1>{active === home(items) ? `${tr(greeting())}, ${person.split(" ").slice(0, 2).join(" ")}` : nav.label}</h1>
-                <p>{active === "Dashboard" ? `${role} · ${info.contractor}` : nav.intro}</p>
-              </div>
-            </header>
-          )}
           {dept === "executive" && <DeptActionBar ctx={ctx} screen={active} />}
-          {active === home(items) && role !== "Support Services Director" && role !== R_RESIDENT && <div className="ui-dash-needs"><RoleNeeds role={role} person={person} items={items} onNavigate={setActive} extra={["Requests", "Unit Work", "HR Inbox", "Maintenance"].filter((k) => items.includes(k) && badge(k) > 0).map((k) => ({ key: k, title: `${badge(k)} × ${tr(labelOf(k))}`, text: tr("Waiting for your action"), tone: "warn" as const, action: tr("Open list"), onClick: () => setActive(k) }))} /></div>}
+          {active === home(items) && active !== "Today" && role !== "Support Services Director" && role !== R_RESIDENT && <div className="ui-dash-needs"><RoleNeeds role={role} person={person} items={items} onNavigate={setActive} extra={["Requests", "Unit Work", "HR Inbox", "Maintenance"].filter((k) => items.includes(k) && badge(k) > 0).map((k) => ({ key: k, title: `${badge(k)} × ${tr(labelOf(k))}`, text: tr("Waiting for your action"), tone: "warn" as const, action: tr("Open list"), onClick: () => setActive(k) }))} /></div>}
           {content}
         </main>
         {mobile && (

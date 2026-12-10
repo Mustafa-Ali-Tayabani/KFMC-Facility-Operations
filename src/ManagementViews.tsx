@@ -181,7 +181,7 @@ export function ReportsDashboard({
               <div key={person.id}>
                 <span>{person.title}</span>
                 <div>
-                  <i style={{ width: `${Math.max(12, count * 24)}%` }} />
+                  <i style={{ width: `${Math.min(100, Math.max(12, count * 24))}%` }} />
                 </div>
                 <b>{count} tasks</b>
               </div>

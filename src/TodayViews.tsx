@@ -32,6 +32,10 @@ import { ncrOpen, taskDone, useEngine, type EngineDb, type Task } from "./engine
 import { Empty, RecordPanel, collectApprovals, nudgeRole, useOpenTarget, useScheduledTasks, type Ctx } from "./SharedViews"
 import { feedsToAck, feedsFor, belowMinimum, ackFeed } from "./catering-extra"
 import { t as tr } from "./i18n"
+import { HighlightCard, KpiCard, StatTile, StatusBadge, Panel } from "./ui"
+import ChartCard from "./ui/Charts"
+import { issuesOf, templateOf } from "./forms-data"
+import { recipeOf } from "./catering-data"
 
 /** HH:MM, with "yesterday" / "tomorrow" when the time is not today (e.g. the breakfast cut-off the evening before). */
 const hm = (d?: Date | string) => {
@@ -161,6 +165,66 @@ function buildCards(ctx: Ctx, cat: CateringDb, engine: EngineDb, approvals: numb
     .slice(0, 6)
 }
 
+/* ───────────── Catering overview (KFMC theme §5): KPIs, meal flow, holding temperatures, recent batches ───────────── */
+function CateringOverview({ ctx, cat, records }: { ctx: Ctx; cat: CateringDb; records: { templateId: string; rev?: number; status: string; header: Record<string, string>; createdAt: string; values: Record<string, string> }[] }) {
+  const date = todayIso()
+  const screens = foodScreens(ctx.role)
+  const go = (k: string) => (screens.includes(k) ? () => ctx.onNavigate(k) : undefined)
+  const trays = cat.trays.filter((t) => t.date === date && !["Not eligible", "Cancelled"].includes(t.status))
+  const sels = cat.selections.filter((x) => x.date === date && x.status !== "Not eligible")
+  const chosen = sels.filter((x) => x.status === "Selected").length
+  const batches = cat.batches.filter((b) => b.date === date)
+  const released = batches.filter((b) => b.status === "Released").length
+  const today = records.filter((r) => r.status !== "Draft" && (r.header.date || r.createdAt).startsWith(date))
+  const within = (list: typeof today) => list.filter((r) => { const t = templateOf(r as never); return t ? !issuesOf(t, r as never).length : true }).length
+  const ccp = today.filter((r) => /^(ccp|oprp)-/.test(r.templateId))
+  const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 100)
+  const at = (st: string[]) => trays.filter((t) => st.includes(t.status)).length
+  const flow = [
+    { x: "Planned", Trays: trays.length },
+    { x: "Chosen", Trays: Math.min(trays.length, chosen + sels.filter((x) => x.status === "Default").length) },
+    { x: "Cooked", Trays: trays.length && batches.length ? Math.round(trays.length * (released / batches.length)) : 0 },
+    { x: "Dispatched", Trays: at(["Dispatched", "Delivered", "Collected"]) },
+    { x: "Delivered", Trays: at(["Delivered", "Collected"]) },
+  ]
+  const returned = trays.filter((t) => t.status === "Not served").length
+  const hold = (id: string, label: string, icon: IconName) => {
+    const list = today.filter((r) => r.templateId === id)
+    const ok = within(list)
+    const tone = !list.length ? "mute" : ok === list.length ? "ok" : "bad"
+    return <StatTile label={label} icon={icon} value={list.length ? `${ok}/${list.length}` : "—"} unit={list.length ? tr("records within limit") : undefined} status={!list.length ? "No record yet today" : ok === list.length ? "Within limit" : "Out of limit"} tone={tone} onClick={go("Monitoring Centre") || go("Forms")} />
+  }
+  return (
+    <>
+      <div className="ui-kpis">
+        <KpiCard featured label="Trays planned" icon="meal" value={trays.length} hint={tr("Oral trays for today's meals")} onClick={go("Trays & Distribution")} />
+        <KpiCard label="Patient choices collected" icon="people" tile="green" value={sels.length ? `${pct(chosen, sels.length)}%` : "—"} hint={sels.length ? `${chosen} / ${sels.length}` : tr("Menu round not started")} onClick={go("Patients & Diets")} />
+        <KpiCard label="Batches released" icon="check" tile="gold" value={`${released}/${batches.length}`} onClick={go("Production Board")} />
+        <KpiCard label="Records within limit" icon="shield" tile={within(ccp) < ccp.length ? "red" : "blue"} value={ccp.length ? `${pct(within(ccp), ccp.length)}%` : "—"} hint={`${within(ccp)} / ${ccp.length} ${tr("CCP / OPRP records today")}`} onClick={go("Monitoring Centre")} />
+      </div>
+      <div className="ui-grid-3">
+        <ChartCard title="Meal flow" caption="Today's oral trays at each stage" onOpen={go("Trays & Distribution")}
+          spec={{ kind: "funnel", series: ["Trays"], data: flow }}
+          foot={<><span className={`ui-trend-chip ${returned ? "bad" : "flat"}`}>{pct(returned, trays.length || 1) === 0 && !returned ? "0%" : `${Math.round((returned / Math.max(1, trays.length)) * 100)}%`}</span><span>{tr("returned or not served")}</span></>} />
+        <div className="ui-col">
+          {hold("oprp-02", "Cold room", "box")}
+          {hold("ccp-03", "Hot holding", "meal")}
+        </div>
+        <Panel title="Recent batches" action={go("Production Board") && <button type="button" className="ui-link" onClick={go("Production Board")}>{tr("View all")}</button>}>
+          {batches.length ? (
+            <div className="forms-table-wrap"><table className="hs-table compact">
+              <thead><tr><th>{tr("Batch")}</th><th>{tr("Meal")}</th><th>{tr("Status")}</th></tr></thead>
+              <tbody>{[...batches].sort((a, b) => (b.releasedAt || "").localeCompare(a.releasedAt || "")).slice(0, 5).map((b) => (
+                <tr key={b.id}><td><strong>{b.ref}</strong><br /><small className="ops-muted">{recipeOf(b.recipeId)?.name || b.recipeId} · {b.qty}</small></td><td>{tr(b.meal)}</td><td><StatusBadge status={b.status} /></td></tr>
+              ))}</tbody>
+            </table></div>
+          ) : <p className="ops-muted">{tr("No batches planned yet today. They appear once the Daily Operation is released.")}</p>}
+        </Panel>
+      </div>
+    </>
+  )
+}
+
 export function TodayView(ctx: Ctx) {
   useScheduledTasks(ctx.role, ctx.dept)
   const cat = useCatering()
@@ -173,16 +237,18 @@ export function TodayView(ctx: Ctx) {
   useOpenTarget(["ncr"], (id) => setPanel({ type: "ncr", id }))
   const approvals = useMemo(() => collectApprovals(engine, forms.records, ctx.role, ctx.onNavigate).length, [engine, forms, ctx.role])
   const cards = buildCards(ctx, cat, engine, approvals, (type, id) => setPanel({ type, id }))
-  const late = cards.filter((c) => c.late).length
+  // Managers and the food-safety roles see the overview; front-line roles keep the plain action list.
+  const showOverview = ["Head Chef", "Food Safety Specialist", "Nutrition Supervisor", "Clinical Dietitian", "KFMC Head of F&N Section", "Food Safety Officer", "Food Safety Section", "Asst. Project Manager", "Contractor Project Manager"].includes(ctx.role)
   return (
     <div className="hs-dash td">
-      <p className="td-lead">
-        {cards.length ? <>{tr("You have")} <b>{cards.length}</b> {tr(cards.length === 1 ? "thing to do" : "things to do")}{late ? <> · <b className="bad">{late} {tr("overdue")}</b></> : ""}. {tr("Start with the first card.")}</> : tr("Nothing needs you right now.")}
-      </p>
-      {cards.length ? (
+      {cards[0] && <HighlightCard chip={cards[0].late ? tr("Overdue") : tr("Next step")} chipTone={cards[0].late ? "bad" : "info"} icon={cards[0].icon} title={cards[0].title}
+        lines={[...(cards[0].detail ? [{ icon: "clipboard" as IconName, text: cards[0].detail }] : []), ...(cards[0].due ? [{ icon: "clock" as IconName, text: cards[0].late ? `${tr("was due")} ${hm(cards[0].due)}` : `${tr("Due")} ${hm(cards[0].due)}` }] : [])]}
+        primary={{ label: cards[0].action, onClick: cards[0].run }} />}
+      {showOverview && <CateringOverview ctx={ctx} cat={cat} records={forms.records} />}
+      {cards.length > 1 ? (
         <div className="td-cards">
-          {cards.map((c, i) => (
-            <article key={c.key} className={`ops-panel td-card ${c.late ? "late" : ""} ${i === 0 ? "first" : ""}`}>
+          {cards.slice(1).map((c) => (
+            <article key={c.key} className={`ops-panel td-card ${c.late ? "late" : ""}`}>
               <span className="td-icon"><Icon name={c.icon} size={18} /></span>
               <div className="td-body">
                 <strong>{c.title}</strong>
@@ -190,14 +256,14 @@ export function TodayView(ctx: Ctx) {
               </div>
               <div className="td-foot">
                 {c.due && <em>{c.late ? `${tr("Overdue")} · ${tr("was due")} ${hm(c.due)}` : `${tr("Due")} ${hm(c.due)}`}</em>}
-                <button className={i === 0 ? "ops-primary" : ""} onClick={c.run}>{c.action} <Icon name="arrow" size={13} /></button>
+                <button onClick={c.run}>{c.action} <Icon name="arrow" size={13} /></button>
               </div>
             </article>
           ))}
         </div>
-      ) : (
+      ) : !cards.length ? (
         <article className="ops-panel"><Empty title={tr("All clear")} text={tr("New work appears here as soon as it is due: forms, sign-offs, batches, trays and deliveries.")} /></article>
-      )}
+      ) : null}
       {panel && <RecordPanel type={panel.type} id={panel.id} ctx={ctx} onClose={() => setPanel(null)} />}
     </div>
   )

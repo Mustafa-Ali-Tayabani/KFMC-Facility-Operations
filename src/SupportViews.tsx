@@ -14,7 +14,7 @@ import ChartCard from "./ui/Charts"
 import { t as tr } from "./i18n"
 import { Drill, type Row } from "./GlobalViews"
 import { ensureNcr, loadEngine, ncrOpen, openRecord, updateEngine, useEngine, type Ncr } from "./engine"
-import { allTemplates, loadForms, templateOf, type FormRecord } from "./forms-data"
+import { allTemplates, issuesOf, loadForms, templateOf, type FormRecord } from "./forms-data"
 import { loadHousing, isLive, stagesFor } from "./housing-data"
 import { overdueRequests, slaOf, unitBuckets } from "./housing-rules"
 import { monthKpis } from "./certification"
@@ -152,21 +152,71 @@ export function CommandDashboard({ ctx }: { ctx: Ctx }) {
     ...(critical.length ? [{ key: "crit", title: `${critical.length} ${tr(critical.length === 1 ? "critical risk" : "critical risks")}`, text: critical[0].text, tone: "bad" as const, action: tr("Review risks"), onClick: () => setDrill({ title: tr("Critical risks"), rows: critical.map(redRow) }) }] : []),
     ...(unassigned.length ? [{ key: "un", title: `${unassigned.length} ${tr("work orders unassigned past target")}`, text: tr("Nobody assigned yet"), tone: "bad" as const, action: tr("Assign work orders"), onClick: () => ctx.onNavigate("Service Desk") }] : []),
   ]
+  const k = ssdFigures()
   return (
     <div className="ui-dash">
       <NeedsYouNow items={needs} />
-      <section>
-        <SectionTitle title="Across departments" />
-        <DeptKpis onDrill={setDrill} />
+      <div className="ui-kpis">
+        <KpiCard featured label="Open work orders" icon="wrench" value={k.openWo} prev={k.openWoWeek} goodWhen="down" period="vs last week" onClick={() => ctx.onNavigate("Service Desk")} />
+        <KpiCard label="Open findings" icon="alert" tile="red" value={k.openNcr} prev={k.openNcrWeek} goodWhen="down" period="vs last week" onClick={() => ctx.onNavigate("Inspections & Findings")} />
+        <KpiCard label="Extracts waiting" icon="wallet" tile="blue" value={k.extractsWaiting} onClick={() => ctx.onNavigate("Extracts")} hint={tr("Catering and housekeeping extracts started but not approved, last 3 months")} />
+        <KpiCard label="Contractor documents expiring" icon="report" tile="gold" value={k.docs} goodWhen="down" onClick={() => ctx.onNavigate("Documents & Expiry")} />
+      </div>
+      <div className="ui-grid-3">
+        <ChartCard title="Compliance trend" caption="Contractor score by month · out of 100 · target 90 (Pending KFMC confirmation)" action={<span className="ui-filter-pill">{tr("Last 6 months")}</span>} onOpen={() => ctx.onNavigate("Scorecards")}
+          spec={{ kind: "line", series: ["Catering", "Housekeeping", "Target"], dashed: ["Target"], domain: [0, 100], data: k.compliance }} />
+        <ChartCard title="Contractor score" caption="Average of the four contracts · out of 100" onOpen={() => ctx.onNavigate("Scorecards")}
+          spec={{ kind: "gauge", series: ["Score"], data: [{ x: "This month", Score: k.score }], domain: [0, 100], target: 90 }}
+          foot={<><span className={`ui-trend-chip ${k.score >= k.scorePrev ? "good" : "bad"}`}>{k.score >= k.scorePrev ? "+" : "−"}{Math.abs(k.score - k.scorePrev)} {tr("pts")}</span><span>{k.scoreNote}</span></>} />
+        <ChartCard title="Occupancy by housing group" caption="Occupied staff units" onOpen={() => ctx.onNavigate("Housing")}
+          spec={{ kind: "donut", series: ["Units"], centre: "occupied units", data: k.occupancy }} />
+      </div>
+      <section className="ui-panel">
+        <header className="ui-panel-head"><h2>{tr("Red list")}</h2><span className="ui-panel-actions"><StatusBadge status="Critical" tone={red.length ? "bad" : "ok"} label={`${red.length} ${tr(red.length === 1 ? "item" : "items")}`} />{red.length > 6 && <button type="button" className="ui-link" onClick={() => setDrill({ title: tr("Red list"), rows: red.map(redRow) })}>{tr("View all")}</button>}</span></header>
+        {red.length ? <RedTable items={red.slice(0, 6)} ctx={ctx} /> : <EmptyState icon="check" text="Nothing on the red list." />}
       </section>
-      <TrendCharts ctx={ctx} />
-      <section>
-        <SectionTitle title="Red list"><StatusBadge status="Critical" tone={red.length ? "bad" : "ok"} label={`${red.length} ${tr(red.length === 1 ? "item" : "items")}`} /></SectionTitle>
-        {red.length ? <RedTable items={red.slice(0, 15)} ctx={ctx} /> : <EmptyState icon="check" text="Nothing on the red list." />}
-      </section>
+      <div className="ui-grid-2">
+        <ChartCard title="Monthly extract flow" caption="Catering and housekeeping extracts · last 6 months" onOpen={() => ctx.onNavigate("Extracts")}
+          spec={{ kind: "funnel", series: ["Extracts"], data: k.funnel }} />
+        <ChartCard title="Findings by department" caption="Corrective actions · open and closed" onOpen={() => ctx.onNavigate("Inspections & Findings")}
+          spec={{ kind: "bar", stacked: true, series: ["Open", "Closed"], data: k.findings }} />
+      </div>
       {drill && <Drill title={drill.title} rows={drill.rows} onClose={() => setDrill(null)} />}
     </div>
   )
+}
+
+/** Figures for the Director dashboard (KFMC theme §5): all computed from the live records. */
+function ssdFigures() {
+  const e = loadEngine()
+  const weekAgo = new Date(Date.now() - 7 * 86400e3).toISOString()
+  const wo = e.requests
+  const openWo = wo.filter((r) => r.status !== "Closed").length
+  const openWoWeek = wo.filter((r) => r.createdAt < weekAgo && !(r.status === "Closed" && (r.completion?.at || "") < weekAgo)).length
+  const openNcr = e.ncrs.filter(ncrOpen).length
+  const openNcrWeek = e.ncrs.filter((n) => n.createdAt < weekAgo && !(n.status === "Closed" && (n.decision?.at || "") < weekAgo)).length
+  const months = lastMonths(6)
+  const recent = months.slice(-3)
+  const extractsWaiting = recent.filter((m) => { const x = loadExtract(m); return x.status !== "Approved" && x.signatures.length > 0 }).length
+    + recent.filter((m) => { const x = loadHk(m); return x.status !== "Approved" && x.signatures.length > 0 }).length
+  const docs = docAlerts().length
+  // Compliance: each contractor's monthly score (live records) against the target line.
+  const m0 = months[5], m1 = months[4]
+  const compliance = months.map((m) => ({ x: monthLabel(m), Catering: contractorScore("smeh", m).score, Housekeeping: hkFigures(m).score, Target: 90 }))
+  const scoreOf = (m: string) => Math.round((contractorScore("smeh", m).score + hkFigures(m).score + contractorScore("pest", m).score + contractorScore("maint", m).score) / 4)
+  const score = scoreOf(m0), scorePrev = scoreOf(m1)
+  const cat = contractorScore("smeh", m0).score - contractorScore("smeh", m1).score
+  const scoreNote = `${tr("Catering")} ${cat >= 0 ? tr("up") : tr("down")} ${Math.abs(cat)} ${tr("pts")}`
+  const h = loadHousing()
+  const byGroup = h.groups.map((g) => ({ x: g.code || g.id, Units: h.units.filter((u) => u.group === g.id && isLive(u) && u.status === "Occupied").length })).filter((g) => g.Units > 0).sort((a, b) => b.Units - a.Units)
+  const occupancy = [...byGroup.slice(0, 4), ...(byGroup.length > 4 ? [{ x: "Other groups", Units: byGroup.slice(4).reduce((n, g) => n + g.Units, 0) }] : [])]
+  // Extract flow: how many monthly extracts (both contracts) reached each step.
+  // Every month has a draft extract per contract ("Prepared"); later stages count the signed steps.
+  const all = months.flatMap((m) => [loadExtract(m), loadHk(m)])
+  const reached = (k: number) => all.filter((x) => x.status === "Approved" || x.step >= k).length
+  const funnel = [["Prepared", 0], ["Confirmed", 2], ["Verified", 3], ["Certified", 4]].map(([x, k]) => ({ x: String(x), Extracts: reached(Number(k)) })).concat([{ x: "Approved", Extracts: all.filter((x) => x.status === "Approved").length }])
+  const findings = (["food", "housekeeping", "housing", "support"] as const).map((d) => ({ x: DEPT_LABEL[d], Open: e.ncrs.filter((n) => n.dept === d && ncrOpen(n)).length, Closed: e.ncrs.filter((n) => n.dept === d && !ncrOpen(n)).length }))
+  return { openWo, openWoWeek, openNcr, openNcrWeek, extractsWaiting, docs, compliance, score, scorePrev, scoreNote, occupancy, funnel, findings }
 }
 const redRow = (x: RedItem): Row => ({ text: x.text, sub: `${DEPT_LABEL[x.dept] || x.dept} · ${x.sub}`, status: x.critical ? "Critical" : x.kind, bad: x.critical, open: x.target ? () => openRed(x) : undefined })
 function RedTable({ items, ctx }: { items: RedItem[]; ctx: Ctx }) {

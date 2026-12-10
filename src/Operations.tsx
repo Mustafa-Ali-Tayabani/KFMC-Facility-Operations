@@ -23,6 +23,7 @@ import {
 import Icon, { type IconName } from "./Icon"
 import QRScanner from "./QRScanner"
 import EnterpriseDashboard from "./EnterpriseDashboard"
+import HkOverview from "./HkOverview"
 import ShiftPlanning from "./ShiftPlanning"
 import WorkerHome from "./WorkerHome"
 import { HandoverFlow, WorkloadView } from "./OpsViews"
@@ -43,14 +44,16 @@ import { roleGroups } from "./departments"
 const HK_SWITCH_ROLES = ["Cleaner", "Team Leader", "Supervisor", "General Supervisor", "Housekeeping Section Head", "Operations Manager", "Storekeeper", "Guard", "QBS Admin"]
 import { LangSwitch, NetSwitch } from "./TopbarTools"
 import { setSimulatedOffline } from "./net"
-import { CorrectiveActionsView, DemoBanner, EngineNotices, RoleNeeds, MyApprovalsView, MyTasksView, ServiceDeskView, hasApprovals, hasTasks, unreadCount, type Ctx } from "./SharedViews"
-import { OPEN_EVENT, useEngine, type OpenTarget } from "./engine"
+import { CorrectiveActionsView, DemoBanner, EngineNotices, RoleNeeds, collectApprovals, MyApprovalsView, MyTasksView, ServiceDeskView, hasApprovals, hasTasks, unreadCount, type Ctx } from "./SharedViews"
+import { OPEN_EVENT, isOverdue, loadEngine, taskDone, useEngine, type OpenTarget } from "./engine"
+import { loadForms } from "./forms-data"
+import { homeSentence } from "./ui"
 import RoomsView from "./RoomsView"
 import { HkExtractView } from "./SupportViews"
 import { CalendarView, ComplianceView, GlobalSearch } from "./GlobalViews"
 import { ROOM_ROLES, UV_TECH } from "./rooms-data"
 import { Crumbs, DemoChip, SideNav, UserMenu, useRail } from "./ui/Shell"
-import { t } from "./i18n"
+import { isAr, t } from "./i18n"
 
 type Props = {
   role: string
@@ -277,6 +280,13 @@ export default function Operations({
 }: Props) {
   const [db, setDb] = useState<Database>(load)
   const [rail, toggleRail] = useRail()
+  /** One sentence for the home top bar: what is waiting for this person today. */
+  const hkHomeLine = () => {
+    const e = loadEngine()
+    const a = collectApprovals(e, loadForms().records, role, setActive).length
+    const o = e.tasks.filter((x) => x.role === role && isOverdue(x.due, taskDone(x.status))).length
+    return homeSentence(a, o)
+  }
   const hkRoleGroups = roleGroups("housekeeping").map((g) => ({ ...g, accounts: g.accounts.filter((a) => HK_SWITCH_ROLES.includes(a.role)) })).filter((g) => g.accounts.length)
   const [active, setActive] = useState(() => {
     const fromHash = decodeURIComponent(window.location.hash.slice(1))
@@ -1230,6 +1240,7 @@ export default function Operations({
             badgeOf={(m) => (m === "Photo Review" ? pending.length : 0)}
             rail={rail}
             onToggleRail={toggleRail}
+            user={<UserMenu card person={worker ? owner : person} role={role} dept={t("Housekeeping")} roleGroups={hkRoleGroups} onRoleChange={onRoleChange} onSignOut={onSignOut} extra={supervisor ? [{ label: "Mobile view", icon: "phone", onClick: () => onSwitch("mobile") }] : []} />}
           />
         </aside>
       )}
@@ -1292,15 +1303,15 @@ export default function Operations({
           </header>
         ) : (
         <header className="ops-topbar">
-          <div>
-            {mobile ? (
-              <img src="/kfmc-logo.png" alt="KFMC" />
-            ) : (
-              <Crumbs parts={[t("Housekeeping"), moduleLabels[active] || active]} />
-            )}
+          <div className="ui-topbar-title">
+            <div>
+              <h1>{active === "Dashboard" ? `${t("Welcome back")}, ${(worker ? owner : person).split(" ").slice(0, 2).join(" ")}` : moduleLabels[active] || active}</h1>
+              <p>{active === "Dashboard" ? `${hkHomeLine()} · ${new Date().toLocaleDateString(isAr() ? "ar-SA-u-ca-gregory" : "en-GB", { weekday: "long", day: "numeric", month: "long" })}` : moduleIntros[active] || t("Manage your operational records and keep the team connected.")}</p>
+            </div>
           </div>
           <div>
             <GlobalSearch role={role} dept="housekeeping" onNavigate={setActive} />
+            {visibleModules.includes("My Approvals") && <button type="button" className="ui-icon-btn ui-round" aria-label={t("My Approvals")} title={t("My Approvals")} onClick={() => setActive("My Approvals")}><Icon name="inbox" size={18} /></button>}
             <span className="ops-bell-wrap">
               <button
                 className="ops-notification-button"
@@ -1331,34 +1342,12 @@ export default function Operations({
               )}
             </span>
             <LangSwitch />
-            <UserMenu person={worker ? owner : person} role={role} dept={t("Housekeeping")} roleGroups={hkRoleGroups} onRoleChange={onRoleChange} onSignOut={onSignOut} extra={supervisor ? [{ label: mobile ? "Web view" : "Mobile view", icon: mobile ? "monitor" : "phone", onClick: () => onSwitch(mobile ? "web" : "mobile") }] : []} />
           </div>
         </header>
         )}
         <main className="ops-content">
           {!mobile && (
             <header className="ops-heading">
-              <div>
-                <span className="eyebrow">
-                  {new Date().toLocaleDateString("en", {
-                    weekday: "long",
-                    day: "numeric",
-                    month: "long",
-                  })}{" "}
-                  · KFMC MAIN CAMPUS
-                </span>
-                <h1>
-                  {active === "Dashboard"
-                    ? `Good morning, ${worker ? owner.split(" ")[0] : person.split(" ")[0]}`
-                    : moduleLabels[active] || active}
-                </h1>
-                <p>
-                  {active === "Dashboard"
-                    ? "Every shift. Every space. One connected operation."
-                    : moduleIntros[active] ||
-                      "Manage your operational records and keep the team connected."}
-                </p>
-              </div>
               {db.records[source] &&
                 active !== "Photo Review" &&
                 ![
@@ -1467,6 +1456,7 @@ export default function Operations({
                 </section>
               )
             })()}
+            {!mobile && !worker && <HkOverview db={db} role={role} onNavigate={setActive} visible={visibleModules} />}
             <EnterpriseDashboard
               db={db}
               mobile={mobile}

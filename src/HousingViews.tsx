@@ -15,7 +15,7 @@ import {
   type Actor, type AssignForm,
 } from "./housing-service"
 import Select from "./Select"
-import { KpiCard } from "./ui"
+import { KpiCard, StatusBadge } from "./ui"
 import ChartCard from "./ui/Charts"
 import { isAr, t as tr } from "./i18n"
 import {
@@ -64,25 +64,62 @@ export function HousingDashboard({ db, role, onNavigate, onOpenRequest }: { db: 
   const late = overdueRequests(db)
   const mine = overdueFor(db, role)
   const [person, setPerson] = useState<string | null>(null)
+  const late_ = new Set(late.map((q) => q.id))
+  // Last month's figures for the trend chips: undo this month's moves and requests.
+  const m0 = new Date().toISOString().slice(0, 7)
+  const ins = db.movements.filter((v) => v.date.startsWith(m0) && (v.type === "New arrival" || v.type === "Live-In")).length
+  const outs = db.movements.filter((v) => v.date.startsWith(m0) && (v.type === "Live-Out" || v.type === "Exit")).length
+  const occPrev = Math.max(0, b.occupied - ins + outs)
+  const openPrev = db.requests.filter((r) => r.createdAt.slice(0, 7) < m0 && (r.status === "In progress" || (r.log[r.log.length - 1]?.at || "").slice(0, 7) >= m0)).length
+  const groupRows = db.groups.map((g) => {
+    const units = db.units.filter((u) => u.group === g.id && isLive(u))
+    const vacant = units.filter((u) => u.status === "Vacant")
+    const old = vacant.filter((u) => u.since && Date.now() - new Date(u.since).getTime() > 30 * 86400e3).length
+    return { g, occupied: units.filter((u) => u.status === "Occupied").length, vacant: vacant.length, old }
+  })
+  const sorted = [...groupRows].sort((a, z) => z.occupied - a.occupied)
+  const byGroup = [...sorted.slice(0, 4).map((r) => ({ x: r.g.code, Units: r.occupied })), ...(sorted.length > 4 ? [{ x: "Other groups", Units: sorted.slice(4).reduce((n, r) => n + r.occupied, 0) }] : [])]
+  const ageing = [...groupRows].filter((r) => r.vacant).sort((a, z) => z.vacant - a.vacant).slice(0, 6).map((r) => ({ x: `${r.g.code} · ${r.vacant} ${tr("vacant")}`, "Over 30 days": Math.round((r.old / r.vacant) * 100) }))
   return (
     <div className="hs-dash">
       <div className="ui-kpis">
-        <KpiCard label="Housing units" icon="building" value={b.total} unit={tr("units")} onClick={() => onNavigate("Units")}
-          segments={[{ label: "Occupied", value: b.occupied, tone: "ok" }, { label: "Vacant", value: b.vacant, tone: "mute" }, { label: "Reserved", value: b.reserved, tone: "info" }, { label: "Under maintenance", value: b.maintenance, tone: "bad" }, { label: "Other use", value: b.other, tone: "warn" }]} />
-        <KpiCard label="Occupancy" icon="people" value={pct(b.occupied, b.staff)} unit="%" target="90% · Pending KFMC" hint={`${b.occupied} / ${b.staff} · ${b.allocatable} ${tr("free to allocate")}`} onClick={() => onNavigate("Units")}
-          segments={[{ label: "Occupied", value: b.occupied, tone: "ok" }, { label: "Free to allocate", value: b.allocatable, tone: "mute" }]} />
-        <KpiCard label="Open requests" icon="clipboard" value={open.length} onClick={() => onNavigate("Requests")}
-          segments={[{ label: "Accommodation / relocation", value: open.filter((r) => r.kind !== "Evacuation").length, tone: "info" }, { label: "Evacuation", value: open.filter((r) => r.kind === "Evacuation").length, tone: "warn" }]} />
-        <KpiCard label="Overdue stages" icon="alert" value={late.length} goodWhen="down" target="0" hint={late.length ? `${mine.length} ${tr("signed or managed by you")}` : tr("Every stage within its target")} onClick={() => onNavigate("Requests?overdue")}
-          segments={[{ label: "Overdue", value: late.length, tone: "bad" }, { label: "On time", value: Math.max(0, open.length - late.length), tone: "ok" }]} />
-        <KpiCard label="Waiting list" icon="clock" value={db.waiting.filter((w) => w.action === "Pending" || w.action === "Planned").length} hint={tr("Pending & planned")} onClick={() => onNavigate("Waiting List")} />
+        <KpiCard featured label="Occupancy" icon="building" value={pct(b.occupied, b.staff)} unit="%" prev={pct(occPrev, b.staff)} period="vs last month" target="90% · Pending KFMC confirmation" onClick={() => onNavigate("Units")} />
+        <KpiCard label="Open requests" icon="clipboard" tile="green" value={open.length} prev={openPrev} goodWhen="down" period="vs last month" onClick={() => onNavigate("Requests")} />
+        <KpiCard label="Make-ready in progress" icon="wrench" tile="gold" value={db.units.filter((u) => isLive(u) && u.status === "Make-ready").length} onClick={() => onNavigate("Units")} />
+        <KpiCard label="Evacuations due" icon="alert" tile="red" value={open.filter((r) => r.kind === "Evacuation").length} hint={`${overdue.length} ${tr("past the 14-day limit")}`} goodWhen="down" onClick={() => onNavigate("Requests")} />
       </div>
-      <div className="ui-charts">
+      <div className="ui-grid-3">
+        <ChartCard title="Occupancy by housing group" caption="Occupied staff units" onOpen={() => onNavigate("Units")}
+          spec={{ kind: "donut", series: ["Units"], centre: "occupied units", data: byGroup }} />
+        <ChartCard title="Vacancy ageing by group" caption="Share of vacant units empty for more than 30 days" onOpen={() => onNavigate("Units")}
+          spec={{ kind: "progress", series: ["Over 30 days"], data: ageing }} />
         <ChartCard title="Move-ins and move-outs by month" caption="From the movement log · all sites" onOpen={() => onNavigate("Movements")}
           spec={{ kind: "bar", series: ["Move-ins", "Move-outs"], data: lastMonths(6).map((m) => ({ x: monthLabel(m), "Move-ins": db.movements.filter((v) => v.date.startsWith(m) && (v.type === "New arrival" || v.type === "Live-In")).length, "Move-outs": db.movements.filter((v) => v.date.startsWith(m) && (v.type === "Live-Out" || v.type === "Exit")).length })) }} />
-        <ChartCard title="Units by status" caption="Staff units today" onOpen={() => onNavigate("Units")}
-          spec={{ kind: "bar", series: ["Units"], data: unitStatuses.map((st) => ({ x: tr(st), Units: db.units.filter((u) => isLive(u) && u.status === st).length })) }} />
       </div>
+      <section className="ui-panel">
+        <header className="ui-panel-head"><h2>{tr("Open requests")}</h2><button type="button" className="ui-link" onClick={() => onNavigate("Requests")}>{tr("View all")}</button></header>
+        <div className="forms-table-wrap"><table className="hs-table">
+          <thead><tr><th>{tr("Request")}</th><th>{tr("Resident")}</th><th>{tr("Stage")}</th><th>{tr("Status")}</th><th className="ui-action-cell"><span className="ui-visually-hidden">{tr("Actions")}</span></th></tr></thead>
+          <tbody>{open.slice(0, 6).map((q) => {
+            const st = stagesFor(q.kind)
+            const res = db.residents.find((r) => r.id === q.residentId)
+            const late = late_.has(q.id)
+            return (
+              <tr key={q.id} className="clickable" onClick={() => onOpenRequest?.(q.id)}>
+                <td><strong>{q.ref}</strong><small>{tr(q.kind)}</small></td>
+                <td>{res?.name || "—"}</td>
+                <td><span className="ui-mini-steps" aria-label={`${tr("Stage")} ${q.stage + 1} / ${st.length}`}>{st.map((_, k) => <i key={k} className={k < q.stage ? "done" : k === q.stage ? (late ? "late" : "current") : ""} />)}</span><small>{tr(st[q.stage]?.label || "")}</small></td>
+                <td><StatusBadge status={late ? "Overdue" : q.status} /></td>
+                <td className="ui-action-cell"><button type="button" className="ui-icon-round" aria-label={tr("Open")} onClick={(e) => { e.stopPropagation(); onOpenRequest?.(q.id) }}><Icon name="search" size={16} /></button></td>
+              </tr>
+            )
+          })}</tbody>
+        </table></div>
+      </section>
+      <section className="ui-panel">
+        <header className="ui-panel-head"><h2>{tr("Housing groups")}</h2><button type="button" className="ui-link" onClick={() => onNavigate("Units")}>{tr("View all")}</button></header>
+        <div className="ui-cats">{db.groups.map((g) => <button key={g.id} type="button" className="ui-cat" onClick={() => onNavigate("Units")}><span className="ui-tile green"><Icon name="building" size={18} /></span>{g.code}<small>{db.units.filter((u) => u.group === g.id && isLive(u) && u.status === "Occupied").length} / {db.units.filter((u) => u.group === g.id && isLive(u)).length}</small></button>)}</div>
+      </section>
       <article className="ops-panel">
         <span className="eyebrow">Unit lifecycle · staff units</span>
         <div className="hs-pipeline">

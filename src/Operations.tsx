@@ -43,12 +43,14 @@ import { roleGroups } from "./departments"
 const HK_SWITCH_ROLES = ["Cleaner", "Team Leader", "Supervisor", "General Supervisor", "Housekeeping Section Head", "Operations Manager", "Storekeeper", "Guard", "QBS Admin"]
 import { LangSwitch, NetSwitch } from "./TopbarTools"
 import { setSimulatedOffline } from "./net"
-import { CorrectiveActionsView, DemoBanner, EngineNotices, MyApprovalsView, MyTasksView, ServiceDeskView, hasApprovals, hasTasks, unreadCount, type Ctx } from "./SharedViews"
+import { CorrectiveActionsView, DemoBanner, EngineNotices, RoleNeeds, MyApprovalsView, MyTasksView, ServiceDeskView, hasApprovals, hasTasks, unreadCount, type Ctx } from "./SharedViews"
 import { OPEN_EVENT, useEngine, type OpenTarget } from "./engine"
 import RoomsView from "./RoomsView"
 import { HkExtractView } from "./SupportViews"
 import { CalendarView, ComplianceView, GlobalSearch } from "./GlobalViews"
 import { ROOM_ROLES, UV_TECH } from "./rooms-data"
+import { Crumbs, DemoChip, SideNav, UserMenu, useRail } from "./ui/Shell"
+import { t } from "./i18n"
 
 type Props = {
   role: string
@@ -274,6 +276,8 @@ export default function Operations({
   onRoleChange,
 }: Props) {
   const [db, setDb] = useState<Database>(load)
+  const [rail, toggleRail] = useRail()
+  const hkRoleGroups = roleGroups("housekeeping").map((g) => ({ ...g, accounts: g.accounts.filter((a) => HK_SWITCH_ROLES.includes(a.role)) })).filter((g) => g.accounts.length)
   const [active, setActive] = useState(() => {
     const fromHash = decodeURIComponent(window.location.hash.slice(1))
     if (fromHash === "Task Scheduling") return "Tasks"
@@ -1207,49 +1211,26 @@ export default function Operations({
     setToast(`No active task matches ${normalized}`)
   }
   return (
-    <div className={`ops-shell ${mobile ? "ops-mobile" : ""}`}>
+    <div className={`ops-shell dept-housekeeping ${mobile ? "ops-mobile" : ""} ${rail && !mobile ? "rail" : ""}`} style={{ ["--dept" as string]: "var(--dept-housekeeping)" }}>
       {!mobile && (
         <aside className="ops-sidebar">
           <div className="ops-brand">
             <img src="/kfmc-logo.png" alt="King Fahad Medical City" />
             <div>
-              <strong>KFMC</strong>
-              <small>Facility Operations</small>
+              <strong>KFMC <DemoChip role={role} roleGroups={hkRoleGroups} onRoleChange={onRoleChange} /></strong>
+              <small>{t("Housekeeping")}</small>
             </div>
           </div>
-          <nav>
-            {navGroups.map((group) => {
-              const items = group.items.filter(
-                (module) =>
-                  (module === "Dashboard" && !ROOM_ROLES.includes(role) && role !== UV_TECH) || visibleModules.includes(module),
-              )
-              if (!items.length) return null
-              return (
-                <div className="ops-nav-group" key={group.label}>
-                  <span className="ops-nav-label">{group.label}</span>
-                  {items.map((module) => (
-                    <button
-                      key={module}
-                      className={active === module ? "selected" : ""}
-                      onClick={() => setActive(module)}
-                    >
-                      <span>
-                        <Icon name={symbols[module] || "grid"} size={17} />
-                      </span>
-                      {moduleLabels[module] || module}
-                      {module === "Photo Review" && pending.length > 0 && (
-                        <b>{pending.length}</b>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              )
-            })}
-          </nav>
-          <div className="ops-sidebar-foot">
-            <span className="ops-status-dot" /> Demonstration environment
-            <small>Synthetic operational data · v3.1</small>
-          </div>
+          <SideNav
+            groups={navGroups.map((group) => ({ label: group.label, items: group.items.filter((module) => (module === "Dashboard" && !ROOM_ROLES.includes(role) && role !== UV_TECH) || visibleModules.includes(module)) })).filter((g) => g.items.length)}
+            active={active}
+            onSelect={(m) => setActive(m as typeof active)}
+            labelOf={(m) => moduleLabels[m as keyof typeof moduleLabels] || m}
+            iconOf={(m) => symbols[m as keyof typeof symbols] || "grid"}
+            badgeOf={(m) => (m === "Photo Review" ? pending.length : 0)}
+            rail={rail}
+            onToggleRail={toggleRail}
+          />
         </aside>
       )}
       <div className={`ops-main ${mobile && (mobileMenu || profileOpen) ? "more-open" : ""}`}>
@@ -1315,23 +1296,11 @@ export default function Operations({
             {mobile ? (
               <img src="/kfmc-logo.png" alt="KFMC" />
             ) : (
-              <>
-                <span>King Fahad Medical City</span>
-                <b>/</b>
-                <span>Housekeeping</span>
-                <b>/</b>
-                <strong>{moduleLabels[active] || active}</strong>
-              </>
+              <Crumbs parts={[t("Housekeeping"), moduleLabels[active] || active]} />
             )}
           </div>
           <div>
             <GlobalSearch role={role} dept="housekeeping" onNavigate={setActive} />
-            <span className="ops-sync-state">
-              <i />
-              {db.sync.pending
-                ? `${db.sync.pending} pending sync`
-                : "All changes synced"}
-            </span>
             <span className="ops-bell-wrap">
               <button
                 className="ops-notification-button"
@@ -1361,34 +1330,12 @@ export default function Operations({
                 </div>
               )}
             </span>
-            <NetSwitch />
             <LangSwitch />
-            <Select
-              className="role-switcher"
-              aria-label="Demonstration role"
-              value={role}
-              onChange={(event) => onRoleChange(event.target.value)}
-            >
-              {roleGroups("housekeeping").map((g) => ({ ...g, accounts: g.accounts.filter((a) => HK_SWITCH_ROLES.includes(a.role)) })).filter((g) => g.accounts.length).map((g, i) => (
-                <optgroup key={g.stage} label={`${i + 1} · ${g.stage}`}>
-                  {g.accounts.map((a) => <option key={a.role}>{a.role}</option>)}
-                </optgroup>
-              ))}
-            </Select>
-            {supervisor && (
-              <button onClick={() => onSwitch(mobile ? "web" : "mobile")}>
-                {mobile ? "Web view" : "Mobile view"}
-              </button>
-            )}
-            <span className="ops-avatar">
-              {worker ? initials(owner) : initials(person)}
-            </span>
-            <button onClick={onSignOut}>Sign out</button>
+            <UserMenu person={worker ? owner : person} role={role} dept={t("Housekeeping")} roleGroups={hkRoleGroups} onRoleChange={onRoleChange} onSignOut={onSignOut} extra={supervisor ? [{ label: mobile ? "Web view" : "Mobile view", icon: mobile ? "monitor" : "phone", onClick: () => onSwitch(mobile ? "web" : "mobile") }] : []} />
           </div>
         </header>
         )}
         <main className="ops-content">
-          <DemoBanner />
           {!mobile && (
             <header className="ops-heading">
               <div>
@@ -1434,6 +1381,7 @@ export default function Operations({
                 )}
             </header>
           )}
+          {active === "Dashboard" && <div className="ui-dash-needs"><RoleNeeds role={role} person={worker ? owner : person} items={visibleModules} onNavigate={(m) => setActive(m)} /></div>}
           {mobile &&
             db.records[source] &&
             active !== "Photo Review" &&

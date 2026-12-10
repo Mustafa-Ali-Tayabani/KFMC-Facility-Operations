@@ -1,4 +1,5 @@
 import "./i18n-housing"
+import { toneOf } from "./ui/status"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import Icon from "./Icon"
 import { accountFor, clearPendingOpen, takePendingOpen } from "./departments"
@@ -14,6 +15,8 @@ import {
   type Actor, type AssignForm,
 } from "./housing-service"
 import Select from "./Select"
+import { KpiCard } from "./ui"
+import ChartCard from "./ui/Charts"
 import { isAr, t as tr } from "./i18n"
 import {
   AnswerQuery, AuditTable, CheckoutFields, DocsSection, ErrorLine, InspectionGrid, InspectionReport, MakeReadyFields, MetersKeys, PanelShell, PhotoInput, PrintButton, blankItems, day, daysSince, hrTone, printDocs, stamp, useApply,
@@ -46,12 +49,14 @@ export function useHousing() {
 
 type Save = (db: HousingDb, msg: string) => void
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0)
-const statusTone = (s: string) => (["Occupied", "Completed", "Done", "Approved", "Ready"].includes(s) ? "ok" : ["Vacant", "Planned"].includes(s) ? "" : ["Rejected", "Declined", "Rejected by resident", "Under maintenance", "Blocked", "Isolation", "Emergency"].includes(s) ? "bad" : "warn")
+const statusTone = (s: string) => (["Isolation", "Emergency"].includes(s) ? "bad" : s === "Planned" ? "mute" : toneOf(s))
 const residentOf = (db: HousingDb, id?: string) => db.residents.find((r) => r.id === id)
 const sKey = (s: string) => s.replace(/[\s–-]/g, "")
 const Panel = PanelShell
 
 /* ───────────── Dashboard ───────────── */
+const lastMonths = (n: number) => Array.from({ length: n }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - (n - 1 - i)); return d.toISOString().slice(0, 7) })
+const monthLabel = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString("en-GB", { month: "short" })
 export function HousingDashboard({ db, role, onNavigate, onOpenRequest }: { db: HousingDb; role: string; onNavigate: (m: string) => void; onOpenRequest?: (id: string) => void }) {
   const b = unitBuckets(db.units)
   const open = db.requests.filter((r) => r.status === "In progress")
@@ -61,21 +66,22 @@ export function HousingDashboard({ db, role, onNavigate, onOpenRequest }: { db: 
   const [person, setPerson] = useState<string | null>(null)
   return (
     <div className="hs-dash">
-      <div className="ops-metrics">
-        {[
-          ["Housing units", b.total, `${b.occupied} occupied + ${b.vacant} vacant + ${b.reserved} reserved + ${b.maintenance} maintenance + ${b.other} other use`, "Units", "building"],
-          ["Occupancy", `${pct(b.occupied, b.staff)}%`, `${b.occupied} of ${b.staff} staff units · ${b.allocatable} free to allocate`, "Units", "people"],
-          ["Open requests", open.length, `${open.filter((r) => r.kind !== "Evacuation").length} accommodation / relocation · ${open.filter((r) => r.kind === "Evacuation").length} evacuation`, "Requests", "clipboard"],
-          ["Overdue stages", late.length, late.length ? `${mine.length} signed or managed by you` : "Every stage within its target", "Requests?overdue", "alert"],
-          ["Waiting list", db.waiting.filter((w) => w.action === "Pending" || w.action === "Planned").length, "Pending & planned", "Waiting List", "clock"],
-        ].map(([label, value, note, target, icon]) => (
-          <button key={String(label)} className={`ops-panel ${label === "Overdue stages" && late.length ? "hx-late" : ""}`} onClick={() => onNavigate(String(target))}>
-            <span><Icon name={icon as "building"} size={17} /></span>
-            <small>{label}</small>
-            <strong>{value}</strong>
-            <b>{note}</b>
-          </button>
-        ))}
+      <div className="ui-kpis">
+        <KpiCard label="Housing units" icon="building" value={b.total} unit={tr("units")} onClick={() => onNavigate("Units")}
+          segments={[{ label: "Occupied", value: b.occupied, tone: "ok" }, { label: "Vacant", value: b.vacant, tone: "mute" }, { label: "Reserved", value: b.reserved, tone: "info" }, { label: "Under maintenance", value: b.maintenance, tone: "bad" }, { label: "Other use", value: b.other, tone: "warn" }]} />
+        <KpiCard label="Occupancy" icon="people" value={pct(b.occupied, b.staff)} unit="%" target="90% · Pending KFMC" hint={`${b.occupied} / ${b.staff} · ${b.allocatable} ${tr("free to allocate")}`} onClick={() => onNavigate("Units")}
+          segments={[{ label: "Occupied", value: b.occupied, tone: "ok" }, { label: "Free to allocate", value: b.allocatable, tone: "mute" }]} />
+        <KpiCard label="Open requests" icon="clipboard" value={open.length} onClick={() => onNavigate("Requests")}
+          segments={[{ label: "Accommodation / relocation", value: open.filter((r) => r.kind !== "Evacuation").length, tone: "info" }, { label: "Evacuation", value: open.filter((r) => r.kind === "Evacuation").length, tone: "warn" }]} />
+        <KpiCard label="Overdue stages" icon="alert" value={late.length} goodWhen="down" target="0" hint={late.length ? `${mine.length} ${tr("signed or managed by you")}` : tr("Every stage within its target")} onClick={() => onNavigate("Requests?overdue")}
+          segments={[{ label: "Overdue", value: late.length, tone: "bad" }, { label: "On time", value: Math.max(0, open.length - late.length), tone: "ok" }]} />
+        <KpiCard label="Waiting list" icon="clock" value={db.waiting.filter((w) => w.action === "Pending" || w.action === "Planned").length} hint={tr("Pending & planned")} onClick={() => onNavigate("Waiting List")} />
+      </div>
+      <div className="ui-charts">
+        <ChartCard title="Move-ins and move-outs by month" caption="From the movement log · all sites" onOpen={() => onNavigate("Movements")}
+          spec={{ kind: "bar", series: ["Move-ins", "Move-outs"], data: lastMonths(6).map((m) => ({ x: monthLabel(m), "Move-ins": db.movements.filter((v) => v.date.startsWith(m) && (v.type === "New arrival" || v.type === "Live-In")).length, "Move-outs": db.movements.filter((v) => v.date.startsWith(m) && (v.type === "Live-Out" || v.type === "Exit")).length })) }} />
+        <ChartCard title="Units by status" caption="Staff units today" onOpen={() => onNavigate("Units")}
+          spec={{ kind: "bar", series: ["Units"], data: unitStatuses.map((st) => ({ x: tr(st), Units: db.units.filter((u) => isLive(u) && u.status === st).length })) }} />
       </div>
       <article className="ops-panel">
         <span className="eyebrow">Unit lifecycle · staff units</span>

@@ -13,6 +13,7 @@ import { loadForms } from "./forms-data"
 import { emit } from "./events"
 import { useEffect, useState, type ReactNode } from "react"
 import Icon from "./Icon"
+import { StatusBadge, Stepper } from "./ui"
 import { accountFor } from "./departments"
 import { isAr, t as tr, tf } from "./i18n"
 import { VERIFIER, monthKpis, verifiedDays } from "./certification"
@@ -344,11 +345,12 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
     <div className="fn-extract">
       <div className="forms-toolbar">
         <input type="month" value={month} onChange={(ev) => setMonth(ev.target.value)} aria-label="Month" />
-        <b className={`m-pill ${e.status === "Approved" ? "ok" : e.status === "Draft" ? "" : "warn"}`}>{e.status}</b>
+        <StatusBadge status={e.status} />
         <span className="ops-muted">{isAr() ? "عقد الإعاشة المطهية · شركة دار المعدات الطبية والعلمية · عقد 16019447" : "Cooked catering contract · Dar Al-Moadat Medical & Scientific Co. · Contract 16019447"}</span>
       </div>
       {e.status === "Approved" && <div className="fx-rev-banner ok"><Icon name="shield" size={15} /> Certified and locked · {e.signatures[e.signatures.length - 1]?.name} · {new Date(e.signatures[e.signatures.length - 1]?.at || Date.now()).toLocaleDateString("en-GB")} — figures can no longer be changed.</div>}
       {draft && lastReturn && <div className="forms-returned"><Icon name="alert" size={15} /> Returned by {lastReturn.name} ({lastReturn.label}): {lastReturn.comment || "no comment"}</div>}
+      <Stepper steps={extractChain.map((s, i) => ({ label: isAr() ? s.ar : s.label, who: signed(i)?.name, state: signed(i) ? "done" : e.step === i && e.status !== "Approved" ? (lastReturn && draft && i === 0 ? "returned" : "current") : "waiting" }))} />
       <div className="ops-metrics">
         {[["Meal cost (a)", sar(t.cost), `${int(t.meals)} meals · 4 hospitals`], ["Deductions (b)", sar(t.fines), "Utilities, fines and deductions"], ["Due to contractor", sar(t.due), "a − b"], ["Net payable", sar(t.net), `incl. 15% VAT ${sar(t.vat)}`]].map(([l, v, n]) => (
           <div key={l} className="ops-panel fn-metric"><small>{l}</small><strong>{v}</strong><b>{n}</b></div>

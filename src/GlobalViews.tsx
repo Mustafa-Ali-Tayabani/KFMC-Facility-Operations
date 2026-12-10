@@ -42,8 +42,14 @@ export function GlobalSearch({ role, dept, onNavigate }: { role: string; dept: E
   const box = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
+    // ⌘K / Ctrl+K focuses the search from anywhere; Escape closes the results (UI redesign §4).
+    const key = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); box.current?.querySelector("input")?.focus(); setOpen(true) }
+      else if (e.key === "Escape") setOpen(false)
+    }
     document.addEventListener("mousedown", close)
-    return () => document.removeEventListener("mousedown", close)
+    document.addEventListener("keydown", key)
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", key) }
   }, [])
   const hits = useMemo(() => {
     const term = q.trim().toLowerCase()
@@ -77,7 +83,7 @@ export function GlobalSearch({ role, dept, onNavigate }: { role: string; dept: E
   return (
     <span className="gs" ref={box}>
       <Icon name="search" size={15} />
-      <input placeholder={tr("Search records, refs, rooms, people…")} value={q} onChange={(e) => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} aria-label={tr("Global search")} />
+      <input placeholder={tr("Search records, refs, rooms, people…")} value={q} onChange={(e) => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} aria-label={tr("Global search")} aria-keyshortcuts="Meta+K Control+K" title="⌘K" />
       {open && q.trim().length >= 2 && (
         <div className="gs-pop" role="listbox">
           {groups.map((g) => (

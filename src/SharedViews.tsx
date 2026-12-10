@@ -3,6 +3,8 @@
  * Actions (NCR register), Service Desk (service requests and work orders), Audit Log, the
  * notification bell and the record page that shows a record with everything linked to it.
  */
+import { toneOf } from "./ui/status"
+import { NeedsYouNow, type Need } from "./ui"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import Icon from "./Icon"
 import Select from "./Select"
@@ -13,7 +15,7 @@ import { actsOn, loadHousing, stagesFor } from "./housing-data"
 import { HK_CHAIN, loadApprovals, loadHk, requestApproval } from "./ss-data"
 import { deskExtra, setDeskExtra, writeBack } from "./ss-ops"
 import { ssConfig } from "./ss-config"
-import { SSApprovalsInbox } from "./SupportViews"
+import { myInbox, SSApprovalsInbox } from "./SupportViews"
 import { extractChain, loadExtract } from "./MonthlyExtract"
 import { compressImage } from "./operations-data"
 import { releasedToday, syncPlanTasks } from "./catering-forms"
@@ -77,8 +79,8 @@ export function dueText(due: string, done: boolean) {
   if (done) return when(due)
   return min < 0 ? `${duration(-min)} overdue` : `due in ${duration(min)}`
 }
-export const tone = (status: string, overdue = false) =>
-  ["Closed", "Verified", "Completed"].includes(status) ? "ok" : overdue || status === "Reopened" ? "bad" : status === "Cancelled" ? "" : "warn"
+/** Work-order tone: a closed job is done (ok); everything else follows the app-wide status map. */
+export const tone = (status: string, overdue = false) => (status === "Closed" && !overdue ? "ok" : toneOf(status, overdue))
 /** Parses "≤ 5°C", "≥ 75°C", "60–65°C" and tells whether a value is inside. */
 export function withinLimit(limit: string | undefined, raw: string): boolean {
   const n = Number(raw.replace(",", "."))
@@ -1035,4 +1037,31 @@ function RequestSummary({ sr, ctx }: { sr: ServiceRequest; ctx: Ctx }) {
       {sr.ncrId && <p className="ops-muted">{tr("Linked NCR")}: {tr("closing this work order does not close the NCR. An authorized food safety verifier must close it.")}</p>}
     </>
   )
+}
+
+/**
+ * "Needs you now" for any role (UI redesign §6): the role's own open tasks, corrective actions,
+ * work orders and sign-offs, grouped by kind, overdue first. Each card opens the list it lives in.
+ */
+export function RoleNeeds({ role, person, items, onNavigate, extra = [] }: { role: string; person: string; items: string[]; onNavigate: (screen: string) => void; extra?: Need[] }) {
+  const db = useEngine()
+  const [forms] = useForms()
+  const go = (...prefs: string[]) => () => onNavigate(prefs.find((p) => items.includes(p)) || items[0])
+  const mineT = db.tasks.filter((x) => x.role === role && (!x.assignee || x.assignee === person) && !taskDone(x.status))
+  const mineN = db.ncrs.filter((n) => ncrOpen(n) && (n.status === "Pending Verification" ? n.verifierRoles.includes(role) : n.ownerRole === role))
+  const mineS = db.requests.filter((r) => srOpen(r) && r.ownerRole === role && r.status !== "Completed")
+  const signs = forms.records.filter((r) => { const tp = templateOf(r); return tp ? canSign(tp, r, role) : false })
+  const approvals = myInbox(role)
+  const late = <T,>(list: T[], due: (x: T) => string) => list.filter((x) => isOverdue(due(x), false)).length
+  const card = (key: string, n: number, label: string, overdue: number, refs: string[], action: string, onClick: () => void): Need[] =>
+    n ? [{ key, title: `${n} × ${tr(label)}`, text: [overdue ? `${overdue} ${tr("overdue")}` : "", refs.slice(0, 2).join(" · ")].filter(Boolean).join(" · "), tone: overdue ? "bad" : "warn", action: tr(action), onClick }] : []
+  const needs: Need[] = [
+    ...card("tasks", mineT.length, "Tasks", late(mineT, (x) => x.due), mineT.map((x) => x.ref), "Open tasks", go("My Tasks", "Task Board", "Today", "Daily Operation")),
+    ...card("ncr", mineN.length, "Corrective actions", late(mineN, (x) => x.due), mineN.map((x) => x.ref), "Open corrective actions", go("Corrective Actions", "Compliance & NCs", "Inspections & Findings")),
+    ...card("sr", mineS.length, "Work orders", late(mineS, (x) => x.slaDue), mineS.map((x) => x.ref), "Open work orders", go("Service Desk", "Maintenance", "Requests")),
+    ...card("sign", signs.length, "Forms to sign", 0, signs.map((x) => x.ref), "Review", go("My Approvals", "Approvals", "My Work", "Forms")),
+    ...card("appr", approvals.length, "Approvals", 0, approvals.map((x) => x.ref), "Review", go("My Work", "My Approvals", "Approvals Inbox")),
+    ...extra,
+  ].sort((a, b) => (a.tone === "bad" ? 0 : 1) - (b.tone === "bad" ? 0 : 1))
+  return <NeedsYouNow items={needs} />
 }

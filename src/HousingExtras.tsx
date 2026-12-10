@@ -3,6 +3,7 @@
  * maintenance requests and documents for residents (F, G), the HR handshake (E), reports (J),
  * rules & settings (C, D), the audit trail (I) and bilingual printing (H).
  */
+import { toneOf } from "./ui/status"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import Icon from "./Icon"
@@ -430,7 +431,7 @@ export function DocumentsView({ db, actor, onSave }: { db: HousingDb; actor: Act
 }
 
 /* ───────────── HR handshake (feature E) ───────────── */
-export const hrTone = (s: string) => (s === "Acknowledged" ? "ok" : s === "Queried" ? "bad" : s === "Sent" ? "warn" : "")
+export const hrTone = (s: string) => toneOf(s)
 export function HrInboxView({ db, actor, onSave }: { db: HousingDb; actor: Actor; onSave: Save }) {
   const [tab, setTab] = useState<"Sent" | "Queried" | "Acknowledged" | "All">("Sent")
   const [picked, setPicked] = useState<string[]>([])

@@ -5,6 +5,13 @@ import { applyLang, getLang } from './i18n'
 import './index.css'
 import './rtl.css'
 import './theme.css'
+import '@fontsource/ibm-plex-sans/400.css'
+import '@fontsource/ibm-plex-sans/500.css'
+import '@fontsource/ibm-plex-sans/600.css'
+import '@fontsource/ibm-plex-sans-arabic/400.css'
+import '@fontsource/ibm-plex-sans-arabic/500.css'
+import '@fontsource/ibm-plex-sans-arabic/600.css'
+import './ui/tokens.css'
 
 /** Re-renders the whole app when the language changes (English ↔ Arabic, LTR ↔ RTL). */
 function Root() {

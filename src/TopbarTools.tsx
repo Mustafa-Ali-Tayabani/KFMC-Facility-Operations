@@ -16,7 +16,7 @@ export function LangSwitch({ compact }: { compact?: boolean }) {
       aria-label={ar ? "Switch to English" : "التبديل إلى العربية"}
       onClick={() => setLang(ar ? "en" : "ar")}
     >
-      {ar ? "English" : "العربية"}
+      {compact ? (ar ? "EN" : "ع") : ar ? "EN" : "ع"}
     </button>
   )
 }

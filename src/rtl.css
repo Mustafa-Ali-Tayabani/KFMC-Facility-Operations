@@ -1,3 +1,4 @@
+@layer legacy {
 /* Generated from index.css: right-to-left mirror for Arabic (D6). Regenerate after layout changes. */
 [dir="rtl"] .app-card { text-align: right; }
 [dir="rtl"] .back-button { right: 28px; left: auto; }
@@ -269,15 +270,15 @@
 .corner-tools { position: absolute; z-index: 4; top: 24px; inset-inline-end: 28px; }
 .lang-switch { border: 1px solid var(--border); background: white; color: var(--deep); border-radius: 999px; padding: 7px 14px; font-size: 12px; font-weight: 650; cursor: pointer; line-height: 1; }
 .lang-switch:hover { border-color: var(--primary); color: var(--primary); }
-.lang-switch[lang="ar"] { font-family: "Geeza Pro", "Noto Sans Arabic", Tahoma, sans-serif; font-size: 13px; }
-.lang-switch.compact { padding: 6px 10px; font-size: 11px; }
-.net-switch { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: white; border-radius: 999px; padding: 7px 12px; font-size: 11px; color: var(--muted); cursor: pointer; line-height: 1; }
+.lang-switch[lang="ar"] { font-family: "Geeza Pro", "Noto Sans Arabic", Tahoma, sans-serif; font-size: 14px; }
+.lang-switch.compact { padding: 6px 10px; font-size: 12px; }
+.net-switch { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: white; border-radius: 999px; padding: 7px 12px; font-size: 12px; color: var(--muted); cursor: pointer; line-height: 1; }
 .net-switch i { width: 7px; height: 7px; border-radius: 50%; background: #2f9e5b; }
 .net-switch.offline { background: #fff6e5; border-color: #f0c674; color: #8a5a00; font-weight: 650; }
 .net-switch.offline i { background: #e09b14; animation: net-pulse 1.4s ease-in-out infinite; }
 .net-switch.compact { padding: 7px; }
 @keyframes net-pulse { 50% { opacity: .35; } }
-.sync-badge { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; background: #fff6e5; color: #8a5a00; border: 1px solid #f0c674; border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 650; }
+.sync-badge { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; background: #fff6e5; color: #8a5a00; border: 1px solid #f0c674; border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 650; }
 .sync-badge i { width: 6px; height: 6px; border-radius: 50%; background: #e09b14; }
 .fx-bar .sync-badge { margin-inline-end: 4px; }
 [dir="rtl"] .back-button span { display: inline-block; transform: scaleX(-1); }
@@ -289,3 +290,5 @@
 .ops-topbar > div:last-child { flex-shrink: 0; }
 .ops-topbar > div:first-child { min-width: 0; overflow: hidden; white-space: nowrap; }
 .ops-topbar .role-switcher { min-width: 150px !important; }
+
+}

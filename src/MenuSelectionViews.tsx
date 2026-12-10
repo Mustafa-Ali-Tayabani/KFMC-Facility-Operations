@@ -4,6 +4,7 @@
  * choice panel used on the Food Server round / by the Ward Nurse / for a Dietitian override, the
  * optional patient QR page, and the cut-off settings. Menus and times are samples — Pending KFMC.
  */
+import { toneOf } from "./ui/status"
 import { useEffect, useState, type ReactNode } from "react"
 import Icon from "./Icon"
 import Select from "./Select"
@@ -237,7 +238,7 @@ function rowStatus(p: Patient, s: Selection | undefined, companion: boolean): Ro
   if (s?.status === "Not distributed" || s?.status === "Declined") return "Not collected"
   return "Pending"
 }
-const tone = (s: RowStatus) => (s === "Selected" ? "ok" : s === "Pending" ? "warn" : s === "Not collected" ? "bad" : s === "Default" ? "warn" : "")
+const tone = (s: RowStatus) => toneOf(s)
 /** Wards below this share of patients chosen can be chased by the Nutrition Supervisor (sample). */
 const TARGET = 80
 

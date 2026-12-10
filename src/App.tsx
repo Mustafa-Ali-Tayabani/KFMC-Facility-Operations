@@ -2,7 +2,7 @@ import { PatientMenuPage } from "./MenuSelectionViews"
 import { migrateRoleNames } from "./food-config"
 migrateRoleNames()
 import { officialTitle } from "./housing-data"
-import { FormEvent, useEffect, useState } from "react"
+import { FormEvent, Suspense, lazy, useEffect, useState } from "react"
 import { LangSwitch } from "./TopbarTools"
 import { isAr } from "./i18n"
 import Operations from "./Operations"
@@ -11,6 +11,7 @@ import Icon, { type IconName } from "./Icon"
 import DeviceFrame from "./DeviceFrame"
 import { bootEngine } from "./form-links"
 import { demoMode } from "./ss-config"
+const StyleGuide = lazy(() => import("./ui/StyleGuide"))
 import { escalationSweep, syncMaintenanceApprovals } from "./ss-data"
 import { accountFor, accounts, departments, deptOf, roleGroups, stageNotes, type Account, type AppKind, type DeptId } from "./departments"
 
@@ -205,6 +206,12 @@ export default function App() {
     const timer = window.setInterval(boot, 60000)
     return () => window.clearInterval(timer)
   }, [])
+  const [, setHash] = useState(window.location.hash)
+  useEffect(() => {
+    const on = () => setHash(window.location.hash)
+    window.addEventListener("hashchange", on)
+    return () => window.removeEventListener("hashchange", on)
+  }, [])
   useEffect(() => {
     const saved = window.sessionStorage.getItem("qbs-session")
     if (!saved) return
@@ -267,6 +274,8 @@ export default function App() {
 
   // Patient self-service menu page (QR on the bed): no login, tied to bed + MRN.
   if (window.location.hash.startsWith("#patient-menu")) return <PatientMenuPage />
+  // UI style page (redesign §12): demo builds only.
+  if (window.location.hash === "#UI" && demoMode()) return <Suspense fallback={null}><StyleGuide /></Suspense>
   if (mode === "entry") return <Entry onOpen={(d) => openLogin(d)} />
   if (mode === "login") {
     const login = <Login dept={dept} kind={loginKind} onKind={setLoginKind} onDept={(d) => openLogin(d, loginKind)} onBack={() => setMode("entry")} onSuccess={completeLogin} />

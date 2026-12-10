@@ -30,8 +30,10 @@ import { LangSwitch, NetSwitch } from "./TopbarTools"
 import { isAr, t as tr, tf } from "./i18n"
 import { DeptActionBar, SUPPORT_ALIAS, supportNav } from "./SSOpsViews"
 import { ContractorsScreen, ContractsScreen, DocumentsScreen, MasterDataScreen } from "./SSMasterViews"
+import { Crumbs, DemoChip, SideNav, UserMenu, useRail } from "./ui/Shell"
+import { KpiCard } from "./ui"
 import HousingMasterView from "./HousingMaster"
-import { resetDemo, AuditLogView, CorrectiveActionsView, DemoBanner, EngineBell, MyApprovalsView, MyTasksView, ServiceDeskView, collectApprovals, hasApprovals, hasTasks, type Ctx } from "./SharedViews"
+import { resetDemo, AuditLogView, CorrectiveActionsView, DemoBanner, EngineBell, RoleNeeds, MyApprovalsView, MyTasksView, ServiceDeskView, collectApprovals, hasApprovals, hasTasks, type Ctx } from "./SharedViews"
 import { OPEN_EVENT, OPEN_KEY, ncrOpen, useEngine, type EngineDept, type OpenTarget } from "./engine"
 import { templateById } from "./forms-data"
 import { CalendarView, ComplianceView, ContractorsView, ExecutiveDashboard, GlobalSearch } from "./GlobalViews"
@@ -117,6 +119,8 @@ const NAV: Record<string, NavItem> = {
   "Master Data": { key: "Master Data", label: "Master Data", icon: "grid", intro: "Price lists, manpower plan, penalty tables, KPI definitions, SLA targets, service catalogue and teams — versioned, with Confirmed / Pending status and an audit of every change." },
   "Audit Log": { key: "Audit Log", label: "Audit Log", icon: "activity", intro: "Every create, submit, sign, return, assign and close, with who, when, old → new and the reason." },
 }
+/** Department accent strip (UI redesign §3.1): thin strip and icon only. */
+const DEPT_ACCENT: Record<string, string> = { housekeeping: "var(--dept-housekeeping)", housing: "var(--dept-housing)", food: "var(--dept-catering)", executive: "var(--dept-support)" }
 const SUPPORT_DESK = ["Support Coordinator", "Support Technician"]
 /** "My work" group shown to roles that have tasks or decisions. */
 const myWork = (role: string) => {
@@ -162,6 +166,7 @@ function navFor(dept: Props["dept"], role: string): { label: string; items: stri
 }
 
 /** Landing screen: Today (catering), the dashboard, or the role's first screen. */
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening" }
 const home = (items: string[]) => (items.includes("Today") ? "Today" : items.includes("Dashboard") ? "Dashboard" : items[0])
 
 export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, onSignOut, onRoleChange }: Props) {
@@ -177,6 +182,8 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     return items.includes(hash) ? hash : home(items)
   })
   const [toast, setToast] = useState("")
+  const [rail, toggleRail] = useRail()
+  const [navOpen, setNavOpen] = useState(false)
   const [menu, setMenu] = useState(false)
   const [intent, setIntent] = useState<RequestKind | undefined>()
   const [reqFilter, setReqFilter] = useState<string | undefined>()
@@ -315,7 +322,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     else if (active === "Staff Register") content = <StaffRegisterView />
     else if (active === "Food Settings") content = <FoodSettings actor={actor} />
   } else {
-    if (active === "Dashboard") content = role === "Support Services Director" ? <div className="dash-stack"><CommandDashboard ctx={ctx} /><ContractorStrip ctx={ctx} /><ExecutiveDashboard ctx={ctx} /><OverdueSignoffs /><EventLog limit={12} /></div> : role === "Executive Director of Operations" ? <ExecutiveSummary ctx={ctx} /> : role === "Support Services Accountant" ? <FinanceDashboard ctx={ctx} /> : role === "Quality / Infection Control Officer" ? <ComplianceNCView ctx={ctx} /> : role === "Contract Administrator" ? <ContractsView ctx={ctx} /> : <div className="dash-stack"><ExecutiveDashboard ctx={ctx} /><OverdueSignoffs /><EventLog limit={12} /><ExecutiveOverview housing={housing} forms={forms} onNavigate={setActive} /></div>
+    if (active === "Dashboard") content = role === "Support Services Director" ? <div className="ui-dash"><CommandDashboard ctx={ctx} /><ContractorStrip ctx={ctx} /><EventLog limit={8} /></div> : role === "Executive Director of Operations" ? <ExecutiveSummary ctx={ctx} /> : role === "Support Services Accountant" ? <FinanceDashboard ctx={ctx} /> : role === "Quality / Infection Control Officer" ? <ComplianceNCView ctx={ctx} /> : role === "Contract Administrator" ? <ContractsView ctx={ctx} /> : <div className="dash-stack"><ExecutiveDashboard ctx={ctx} /><OverdueSignoffs /><EventLog limit={12} /><ExecutiveOverview housing={housing} forms={forms} onNavigate={setActive} /></div>
     else if (active === "Approvals Inbox") content = <SSApprovalsInbox ctx={ctx} />
     else if (active === "My Work") content = <MyWorkView ctx={ctx} />
     else if (active === "Findings") content = <ComplianceNCView ctx={ctx} />
@@ -344,34 +351,17 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
 
   const title = active === "Dashboard" ? (role === "Resident" ? "My housing" : dept === "executive" ? "Executive Dashboard" : `${info.name} overview`) : nav.label
   return (
-    <div className={`ops-shell dept-${dept} ${mobile ? "ops-mobile" : ""}`} style={{ ["--dept" as string]: info.color }}>
+    <div className={`ops-shell dept-${dept} ${mobile ? "ops-mobile" : ""} ${rail && !mobile ? "rail" : ""} ${navOpen ? "nav-open" : ""}`} style={{ ["--dept" as string]: DEPT_ACCENT[dept] || info.color }}>
       {!mobile && (
         <aside className="ops-sidebar">
           <div className="ops-brand">
             <img src="/kfmc-logo.png" alt="King Fahad Medical City" />
             <div>
-              <strong>{tr("KFMC")}</strong>
-              <small>{info.name}</small>
+              <strong>{tr("KFMC")} <DemoChip role={role} roleGroups={roleGroups(dept)} onRoleChange={onRoleChange} /></strong>
+              <small>{isAr() ? info.nameAr : info.name}</small>
             </div>
           </div>
-          <nav>
-            {groups.map((g) => (
-              <div className="ops-nav-group" key={g.label}>
-                <span className="ops-nav-label">{g.label}</span>
-                {g.items.map((key) => (
-                  <button key={key} className={active === key ? "selected" : ""} onClick={() => setActive(key)}>
-                    <span><Icon name={NAV[key].icon} size={17} /></span>
-                    {labelOf(key)}
-                    {badge(key) > 0 && <b>{badge(key)}</b>}
-                  </button>
-                ))}
-              </div>
-            ))}
-          </nav>
-          <div className="ops-sidebar-foot">
-            <span className="ops-status-dot" /> {isAr() ? info.nameAr : info.name}
-            <small>{info.unit}</small>
-          </div>
+          <SideNav groups={groups} active={active} onSelect={(k) => { setActive(k); setNavOpen(false) }} labelOf={labelOf} iconOf={(k) => NAV[k].icon} badgeOf={badge} badTone={(k) => k === "My Approvals" || k === "Corrective Actions" || k === "Approvals Inbox"} rail={rail} onToggleRail={toggleRail} />
         </aside>
       )}
       <div className="ops-main">
@@ -382,53 +372,36 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
               <small>{info.name} · {role}</small>
               <strong>{title}</strong>
             </div>
-            <NetSwitch compact />
             <EngineBell role={role} person={person} />
             <LangSwitch compact />
-            <button className="m-avatar" aria-label="Sign out" onClick={onSignOut} title="Sign out">
-              <Icon name="logout" size={16} />
-            </button>
+            <UserMenu person={person} role={role} dept={info.name} roleGroups={roleGroups(dept)} onRoleChange={onRoleChange} onSignOut={onSignOut} extra={accounts.find((a) => a.role === role)?.apps.includes("web") ? [{ label: "Web view", icon: "monitor", onClick: () => onSwitch("web") }] : []} />
           </header>
         ) : (
           <header className="ops-topbar">
             <div>
-              <span>{tr("King Fahad Medical City")}</span>
-              <b>/</b>
-              <span>{info.name}</span>
-              <b>/</b>
-              <strong>{nav.label}</strong>
+              <button type="button" className="ui-icon-btn ui-burger" aria-label={tr("Menu")} onClick={() => setNavOpen(!navOpen)}><Icon name="menu" size={18} /></button>
+              <Crumbs parts={[isAr() ? info.nameAr : info.name, nav.label]} />
             </div>
             <div>
               {role !== "Resident" && <GlobalSearch role={role} dept={engineDept} onNavigate={setActive} />}
-              <NetSwitch />
               <EngineBell role={role} person={person} />
               <LangSwitch />
-              <Select className="role-switcher" aria-label="Demonstration role" value={role} onChange={(e) => onRoleChange(e.target.value)}>
-                {roleGroups(dept).map((g, i) => (
-                  <optgroup key={g.stage} label={`${i + 1} · ${g.stage}`}>
-                    {g.accounts.map((a) => <option key={a.role}>{a.role}</option>)}
-                  </optgroup>
-                ))}
-              </Select>
-              {accounts.find((a) => a.role === role)?.apps.includes("mobile") && <button onClick={() => onSwitch("mobile")}>{tr("Mobile view")}</button>}
-              <ResetDemo />
-              <span className="ops-avatar" title={person}>{person.replace(/^(Dr\.|Eng\.|Chef) /, "").split(" ").map((s) => s[0]).slice(0, 2).join("")}</span>
-              <button onClick={onSignOut}>{tr("Sign out")}</button>
+              <UserMenu person={person} role={role} dept={info.name} roleGroups={roleGroups(dept)} onRoleChange={onRoleChange} onSignOut={onSignOut} extra={accounts.find((a) => a.role === role)?.apps.includes("mobile") ? [{ label: "Mobile view", icon: "phone", onClick: () => onSwitch("mobile") }] : []} />
             </div>
           </header>
         )}
         <main className="ops-content">
-          <DemoBanner />
           {!mobile && (
             <header className="ops-heading">
               <div>
                 <span className="eyebrow">{new Date().toLocaleDateString("en", { weekday: "long", day: "numeric", month: "long" })} · {info.unit}</span>
-                <h1>{active === "Dashboard" ? `Welcome, ${person.split(" ").slice(0, 2).join(" ")}` : nav.label}</h1>
+                <h1>{active === home(items) ? `${tr(greeting())}, ${person.split(" ").slice(0, 2).join(" ")}` : nav.label}</h1>
                 <p>{active === "Dashboard" ? `${role} · ${info.contractor}` : nav.intro}</p>
               </div>
             </header>
           )}
           {dept === "executive" && <DeptActionBar ctx={ctx} screen={active} />}
+          {active === home(items) && role !== "Support Services Director" && role !== R_RESIDENT && <div className="ui-dash-needs"><RoleNeeds role={role} person={person} items={items} onNavigate={setActive} extra={["Requests", "Unit Work", "HR Inbox", "Maintenance"].filter((k) => items.includes(k) && badge(k) > 0).map((k) => ({ key: k, title: `${badge(k)} × ${tr(labelOf(k))}`, text: tr("Waiting for your action"), tone: "warn" as const, action: tr("Open list"), onClick: () => setActive(k) }))} /></div>}
           {content}
         </main>
         {mobile && (
@@ -472,30 +445,23 @@ function ExecutiveOverview({ housing, forms, onNavigate }: { housing: ReturnType
   })
   return (
     <div className="hs-dash">
-      <div className="exec-cards">
+      <div className="ui-kpis">
         {cards.map((c) => {
           const info = deptOf(c.dept)
           return (
-            <button key={c.dept} className="ops-panel exec-card" style={{ ["--dept" as string]: info.color }} onClick={() => onNavigate(c.key)}>
-              <span className="eyebrow">{info.name} · {info.contractor}</span>
-              <strong>{c.total} records</strong>
-              <small>{c.draft} draft + {c.review} awaiting sign-off + {c.returned} returned + {c.rejected} rejected + {c.approved} approved = {c.total}</small>
-              <span className="hs-bar"><i style={{ width: `${c.total ? (c.approved / c.total) * 100 : 0}%` }} /></span>
-            </button>
+            <KpiCard key={c.dept} label={`${info.name} · ${info.contractor}`} icon={c.dept === "food" ? "meal" : "clipboard"} value={c.total} unit={tr("records")}
+              segments={[{ label: "Approved", value: c.approved, tone: "ok" }, { label: "Awaiting sign-off", value: c.review, tone: "warn" }, { label: "Returned", value: c.returned, tone: "bad" }, { label: "Rejected", value: c.rejected, tone: "bad" }, { label: "Draft", value: c.draft, tone: "mute" }]}
+              onClick={() => onNavigate(c.key)} />
           )
         })}
-        <button className="ops-panel exec-card" style={{ ["--dept" as string]: deptOf("housing").color }} onClick={() => onNavigate("Housing")}>
-          <span className="eyebrow">Housing · {housing.groups.length} groups</span>
-          <strong>{live.length ? Math.round((occ / live.length) * 100) : 0}% occupied</strong>
-          <small>{occ} of {live.length} units · {housing.requests.filter((q) => q.status === "In progress").length} open requests · {overdueEvacuations(housing).length} evacuations past 14 days</small>
-          <span className="hs-bar"><i style={{ width: `${live.length ? (occ / live.length) * 100 : 0}%` }} /></span>
-        </button>
-        <button className="ops-panel exec-card" style={{ ["--dept" as string]: deptOf("food").color }} onClick={() => onNavigate("Extract")}>
-          <span className="eyebrow">Catering extract · {extract.month}</span>
-          <strong>SAR {Math.round(totals.net).toLocaleString()}</strong>
-          <small>{extract.status === "Approved" ? "Approved" : `Waiting: ${extractChain[extract.step]?.label}`} · {totals.meals.toLocaleString()} meals · SAR {totals.fines.toLocaleString()} penalties</small>
-          <span className="hs-bar"><i style={{ width: `${(extract.step / extractChain.length) * 100}%` }} /></span>
-        </button>
+        <KpiCard label={`${tr("Housing")} · ${housing.groups.length} ${tr("groups")}`} icon="building" value={live.length ? Math.round((occ / live.length) * 100) : 0} unit={`% ${tr("occupied")}`} target="90% · Pending KFMC"
+          segments={[{ label: "Occupied", value: occ, tone: "ok" }, { label: "Vacant", value: live.length - occ, tone: "mute" }]}
+          hint={`${housing.requests.filter((q) => q.status === "In progress").length} ${tr("open requests")} · ${overdueEvacuations(housing).length} ${tr("evacuations past 14 days")}`}
+          onClick={() => onNavigate("Housing")} />
+        <KpiCard label={`${tr("Catering extract")} · ${extract.month}`} icon="wallet" value={Math.round(totals.net).toLocaleString("en-US")} unit="SAR"
+          target={extract.status === "Approved" ? tr("Approved") : `${tr("Waiting")}: ${tr(extractChain[extract.step]?.label || "")}`}
+          segments={[{ label: "Steps done", value: extract.step, tone: "ok" }, { label: "Steps left", value: Math.max(0, extractChain.length - extract.step), tone: "mute" }]}
+          onClick={() => onNavigate("Extract")} />
       </div>
       <h2 className="exec-h">{tr("Housekeeping · Zahran Company")}</h2>
       <FormsSummary compact forms={forms} dept="housekeeping" title="Housekeeping · today" onNavigate={() => onNavigate("HK Forms")} />

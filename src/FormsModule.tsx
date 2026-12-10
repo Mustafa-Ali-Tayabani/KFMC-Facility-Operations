@@ -1,4 +1,5 @@
 import { PrintButton, type PrintDoc } from "./HousingExtras"
+import { toneOf } from "./ui/status"
 import { formArDefault } from "./i18n"
 import React, { useEffect, useMemo, useState } from "react"
 import Icon from "./Icon"
@@ -65,7 +66,7 @@ type Props = {
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
 const today = () => new Date().toISOString().slice(0, 10)
-const statusTone = (s: FormRecord["status"]) => (s === "Approved" ? "ok" : s === "Returned" ? "bad" : s === "Draft" ? "" : "warn")
+const statusTone = (s: FormRecord["status"]) => toneOf(s)
 
 /** 466 → "7 h 46 min", 45 → "45 min", 120 → "2 h". */
 export const duration = (min: number) => {

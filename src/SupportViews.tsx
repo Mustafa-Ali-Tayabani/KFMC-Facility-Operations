@@ -9,6 +9,8 @@ import Icon from "./Icon"
 import Select from "./Select"
 import { FindingPenalty, PenaltyLinesPanel } from "./SSOpsViews"
 import { can } from "./permissions"
+import { EmptyState, KpiCard, NeedsYouNow, RowMenu, SectionTitle, StatusBadge, toneOf, type Need } from "./ui"
+import ChartCard from "./ui/Charts"
 import { t as tr } from "./i18n"
 import { Drill, type Row } from "./GlobalViews"
 import { ensureNcr, loadEngine, ncrOpen, openRecord, updateEngine, useEngine, type Ncr } from "./engine"
@@ -95,42 +97,73 @@ export function deptCards(): Card[] {
     },
   ]
 }
+const lastMonths = (n: number) => Array.from({ length: n }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - (n - 1 - i)); return d.toISOString().slice(0, 7) })
+const monthLabel = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString("en-GB", { month: "short" })
+type Drilled = { title: string; rows: Row[] } | null
+const toneFor = (label: string) => (label === "Awaiting sign-off" ? "warn" : label === "Vacant" ? "mute" : label === "Other use" ? "mute" : toneOf(label))
+/** One KPI card per department plus the red list (UI redesign §6). Each card drills into its records. */
+export function DeptKpis({ onDrill }: { onDrill: (d: Drilled) => void }) {
+  const cards = deptCards()
+  const red = redList()
+  const critical = red.filter((x) => x.critical)
+  const setDrill = onDrill
+  return (
+    <div className="ui-kpis">
+          {cards.map((c) => {
+            const total = c.parts.reduce((n, p) => n + p.rows.length, 0)
+            const occ = c.dept === "housing" ? c.parts.find((p) => p.label === "Occupied")?.rows.length || 0 : 0
+            const live = c.dept === "housing" ? total - (c.parts.find((p) => p.label === "Other use")?.rows.length || 0) : 0
+            return (
+              <KpiCard key={c.dept} label={c.title} icon={c.dept === "housing" ? "building" : c.dept === "food" ? "meal" : "clipboard"}
+                value={c.dept === "housing" ? (live ? Math.round((occ / live) * 100) : 0) : total} unit={c.dept === "housing" ? `% ${tr("occupied")}` : tr("records")}
+                target={c.dept === "housing" ? "90% · Pending KFMC" : undefined}
+                segments={c.parts.map((p) => ({ label: p.label, value: p.rows.length, tone: toneFor(p.label) }))}
+                onClick={() => setDrill({ title: c.title, rows: c.parts.flatMap((p) => p.rows) })} />
+            )
+          })}
+          <KpiCard label={tr("Red list")} icon="alert" value={red.length} unit={tr("items")} goodWhen="down" target={tr("0 critical")}
+            segments={[{ label: "Critical", value: critical.length, tone: "bad" }, { label: "Other", value: red.length - critical.length, tone: "warn" }]}
+            onClick={() => setDrill({ title: tr("Red list"), rows: red.map(redRow) })} />
+        </div>
+  )
+}
+/** Contractor score and extract net payable, last six months (UI redesign §5 charts). */
+export function TrendCharts({ ctx }: { ctx: Ctx }) {
+  const months = useMemo(() => lastMonths(6), [])
+  const scores = useMemo(() => months.map((m) => ({ x: monthLabel(m), "Dar Al-Moadat": contractorScore("smeh", m).score, Zahran: hkFigures(m).score, "Pest control": contractorScore("pest", m).score, Maintenance: contractorScore("maint", m).score })), [months])
+  const extracts = useMemo(() => months.map((m) => ({ x: monthLabel(m), Catering: Math.round(extractTotals(loadExtract(m)).net), Housekeeping: Math.round(hkFigures(m).net) })), [months])
+  return (
+    <section className="ui-charts">
+      <ChartCard title="Contractor score by month" caption="Out of 100 · from live records · housekeeping uses the extract's score" spec={{ kind: "line", data: scores, series: ["Dar Al-Moadat", "Zahran", "Pest control", "Maintenance"], domain: [0, 100] }} onOpen={() => ctx.onNavigate("Scorecards")} />
+      <ChartCard title="Extract net payable by month" caption="SAR · catering and housekeeping contracts" spec={{ kind: "line", data: extracts, series: ["Catering", "Housekeeping"], unit: "SAR" }} onOpen={() => ctx.onNavigate("Extracts")} />
+    </section>
+  )
+}
 export function CommandDashboard({ ctx }: { ctx: Ctx }) {
   useTick()
   const [drill, setDrill] = useState<{ title: string; rows: Row[] } | null>(null)
   const red = redList()
-  const cards = deptCards()
-  const kinds = [...new Set(red.map((x) => x.kind))]
   const inbox = myInbox(ctx.role)
+  const critical = red.filter((x) => x.critical)
+  const unassigned = red.filter((x) => x.kind === "Unassigned past response target")
+  const byKind = [...new Set(inbox.map((x) => x.kind))]
+  const needs: Need[] = [
+    ...byKind.map((k) => { const list = inbox.filter((x) => x.kind === k); return { key: `in-${k}`, title: `${list.length} × ${tr(k)}`, text: list.slice(0, 2).map((x) => x.ref).join(" · "), tone: "warn" as const, due: undefined, action: tr("Review"), onClick: () => ctx.onNavigate("My Work") } }),
+    ...(critical.length ? [{ key: "crit", title: `${critical.length} ${tr(critical.length === 1 ? "critical risk" : "critical risks")}`, text: critical[0].text, tone: "bad" as const, action: tr("Review risks"), onClick: () => setDrill({ title: tr("Critical risks"), rows: critical.map(redRow) }) }] : []),
+    ...(unassigned.length ? [{ key: "un", title: `${unassigned.length} ${tr("work orders unassigned past target")}`, text: tr("Nobody assigned yet"), tone: "bad" as const, action: tr("Assign work orders"), onClick: () => ctx.onNavigate("Service Desk") }] : []),
+  ]
   return (
-    <div className="hs-dash">
-      <div className="exec-cards ss-cards">
-        {cards.map((c) => {
-          const total = c.parts.reduce((n, p) => n + p.rows.length, 0)
-          return (
-            <article key={c.dept} className="ops-panel exec-card ss-card">
-              <span className="eyebrow">{c.title}</span>
-              <strong>{c.sub}</strong>
-              <div className="ss-parts">
-                {c.parts.map((p) => <button key={p.label} onClick={() => setDrill({ title: `${c.title} · ${p.label}`, rows: p.rows })}><b>{p.rows.length}</b><small>{tr(p.label)}</small></button>)}
-              </div>
-              <small className="ss-sum">{c.parts.map((p) => p.rows.length).join(" + ")} = {total}</small>
-            </article>
-          )
-        })}
-        <button className="ops-panel exec-card ss-card" onClick={() => ctx.onNavigate("Approvals Inbox")}>
-          <span className="eyebrow">{tr("Approvals inbox")}</span>
-          <strong>{inbox.length}</strong>
-          <small>{tr("waiting for your signature, all departments")}</small>
-        </button>
-      </div>
-      <article className="ops-panel ss-red">
-        <span className="eyebrow">{tr("Red list")}</span>
-        <h2>{red.length} {tr(red.length === 1 ? "item needs management attention" : "items need management attention")}</h2>
-        <div className="ss-redkinds">{kinds.map((k) => <button key={k} onClick={() => setDrill({ title: k, rows: red.filter((x) => x.kind === k).map(redRow) })}><b>{red.filter((x) => x.kind === k).length}</b> {tr(k)}</button>)}</div>
-        <RedTable items={red.slice(0, 15)} ctx={ctx} />
-        {!red.length && <p className="ops-muted">{tr("Nothing on the red list.")}</p>}
-      </article>
+    <div className="ui-dash">
+      <NeedsYouNow items={needs} />
+      <section>
+        <SectionTitle title="Across departments" />
+        <DeptKpis onDrill={setDrill} />
+      </section>
+      <TrendCharts ctx={ctx} />
+      <section>
+        <SectionTitle title="Red list"><StatusBadge status="Critical" tone={red.length ? "bad" : "ok"} label={`${red.length} ${tr(red.length === 1 ? "item" : "items")}`} /></SectionTitle>
+        {red.length ? <RedTable items={red.slice(0, 15)} ctx={ctx} /> : <EmptyState icon="check" text="Nothing on the red list." />}
+      </section>
       {drill && <Drill title={drill.title} rows={drill.rows} onClose={() => setDrill(null)} />}
     </div>
   )
@@ -139,13 +172,14 @@ const redRow = (x: RedItem): Row => ({ text: x.text, sub: `${DEPT_LABEL[x.dept] 
 function RedTable({ items, ctx }: { items: RedItem[]; ctx: Ctx }) {
   return (
     <div className="forms-table-wrap"><table className="hs-table compact">
-      <thead><tr><th>{tr("Item")}</th><th>{tr("Department")}</th><th>{tr("Age")}</th><th /></tr></thead>
+      <thead><tr><th>{tr("Severity")}</th><th>{tr("Item")}</th><th>{tr("Department")}</th><th>{tr("Age")}</th><th><span className="ui-visually-hidden">{tr("Actions")}</span></th></tr></thead>
       <tbody>
         {items.map((x) => (
           <tr key={x.key}>
+            <td><StatusBadge status={x.critical ? "Critical" : "Overdue"} tone={x.critical ? "bad" : "warn"} label={tr(x.critical ? "Critical" : "Attention")} /></td>
             <td><button className="hs-link" onClick={() => openRed(x)} disabled={!x.target}>{x.text}</button><small>{tr(x.kind)} · {x.sub}</small></td>
-            <td>{tr(DEPT_LABEL[x.dept] || x.dept)}{x.critical && <b className="m-pill bad">{tr("Critical")}</b>}</td>
-            <td>{x.ageDays} {tr("days")}</td>
+            <td>{tr(DEPT_LABEL[x.dept] || x.dept)}</td>
+            <td className="hs-nowrap">{x.ageDays ? `${x.ageDays} ${tr(x.ageDays === 1 ? "day" : "days")}` : tr("Today")}</td>
             <td><ExecBar ctx={ctx} target={{ type: x.target?.type || "operation", id: x.target?.id || x.key, ref: x.text.split(" · ")[0], dept: x.dept }} compact /></td>
           </tr>
         ))}
@@ -161,10 +195,8 @@ export function ExecBar({ ctx, target, compact }: { ctx: Ctx; target: { type: st
   if (!mode)
     return (
       <span className="ss-execbar">
-        <button className="hs-link" onClick={() => setMode("Comment")}>{tr("Comment")}</button>
-        <button className="hs-link" onClick={() => setMode("Explanation requested")}>{tr("Ask for explanation")}</button>
-        <button className="hs-link" onClick={() => setMode("Escalated")}>{tr("Escalate")}</button>
         {!compact && notes.length > 0 && <small>{notes.length} {tr("note(s)")}</small>}
+        <RowMenu items={[{ label: "Comment", icon: "report", onClick: () => setMode("Comment") }, { label: "Ask for explanation", icon: "inbox", onClick: () => setMode("Explanation requested") }, { label: "Escalate", icon: "trend", danger: true, onClick: () => setMode("Escalated") }]} />
       </span>
     )
   return (
@@ -749,10 +781,9 @@ export function DailySummaries({ ctx }: { ctx: Ctx }) {
 /* ───────────── Executive Summary (Executive Director) ───────────── */
 export function ExecutiveSummary({ ctx }: { ctx: Ctx }) {
   useTick()
-  const cards = deptCards()
+  const [drill, setDrill] = useState<Drilled>(null)
   const red = redList()
   const top = red.slice(0, 5)
-  const inbox = myInbox(ctx.role)
   const m = month0()
   const prev = (() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7) })()
   const e = loadEngine()
@@ -765,10 +796,8 @@ export function ExecutiveSummary({ ctx }: { ctx: Ctx }) {
   ]
   return (
     <div className="hs-dash">
-      <div className="exec-cards ss-cards">
-        {cards.map((c) => <article key={c.dept} className="ops-panel exec-card ss-card"><span className="eyebrow">{c.title}</span><strong>{c.sub}</strong><small>{c.parts.map((p) => `${p.rows.length} ${tr(p.label).toLowerCase()}`).join(" · ")}</small></article>)}
-        <button className="ops-panel exec-card ss-card" onClick={() => ctx.onNavigate("Approvals Inbox")}><span className="eyebrow">{tr("Waiting for you")}</span><strong>{inbox.length}</strong><small>{inbox.map((x) => x.ref).join(" · ") || tr("Nothing waiting")}</small></button>
-      </div>
+      <DeptKpis onDrill={setDrill} />
+      <TrendCharts ctx={ctx} />
       <article className="ops-panel">
         <span className="eyebrow">{tr("Top 5 risks")}</span>
         <RedTable items={top} ctx={ctx} />
@@ -778,6 +807,7 @@ export function ExecutiveSummary({ ctx }: { ctx: Ctx }) {
         <span className="eyebrow">{tr("Month on month")}</span>
         <div className="forms-table-wrap"><table className="hs-table compact"><thead><tr><th /><th>{prev}</th><th>{m}</th></tr></thead><tbody>{trend.map(([l, a, b]) => <tr key={l}><td>{tr(l)}</td><td>{a}</td><td><strong>{b}</strong></td></tr>)}</tbody></table></div>
       </article>
+      {drill && <Drill title={drill.title} rows={drill.rows} onClose={() => setDrill(null)} />}
     </div>
   )
 }

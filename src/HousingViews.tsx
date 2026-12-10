@@ -1160,6 +1160,14 @@ function RequestPanel({ db, q, actor, canAct, onClose, onSave, onSwitch }: { db:
       {tab === "Print" && <div className="hx-print-list-btns">{printDocs(db, q).map((d) => <PrintButton key={d.no} doc={d} />)}<p className="ops-muted">Bilingual layout with the KFMC header, signatures and dates, as on the paper forms. Choose “Save as PDF” in the print dialog.</p></div>}
       {tab === "Workflow" && (
         <>
+          {q.status === "In progress" && (
+            <div className="hx-stage-now">
+              <span className="hs-tl-dot">{q.stage + 1}</span>
+              <div><small>Stage {q.stage + 1} of {stages.length}</small><strong>{stages[q.stage]?.label}</strong><small>{canAct ? "Your action" : `Waiting for ${signers.join(" or ")}`}</small></div>
+              {s && <b className={`hx-sla ${s.overdue ? "late" : s.left <= 1 ? "soon" : ""}`}>{s.label}</b>}
+            </div>
+          )}
+          {action && <div className="hs-action hx-action-first">{action}</div>}
           <dl className="hs-dl">
             {q.kind === "Evacuation" ? (
               <>
@@ -1191,37 +1199,39 @@ function RequestPanel({ db, q, actor, canAct, onClose, onSave, onSwitch }: { db:
               <span>{outcome[q.status] || q.status}{closedEarly && lastLogged + 1 < stages.length ? ` after stage ${lastLogged + 1} of ${stages.length}` : ""}.</span>
             </div>
           )}
-          <ol className="hs-timeline">
-            {stages.map((st, i) => {
-              const entry = [...q.log].reverse().find((l) => l.stage === i)
-              const current = q.status === "In progress" && q.stage === i
-              const skipped = !current && closedEarly && i > lastLogged
-              const state = current ? "current" : entry && i <= (q.status === "In progress" ? q.stage : 99) ? "done" : skipped ? "skipped" : "todo"
-              return (
-                <li key={st.key} className={state}>
-                  <span className="hs-tl-dot">{state === "done" ? <Icon name="check" size={13} /> : i + 1}</span>
-                  <div className="hs-tl-body">
-                    <div className="hs-tl-head">
-                      <strong>{st.label}</strong>
-                      <em className={`hs-tl-chip ${state}`}>{state === "done" ? "Done" : state === "current" ? "Waiting" : state === "skipped" ? "Not needed" : "Upcoming"}</em>
-                      {current && s && <b className={`hx-sla ${s.overdue ? "late" : s.left <= 1 ? "soon" : ""}`}>{s.label}</b>}
-                    </div>
-                    <div className="hs-tl-meta"><span><b>Signer</b> {st.roles.join(" or ")}</span><span><b>Form</b> {st.form}</span></div>
-                    {entry && <div className="hs-tl-result"><span className="hs-tl-decision">{entry.decision}</span>{entry.note && <q>{entry.note}</q>}<small>{entry.by} · {stamp(entry.at)}</small></div>}
-                    {current && !canAct && (
-                      <div className="hs-tl-result waiting">
-                        <small>Waiting for {signers.join(" or ")}.</small>
-                        {onSwitch && switchTo && role !== switchTo && <button className="forms-switch" onClick={() => onSwitch(switchTo)}>Switch to {switchTo} &amp; act <Icon name="arrow" size={13} /></button>}
+          <details className="hx-history" open={!action}>
+            <summary>History · {stages.length} stages</summary>
+            <ol className="hs-timeline">
+              {stages.map((st, i) => {
+                const entry = [...q.log].reverse().find((l) => l.stage === i)
+                const current = q.status === "In progress" && q.stage === i
+                const skipped = !current && closedEarly && i > lastLogged
+                const state = current ? "current" : entry && i <= (q.status === "In progress" ? q.stage : 99) ? "done" : skipped ? "skipped" : "todo"
+                return (
+                  <li key={st.key} className={state}>
+                    <span className="hs-tl-dot">{state === "done" ? <Icon name="check" size={13} /> : i + 1}</span>
+                    <div className="hs-tl-body">
+                      <div className="hs-tl-head">
+                        <strong>{st.label}</strong>
+                        <em className={`hs-tl-chip ${state}`}>{state === "done" ? "Done" : state === "current" ? "Waiting" : state === "skipped" ? "Not needed" : "Upcoming"}</em>
+                        {current && s && <b className={`hx-sla ${s.overdue ? "late" : s.left <= 1 ? "soon" : ""}`}>{s.label}</b>}
                       </div>
-                    )}
-                    {current && canAct && <div className="hs-tl-result waiting"><small>Your action — see below.</small></div>}
-                    {skipped && <div className="hs-tl-result"><small>Not reached — the request closed before this stage.</small></div>}
-                  </div>
-                </li>
-              )
-            })}
-          </ol>
-          {action && <div className="hs-action">{action}</div>}
+                      <div className="hs-tl-meta"><span><b>Signer</b> {st.roles.join(" or ")}</span><span><b>Form</b> {st.form}</span></div>
+                      {entry && <div className="hs-tl-result"><span className="hs-tl-decision">{entry.decision}</span>{entry.note && <q>{entry.note}</q>}<small>{entry.by} · {stamp(entry.at)}</small></div>}
+                      {current && !canAct && (
+                        <div className="hs-tl-result waiting">
+                          <small>Waiting for {signers.join(" or ")}.</small>
+                          {onSwitch && switchTo && role !== switchTo && <button className="forms-switch" onClick={() => onSwitch(switchTo)}>Switch to {switchTo} &amp; act <Icon name="arrow" size={13} /></button>}
+                        </div>
+                      )}
+                      {current && canAct && <div className="hs-tl-result waiting"><small>Your action — see below.</small></div>}
+                      {skipped && <div className="hs-tl-result"><small>Not reached — the request closed before this stage.</small></div>}
+                    </div>
+                  </li>
+                )
+              })}
+            </ol>
+          </details>
           <ErrorLine text={error} />
         </>
       )}
@@ -1647,7 +1657,7 @@ function BillForm({ db, types, onSubmit, onCancel }: { db: HousingDb; types: Uti
             {monthOpts.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
           </Select>
         </label>
-        <label className="hs-field">Due date<input type="date" value={due} min={`${month}-01`} onChange={(e) => setDue(e.target.value)} /><small>Default: 15th of the following month · Pending KFMC confirmation</small></label>
+        <label className="hs-field">Due date<input type="date" value={due} min={`${month}-01`} onChange={(e) => setDue(e.target.value)} /><small>Default: 15th of the following month <PendingBadge what="Due date rule" /></small></label>
       </div>
       <div className="forms-table-wrap"><table className="hs-table ut-lines">
         <thead><tr><th>Utility</th><th>Consumption</th><th>Amount (SAR)</th></tr></thead>
@@ -1685,7 +1695,7 @@ function UtilityTypesPanel({ db, actor, apply, onClose }: { db: HousingDb; actor
   return (
     <div className="ops-panel ut-card">
       <div className="ut-card-head">
-        <div><h2>Utility types</h2><p className="ops-muted">Which utilities are billed to residents, and the rate used to price a consumption reading. <b className="m-pill warn">Rates · Pending KFMC confirmation</b>{!editable && " · Only Planning or the Housing Admin. Chairperson can change them."}</p></div>
+        <div><h2>Utility types</h2><p className="ops-muted">Which utilities are billed to residents, and the rate used to price a consumption reading. <>Rates <PendingBadge what="Rates" /></>{!editable && " · Only Planning or the Housing Admin. Chairperson can change them."}</p></div>
         <button className="ut-x" aria-label="Close" onClick={onClose}>×</button>
       </div>
       <div className="forms-table-wrap">

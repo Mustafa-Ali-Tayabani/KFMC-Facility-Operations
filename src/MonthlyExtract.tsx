@@ -13,7 +13,7 @@ import { loadForms } from "./forms-data"
 import { emit } from "./events"
 import { useEffect, useState, type ReactNode } from "react"
 import Icon from "./Icon"
-import { StatusBadge, Stepper } from "./ui"
+import { StatusBadge, Stepper, PendingBadge } from "./ui"
 import { accountFor } from "./departments"
 import { isAr, t as tr, tf } from "./i18n"
 import { VERIFIER, monthKpis, verifiedDays } from "./certification"
@@ -65,13 +65,13 @@ export const attachmentsIndex = [
 ]
 /** Food v2 §2.8: prepare → submit → verify counts → certify → check → approve → (above the threshold) executive approval. */
 export const extractChain = [
-  { label: "Prepared by · Contractor accountant", ar: "محاسب المتعهد", roles: ["Contractor Accountant"] },
-  { label: "Submitted by · Contractor Project Manager", ar: "مدير مشروع المتعهد", roles: ["Contractor Project Manager"] },
-  { label: "Counts verified · KFMC Food Safety Section", ar: "قسم سلامة الغذاء", roles: ["Food Safety Section"] },
-  { label: "Certified · KFMC Head of F&N Section (completion & payment certificate)", ar: "رئيس قسم التغذية", roles: ["KFMC Head of F&N Section"] },
-  { label: "Checked · Support Services accountant", ar: "محاسب إدارة الخدمات المساندة", roles: ["Support Services Accountant"] },
-  { label: "Approved · Support Services Director", ar: "مدير إدارة الخدمات المساندة", roles: ["Support Services Director"] },
-  { label: "Approved · Executive Director of Operations (above the threshold)", ar: "المدير التنفيذي للتشغيل", roles: ["Executive Director of Operations"] },
+  { short: "Prepared", label: "Prepared by · Contractor accountant", ar: "محاسب المتعهد", roles: ["Contractor Accountant"] },
+  { short: "Submitted", label: "Submitted by · Contractor Project Manager", ar: "مدير مشروع المتعهد", roles: ["Contractor Project Manager"] },
+  { short: "Counts verified", label: "Counts verified · KFMC Food Safety Section", ar: "قسم سلامة الغذاء", roles: ["Food Safety Section"] },
+  { short: "Certified", label: "Certified · KFMC Head of F&N Section (completion & payment certificate)", ar: "رئيس قسم التغذية", roles: ["KFMC Head of F&N Section"] },
+  { short: "Checked", label: "Checked · Support Services accountant", ar: "محاسب إدارة الخدمات المساندة", roles: ["Support Services Accountant"] },
+  { short: "SS Director approval", label: "Approved · Support Services Director", ar: "مدير إدارة الخدمات المساندة", roles: ["Support Services Director"] },
+  { short: "Executive approval", label: "Approved · Executive Director of Operations (above the threshold)", ar: "المدير التنفيذي للتشغيل", roles: ["Executive Director of Operations"] },
 ]
 /** Count verification (step 3): every verified served-meal day must be in the extract with the same counts (or an accepted dispute). */
 export function countMismatch(e: Extract): string {
@@ -350,7 +350,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
       </div>
       {e.status === "Approved" && <div className="fx-rev-banner ok"><Icon name="shield" size={15} /> Certified and locked · {e.signatures[e.signatures.length - 1]?.name} · {new Date(e.signatures[e.signatures.length - 1]?.at || Date.now()).toLocaleDateString("en-GB")} — figures can no longer be changed.</div>}
       {draft && lastReturn && <div className="forms-returned"><Icon name="alert" size={15} /> Returned by {lastReturn.name} ({lastReturn.label}): {lastReturn.comment || "no comment"}</div>}
-      <Stepper steps={extractChain.map((s, i) => ({ label: isAr() ? s.ar : s.label, who: signed(i)?.name, state: signed(i) ? "done" : e.step === i && e.status !== "Approved" ? (lastReturn && draft && i === 0 ? "returned" : "current") : "waiting" }))} />
+      <Stepper steps={extractChain.map((s, i) => ({ label: isAr() ? s.ar : s.short, title: s.label, who: signed(i)?.name, state: signed(i) ? "done" : e.step === i && e.status !== "Approved" ? (lastReturn && draft && i === 0 ? "returned" : "current") : "waiting" }))} />
       <div className="ops-metrics">
         {[["Meal cost (a)", sar(t.cost), `${int(t.meals)} meals · 4 hospitals`], ["Deductions (b)", sar(t.fines), "Utilities, fines and deductions"], ["Due to contractor", sar(t.due), "a − b"], ["Net payable", sar(t.net), `incl. 15% VAT ${sar(t.vat)}`]].map(([l, v, n]) => (
           <div key={l} className="ops-panel fn-metric"><small>{l}</small><strong>{v}</strong><b>{n}</b></div>
@@ -374,7 +374,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                   ["Equipment & tools fines and deductions", t.equipment, true],
                   ["Operational fines and deductions", t.operational, true],
                   ["Other fines or deductions", t.other],
-                ].map(([l, v, formula]) => <tr key={String(l)} className={formula && !e.finesConfirmed ? "ex-pending" : ""}><td /><td>{l}{l === "Staff fines & deductions (attendance sheet)" && <small>Pending scope confirmation</small>}{formula && !e.finesConfirmed && <small>Formula <b className="ct-pending">Pending KFMC confirmation</b> — shown, not deducted</small>}</td><td>{formula && !e.finesConfirmed ? <s>{sar(Number(v))}</s> : sar(Number(v))}</td></tr>)}
+                ].map(([l, v, formula]) => <tr key={String(l)} className={formula && !e.finesConfirmed ? "ex-pending" : ""}><td /><td>{l}{l === "Staff fines & deductions (attendance sheet)" && <> <PendingBadge what="Scope" /></>}{formula && !e.finesConfirmed && <small>Formula <PendingBadge /> — shown, not deducted</small>}</td><td>{formula && !e.finesConfirmed ? <s>{sar(Number(v))}</s> : sar(Number(v))}</td></tr>)}
                 <tr className="fn-total"><td /><td>Total deductions (b)</td><td>{sar(t.fines)}</td></tr>
                 <tr><td /><td>Due to contractor after deductions (a − b)</td><td>{sar(t.due)}</td></tr>
                 <tr><td /><td>{tr("VAT 15%")}</td><td>{sar(t.vat)}</td></tr>
@@ -427,7 +427,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
               <div><span className="eyebrow">{tr("Finance")}</span><h2>{tr("Payment certificate for Finance")}</h2></div>
               <PrintButton doc={certificateDoc(e)} label={e.status === "Approved" ? tr("Print / PDF payment certificate") : tr("Print draft certificate")} />
             </div>
-            <p className="ops-muted">{tr("VAT base")}: {ssConfig().vatBase === "fines-before-vat" ? tr("fines deducted before VAT (VAT on a − b)") : tr("fines deducted after VAT (VAT on a)")} · <b className="ct-pending">{tr("Pending KFMC Finance confirmation")}</b> · {tr("Period")} {month}-01 → {lastDayOf(month)}</p>
+            <p className="ops-muted">{tr("VAT base")}: {ssConfig().vatBase === "fines-before-vat" ? tr("fines deducted before VAT (VAT on a − b)") : tr("fines deducted after VAT (VAT on a)")} · <PendingBadge /> · {tr("Period")} {month}-01 → {lastDayOf(month)}</p>
             <MonthCompare e={e} />
           </article>
         </>
@@ -498,7 +498,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
         <Panel title="Contract KPIs & SLAs" ar="مؤشرات الأداء" note="Calculated from the month's records for the contract review. KPI definitions and targets: Pending KFMC confirmation.">
           <div className="forms-table-wrap"><table className="hs-table compact">
             <thead><tr><th>KPI</th><th>Value</th><th>Basis</th><th>Target</th></tr></thead>
-            <tbody>{monthKpis(month).map((k) => <tr key={k.kpi}><td><strong>{k.kpi}</strong></td><td><b>{k.value}</b></td><td>{k.detail}</td><td><b className="ct-pending">Pending KFMC</b></td></tr>)}</tbody>
+            <tbody>{monthKpis(month).map((k) => <tr key={k.kpi}><td><strong>{k.kpi}</strong></td><td><b>{k.value}</b></td><td>{k.detail}</td><td><PendingBadge /></td></tr>)}</tbody>
           </table></div>
         </Panel>
       )}

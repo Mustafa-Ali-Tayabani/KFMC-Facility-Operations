@@ -37,7 +37,7 @@ import { KpiCard, NeedsYouNow, homeSentence, needsOverdue, needsTotal, type Need
 import HousingMasterView from "./HousingMaster"
 import { directorNeeds, myInbox } from "./SupportViews"
 import { redList } from "./ss-data"
-import { resetDemo, AuditLogView, CorrectiveActionsView, DemoBanner, EngineBell, useRoleNeeds, MyApprovalsView, MyTasksView, ServiceDeskView, collectApprovals, hasApprovals, hasTasks, type Ctx } from "./SharedViews"
+import { resetDemo, AuditLogView, CorrectiveActionsView, DemoBanner, EngineBell, useRoleNeeds, MyWorkOrders, MyApprovalsView, MyTasksView, ServiceDeskView, collectApprovals, hasApprovals, hasTasks, type Ctx } from "./SharedViews"
 import { OPEN_EVENT, OPEN_KEY, isOverdue, ncrOpen, taskDone, useEngine, type EngineDept, type OpenTarget } from "./engine"
 import { templateById } from "./forms-data"
 import { CalendarView, ComplianceView, ContractorsView, ExecutiveDashboard, GlobalSearch } from "./GlobalViews"
@@ -324,7 +324,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     else if (active === "Staff Register") content = <StaffRegisterView />
     else if (active === "Food Settings") content = <FoodSettings actor={actor} />
   } else {
-    if (active === "Dashboard") content = role === "Support Services Director" ? <div className="ui-dash"><CommandDashboard ctx={ctx} /></div> : role === "Executive Director of Operations" ? <ExecutiveSummary ctx={ctx} /> : role === "Support Services Accountant" ? <FinanceDashboard ctx={ctx} /> : role === "Quality / Infection Control Officer" ? <ComplianceNCView ctx={ctx} /> : role === "Contract Administrator" ? <ContractsView ctx={ctx} /> : <div className="dash-stack"><ExecutiveDashboard ctx={ctx} /><OverdueSignoffs /><EventLog limit={12} /><ExecutiveOverview housing={housing} forms={forms} onNavigate={setActive} /></div>
+    if (active === "Dashboard") content = role === "Support Technician" ? <MyWorkOrders ctx={ctx} /> : role === "Support Services Director" ? <div className="ui-dash"><CommandDashboard ctx={ctx} /></div> : role === "Executive Director of Operations" ? <ExecutiveSummary ctx={ctx} /> : role === "Support Services Accountant" ? <FinanceDashboard ctx={ctx} /> : role === "Quality / Infection Control Officer" ? <ComplianceNCView ctx={ctx} /> : role === "Contract Administrator" ? <ContractsView ctx={ctx} /> : <div className="dash-stack"><ExecutiveDashboard ctx={ctx} /><OverdueSignoffs /><EventLog limit={12} /><ExecutiveOverview housing={housing} forms={forms} onNavigate={setActive} /></div>
     else if (active === "Approvals Inbox") content = <SSApprovalsInbox ctx={ctx} />
     else if (active === "My Work") content = <MyWorkView ctx={ctx} />
     else if (active === "Findings") content = <ComplianceNCView ctx={ctx} />
@@ -362,7 +362,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
   const homeLine = homeSentence(waiting + overdueTasks, overdueTasks)
   const today = new Date().toLocaleDateString(isAr() ? "ar-SA-u-ca-gregory" : "en-GB", { weekday: "long", day: "numeric", month: "long" })
   const inboxKey = ["My Approvals", "My Work", "Approvals Inbox", "Notifications"].find((k) => items.includes(k))
-  const title = active === "Dashboard" ? (role === "Resident" ? "My housing" : dept === "executive" ? "Executive Dashboard" : `${info.name} overview`) : nav.label
+  const title = active === "Dashboard" ? (role === "Resident" ? "My housing" : role === "Support Technician" ? "My work orders" : dept === "executive" ? "Executive Dashboard" : `${info.name} overview`) : nav.label
   return (
     <div className={`ops-shell dept-${dept} ${mobile ? "ops-mobile" : ""} ${rail && !mobile ? "rail" : ""} ${navOpen ? "nav-open" : ""}`} style={{ ["--dept" as string]: DEPT_ACCENT[dept] || info.color }}>
       {!mobile && (
@@ -370,7 +370,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
           <div className="ops-brand">
             <img src="/kfmc-logo.png" alt="King Fahad Medical City" />
             <div>
-              <strong>{tr("KFMC")} <DemoChip role={role} roleGroups={roleGroups(dept)} onRoleChange={onRoleChange} /></strong>
+              <strong><span className="ops-brand-word">{tr("KFMC")}</span> <DemoChip role={role} roleGroups={roleGroups(dept)} onRoleChange={onRoleChange} /></strong>
               <small>{isAr() ? info.nameAr : info.name}</small>
             </div>
           </div>
@@ -410,7 +410,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
         <main className="ops-content">
           {denied && <NoAccess page={denied} onClose={clearDenied} />}
           {dept === "executive" && <DeptActionBar ctx={ctx} screen={active} />}
-          {active === home(items) && active !== "Today" && role !== "Support Services Director" && role !== R_RESIDENT && <div className="ui-dash-needs"><NeedsYouNow items={needs} /></div>}
+          {active === home(items) && active !== "Today" && role !== "Support Services Director" && role !== R_RESIDENT && role !== "Support Technician" && active !== "Menu Round" && <div className="ui-dash-needs"><NeedsYouNow items={needs} /></div>}
           {content}
         </main>
         {mobile && (
@@ -421,12 +421,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
                 <b>{tabLabel(key)}</b>
               </button>
             ))}
-            {accounts.find((a) => a.role === role)?.apps.includes("web") && (
-              <button className="m-tab" onClick={() => onSwitch("web")}>
-                <span><Icon name="monitor" size={21} /></span>
-                <b>{tr("Web")}</b>
-              </button>
-            )}
+            {/* "Web view" lives in the profile menu (S28), not the tab bar. */}
           </nav>
         )}
       </div>

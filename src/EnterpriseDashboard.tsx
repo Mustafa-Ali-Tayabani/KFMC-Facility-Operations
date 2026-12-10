@@ -310,6 +310,7 @@ export default function EnterpriseDashboard({
               <div>
                 <span
                   className={`timeline-block ${task.status.toLowerCase().replace(" ", "-")}`}
+                  title={`${task.title} · ${task.status}`}
                   style={{
                     marginLeft: `${index * 9}%`,
                     width: `${Math.max(24, task.duration / 1.5)}%`,

@@ -87,3 +87,33 @@ This is a visual change only. Routes, roles, menu items, workflows, data rules a
 - **Movement Log (S19).** Status reads "Completed"; the HR column reads "Sent · 09 Dec".
 - **Mobile cleaner home (S25).** The greeting comes first, then "Needs you now". The shift card is readable. 16px top padding; content and the FAB sit clear of the bottom nav.
 - **Arabic.** Keys added for every new string and event name. "Group N" → "المجموعة N".
+
+## Polish round 2 (part 2)
+
+- **Catering:**
+  - **Daily Operation (S13):** horizontal 8-step stepper with the owner and due time on each step. Only overdue steps are red, and Notify is in each step's ⋯ menu.
+  - **Production Board (S14):** neutral empty state with the button inside.
+  - **Tabs:** the selected underline tab is blue everywhere.
+  - **Sample-menu note:** reads "Sample menu" with a Pending badge.
+- **Housing:**
+  - **Units (S18):** the sites table has a ⋯ row menu instead of a faint "—", occupancy shows inline, and the 8 KPIs sit in a 4 + 4 grid.
+  - **Rules & Settings (S20):** one card per rule, and the chip groups wrap.
+  - **Request drawer (S30):** the current stage and action form come first, with a sticky Recommend / Return / Reject footer and the stage history in a collapsible section.
+- **Support:**
+  - **Catering Extract (S09):** short stepper labels with the full title as a tooltip.
+  - **Master Data (S10):** links to Contractors, Contracts and Documents & Expiry instead of duplicate tabs.
+  - **Contracts and master tables (S11):** "—" plus a Pending badge, and a ⋯ menu with Open, Edit and Deactivate. Deactivate still asks for a reason.
+- **Housekeeping:**
+  - **Task Board (S22):** fixed 2-column card details with sentence-case labels.
+  - **Room Readiness (S23):** equal-height cards with the status at the bottom.
+  - **Shift Planning (S24):** zone cards without left borders and one-line staff rows with tooltips.
+  - **Timeline bars:** show the full title on hover.
+- **Mobile:**
+  - **Food Server Menu round (S27):** no Needs block, a one-line warning with "Details", and patient cards instead of a table.
+  - **Support Technician (S28):** home is "My work orders" as cards, and the Web tab is removed ("Web view" stays in the profile menu).
+- **Scores (A9):** one `scoreFor()` gives every contractor score on every screen.
+- **Arabic (S29):** the greeting sub-line is translated, the wordmark fits on at most 2 lines, and keys were added for all new strings.
+- **Fixes found on the way:**
+  - Drawers sat under the sticky top bar; they now sit above it.
+  - Tab rows inside drawers collapsed to 1px; they keep their height now.
+  - Dates no longer break across lines.

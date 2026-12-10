@@ -129,7 +129,7 @@ export default function Deployment({ db, mode, onAssign, onRemove, onOpenZone }:
           {(list as RecordItem[]).map((person) => (
             <div className="deploy-pool-row" key={person.id}>
               {chip(person.title, zoneOf(person.title)?.id)}
-              <em>{zoneOf(person.title)?.title || person.status}</em>
+              <em title={zoneOf(person.title)?.title || person.status}>{zoneOf(person.title)?.title || person.status}</em>
             </div>
           ))}
         </div>

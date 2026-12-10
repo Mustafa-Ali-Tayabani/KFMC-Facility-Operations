@@ -287,7 +287,10 @@ export function SelectionWorklist({ ctx, legacy }: { ctx: Ctx; legacy: (meal: Me
       </div>
       {!md ? (
         <>
-          <p className="ct-note"><Icon name="alert" size={14} /> {tr("No approved menu options for this meal — each tray gets every cycle-menu dish allowed for the diet. The Head Chef builds the options in Menus & Recipes → Menu options; the Clinical Dietitian approves.")}</p>
+          <details className="ui-banner-details warn">
+            <summary><Icon name="alert" size={14} /> <span>{tr("No approved menu options for this meal")}</span><b>{tr("Details")}</b></summary>
+            <p>{tr("Each tray gets every cycle-menu dish allowed for the diet. The Head Chef builds the options in Menus & Recipes → Menu options; the Clinical Dietitian approves.")}</p>
+          </details>
           {legacy(meal)}
         </>
       ) : (

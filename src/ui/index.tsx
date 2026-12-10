@@ -195,12 +195,12 @@ export function EmptyState({ icon = "inbox", text, action }: { icon?: IconName; 
 }
 
 /** Workflow stepper: done ✓, current ●, waiting ○, returned ↺. Horizontal on desktop. */
-export type Step = { label: string; who?: string; at?: string; state: "done" | "current" | "waiting" | "returned" }
+export type Step = { label: string; who?: string; at?: string; state: "done" | "current" | "waiting" | "returned" ; title?: string }
 export function Stepper({ steps, vertical }: { steps: Step[]; vertical?: boolean }) {
   return (
     <ol className={`ui-stepper ${vertical ? "vertical" : ""}`}>
       {steps.map((s, i) => (
-        <li key={i} className={s.state}>
+        <li key={i} className={s.state} title={s.title ? tr(s.title) : undefined}>
           <span aria-hidden>{s.state === "done" ? "✓" : s.state === "returned" ? "↺" : i + 1}</span>
           <div><strong>{tr(s.label)}</strong>{s.who && <small>{s.who}</small>}{s.at && <small>{s.at}</small>}</div>
           <em className="ui-visually-hidden">{tr(s.state)}</em>
@@ -219,7 +219,7 @@ const isArabic = () => document.documentElement.lang === "ar" || document.docume
 const loc = () => (isArabic() ? "ar-SA-u-ca-gregory-nu-latn" : "en-GB")
 const asDate = (d: string | Date) => (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(`${d}T12:00:00`) : new Date(d))
 /** "10 Dec 2026" */
-export const fmtDate = (d?: string | Date | null) => { if (!d) return "—"; const x = asDate(d); return isNaN(x.getTime()) ? String(d) : x.toLocaleDateString(loc(), { day: "numeric", month: "short", year: "numeric" }) }
+export const fmtDate = (d?: string | Date | null) => { if (!d) return "—"; const x = asDate(d); return isNaN(x.getTime()) ? String(d) : x.toLocaleDateString(loc(), { day: "numeric", month: "short", year: "numeric" }).replace(/ /g, "\u00a0") }
 /** "13:39" */
 export const fmtTime = (d?: string | Date | null) => { if (!d) return "—"; const x = asDate(d); return isNaN(x.getTime()) ? String(d) : x.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false }) }
 /** "10 Dec 2026, 13:39" */

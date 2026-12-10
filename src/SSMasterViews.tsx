@@ -1,9 +1,10 @@
+import { PendingBadge, RowMenu } from "./ui"
 /**
  * Support Services master data screens (build prompt, part 3.4): one generic list + form for every
  * entity (search, filters, empty state, detail, create / edit with reason / deactivate / confirm),
  * the Contractors screen with each contractor's contracts and documents, and Documents & Expiry.
  */
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 import Icon from "./Icon"
 import Select from "./Select"
 import { getLang, t as tr } from "./i18n"
@@ -36,6 +37,8 @@ const show = (f: FieldDef, v: unknown, db: SSMaster): string => {
 }
 const arName = (r: Row) => (getLang() === "ar" ? (r.name_ar || r.title_ar) as string | undefined : undefined)
 /** English mode never shows Arabic text: an Arabic field reads "recorded" / "missing" instead. */
+/** "Pending KFMC…" values read as "—" plus a Pending badge (A7). */
+const cell = (f: FieldDef, v: unknown, db: SSMaster): ReactNode => { const t = show(f, v, db); return /^pending kfmc/i.test(t.trim()) ? <>— <PendingBadge what={tr(f.label)} /></> : t }
 const showField = (f: FieldDef, v: unknown, db: SSMaster) => (f.key.endsWith("_ar") && getLang() !== "ar" ? (v ? tr("Recorded") : tr("Missing")) : show(f, v, db))
 
 /** Generic list for one entity. `fixed` pre-filters (e.g. a contractor's contracts). */
@@ -74,16 +77,21 @@ export function MasterTable({ ctx, entity, fixed, compact }: { ctx: Ctx; entity:
       )}
       {kpiTotals.some(([, t]) => t !== 100) && <p className="form-error">{kpiTotals.filter(([, t]) => t !== 100).map(([c, t]) => `${db.contracts.find((x) => x.id === c)?.title_en || c}: ${t}%`).join(" · ")} — {tr("weights must total 100%")}</p>}
       <div className="forms-table-wrap"><table className="hs-table compact">
-        <thead><tr>{cols.map((f) => <th key={f.key}>{tr(f.label)}</th>)}{def.confirm && <th>{tr("Confirmation")}</th>}{entity === "docs" && <th>{tr("Expiry alert")}</th>}</tr></thead>
+        <thead><tr>{cols.map((f) => <th key={f.key}>{tr(f.label)}</th>)}{def.confirm && <th>{tr("Confirmation")}</th>}{entity === "docs" && <th>{tr("Expiry alert")}</th>}<th aria-label={tr("Actions")} /></tr></thead>
         <tbody>
           {list.map((r) => (
             <tr key={r.id} className={`clickable ${r.status === "Inactive" || r.status === "Closed" || r.active === false ? "hm-off" : ""}`} onClick={() => setOpenId(r.id)}>
-              {cols.map((f, i) => <td key={f.key}>{i === 0 ? <strong>{arName(r) && (f.key === "name_en" || f.key === "title_en") ? arName(r) : show(f, r[f.key], db)}</strong> : f.key === "status" ? <b className={`m-pill ${r.status === "Active" || r.status === "Confirmed" ? "ok" : r.status === "Draft" || r.status === "Pending" ? "warn" : "bad"}`}>{tr(String(r.status))}</b> : show(f, r[f.key], db)}</td>)}
+              {cols.map((f, i) => <td key={f.key}>{i === 0 ? <strong>{arName(r) && (f.key === "name_en" || f.key === "title_en") ? arName(r) : cell(f, r[f.key], db)}</strong> : f.key === "status" ? <b className={`m-pill ${r.status === "Active" || r.status === "Confirmed" ? "ok" : r.status === "Draft" || r.status === "Pending" ? "warn" : "bad"}`}>{tr(String(r.status))}</b> : cell(f, r[f.key], db)}</td>)}
               {def.confirm && <td><b className={`m-pill ${r.status === "Confirmed" ? "ok" : "warn"}`}>{tr(String(r.status))}</b></td>}
               {entity === "docs" && <td><DocBadge days={docDays(r as never)} /></td>}
+              <td className="ui-row-actions" onClick={(e) => e.stopPropagation()}><RowMenu items={[
+                { label: tr("Open"), onClick: () => setOpenId(r.id) },
+                ...(can(ctx.role, "edit", res) ? [{ label: tr("Edit"), onClick: () => setForm({ id: r.id }) }] : []),
+                ...(can(ctx.role, "edit", res) && r.status !== "Inactive" && r.active !== false ? [{ label: tr(def.softDelete === "none" ? "Delete" : "Deactivate"), danger: true, onClick: () => setOpenId(r.id) }] : []),
+              ]} /></td>
             </tr>
           ))}
-          {!list.length && <tr><td colSpan={cols.length + 2} className="ops-muted">{tr(rows.length ? "Nothing matches these filters." : "Nothing recorded yet.")}</td></tr>}
+          {!list.length && <tr><td colSpan={cols.length + 3} className="ops-muted">{tr(rows.length ? "Nothing matches these filters." : "Nothing recorded yet.")}</td></tr>}
         </tbody>
       </table></div>
       {form && <RowForm ctx={ctx} entity={entity} db={db} row={form.id ? rows.find((r) => r.id === form.id) : undefined} fixed={fixed} onClose={() => setForm(null)} />}
@@ -179,7 +187,9 @@ export function DocumentsScreen({ ctx }: { ctx: Ctx }) {
     </div>
   )
 }
-const TABS: [EntityKey, string][] = [["prices", "Price lists"], ["manpower", "Manpower plan"], ["penalties", "Penalty tables"], ["kpis", "KPI definitions"], ["slas", "SLA targets"], ["catalogue", "Service catalogue"], ["teams", "Teams"], ["contractors", "Contractors"], ["contracts", "Contracts"], ["docs", "Documents"]]
+const TABS: [EntityKey, string][] = [["prices", "Price lists"], ["manpower", "Manpower plan"], ["penalties", "Penalty tables"], ["kpis", "KPI definitions"], ["slas", "SLA targets"], ["catalogue", "Service catalogue"], ["teams", "Teams"]]
+/** Contractors, contracts and documents have their own pages (S10): linked, not duplicated as tabs. */
+const ELSEWHERE: [string, string][] = [["Contractors", "Contractors"], ["Contracts", "Contracts"], ["Documents & Expiry", "Documents & Expiry"]]
 export function MasterDataScreen({ ctx }: { ctx: Ctx }) {
   const [tab, setTab] = useState<EntityKey>(() => (sessionStorage.getItem("kfmc-ss-md") as EntityKey) || "prices")
   const pick = (t: EntityKey) => { setTab(t); sessionStorage.setItem("kfmc-ss-md", t) }
@@ -187,7 +197,8 @@ export function MasterDataScreen({ ctx }: { ctx: Ctx }) {
   return (
     <div className="hs-dash">
       <div className="forms-tabs">{tabs.map(([k, l]) => <button key={k} className={tab === k ? "active" : ""} onClick={() => pick(k)}>{tr(l)}</button>)}</div>
-      <MasterTable key={tab} ctx={ctx} entity={tab} />
+      <p className="ops-muted md-elsewhere">{tr("Also kept on their own pages")}: {ELSEWHERE.map(([page, label], i) => <span key={page}>{i > 0 && " · "}<button className="hs-link" onClick={() => ctx.onNavigate(page)}>{tr(label)}</button></span>)}</p>
+      <MasterTable key={tab} ctx={ctx} entity={tabs.some(([k]) => k === tab) ? tab : "prices"} />
     </div>
   )
 }

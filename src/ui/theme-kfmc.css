@@ -615,3 +615,142 @@ td.ui-row-actions .ops-secondary.sm { padding: 4px 12px; min-height: 30px; font-
 .ops-shell.ops-mobile .ops-content:has(.worker-home) > .ui-dash-needs { order: 2; margin-top: 16px; }
 .ops-shell.ops-mobile .ops-content:has(.worker-home) > .worker-home { order: 1; padding-top: 0; }
 .ops-shell.ops-mobile .ops-content:has(.worker-home) > :not(.worker-home, .ui-dash-needs) { order: 3; }
+
+/* Daily Operation: horizontal stepper (S13). Only overdue steps are red. */
+.ops-shell .ct-tracker ol.ui-hstepper { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(118px, 1fr); gap: 0; list-style: none; margin: 8px 0 0; padding: 0 0 4px; overflow-x: auto; }
+.ops-shell .ct-tracker .ui-hstepper > li { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 12px 0 0; border: 0; background: none; min-width: 0; }
+.ui-hstep-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.ui-hstep-top .n { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--ink-100, #E8EDF2); color: var(--ink-700); font-size: 13px; font-weight: 600; }
+.ui-hstep-top .bar { flex: 1; height: 2px; border-radius: 2px; background: var(--line); }
+.ui-hstepper > li:last-child .bar { visibility: hidden; }
+.ui-hstepper > li.done .n { background: var(--ok-bg); color: var(--ok-ink, var(--ok)); }
+.ui-hstepper > li.done .bar { background: var(--ok); }
+.ui-hstepper > li.current .n { background: var(--kfmc-blue-600); color: #fff; box-shadow: 0 0 0 4px var(--kfmc-blue-050, #EAF4FB); }
+.ui-hstepper > li.overdue .n { background: var(--bad); color: #fff; }
+.ui-hstepper > li strong { font-size: 14px; color: var(--ink-900); }
+.ui-hstepper > li small { font-size: 12px; color: var(--ink-500); white-space: normal; }
+.ui-hstepper > li small.owner { color: var(--ink-700); }
+.ui-hstepper > li em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--ink-700); margin-top: 4px; }
+.ui-hstepper > li.overdue em { color: var(--bad-ink, var(--bad)); }
+.ui-hstepper > li.done em { color: var(--ok-ink, var(--ok)); }
+.ui-hstep-menu { position: absolute; top: -2px; inset-inline-end: 8px; }
+.ui-hstep-menu .ui-rowmenu > button { width: 28px; height: 28px; }
+.ops-shell .ct-tracker .ui-hstepper > li { align-items: stretch; text-align: start; }
+.ops-shell .ct-tracker .ui-hstep-top { justify-content: flex-start; width: 100%; }
+.ui-hstep-title { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 28px; }
+.ui-hstep-title .ui-hstep-menu { position: static; }
+.ops-shell .ct-tracker .ui-hstepper > li > .ui-hstep-top, .ops-shell .ct-tracker .ui-hstepper > li > .ui-hstep-title { flex-direction: row; align-items: center; }
+.ops-shell .ct-tracker .ui-hstepper > li > .ui-hstep-title { justify-content: space-between; }
+.ops-shell .ct-tracker .ui-hstepper > li .n { grid-row: auto; border: 0; }
+.ops-shell .ct-tracker .ui-hstepper > li em { grid-column: auto; }
+
+/* Empty states (S14): neutral icon tile, centred text, the action inside. */
+.ops-shell .forms-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 40px 24px; border: 0; border-radius: 16px; background: var(--canvas); }
+.ops-shell .forms-empty > svg { width: 48px; height: 48px; padding: 12px; border-radius: 14px; background: var(--surface); color: var(--ink-500); box-sizing: border-box; }
+.ops-shell .forms-empty > strong { font-size: 16px; color: var(--ink-900); }
+.ops-shell .forms-empty > p { margin: 0; max-width: 520px; color: var(--ink-500); }
+.ops-shell .forms-empty > button { margin-top: 8px; }
+
+/* Underline tabs: one blue selected state (A1) — no gold or dark selection. */
+.ops-shell :is(.forms-tabs, .ct-tabs, .hs-tabs) > button:is(.active, [aria-selected="true"]) { color: var(--kfmc-blue-600) !important; border-bottom-color: var(--kfmc-blue-600) !important; }
+.hm-occ { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.hm-occ .hs-bar { display: inline-block; width: 64px; margin: 0; }
+.hm-occ .hs-bar i { background: var(--kfmc-blue-600); }
+.ops-shell .ui-kpis.compact { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 900px) { .ops-shell .ui-kpis.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Housing rules as cards (S20). */
+.hx-rule-cards { display: grid; gap: 12px; margin-top: 12px; }
+.hx-rule-card { border: 1px solid var(--line); border-radius: 16px; padding: 16px; background: var(--surface); }
+.hx-rule-card.off { opacity: .7; }
+.hx-rule-card > header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.hx-rule-card > header > input, .hx-rule-card > header > strong { flex: 1; font-weight: 600; font-size: 15px; }
+.hx-rule-card > header > input { max-width: 360px; }
+.hx-rule-active { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-700); margin-inline-start: auto; }
+.hx-rule-card dl { display: grid; gap: 10px; margin: 0; }
+.hx-rule-card dl > div { display: grid; grid-template-columns: 140px 1fr; gap: 12px; align-items: start; }
+.hx-rule-card dt { font-size: 13px; color: var(--ink-500); padding-top: 6px; }
+.hx-rule-card dd { margin: 0; min-width: 0; }
+.ops-shell .forms-multi.wrap { display: flex; flex-wrap: wrap; gap: 6px; overflow: visible; }
+.hx-rule-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hx-rule-inline label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-700); }
+.hx-rule-inline .ex-num { width: 72px; }
+@media (max-width: 700px) { .hx-rule-card dl > div { grid-template-columns: 1fr; gap: 4px; } }
+.ops-shell .forms-multi.wrap > small { align-self: center; }
+
+/* Housing request drawer (S30): current stage + action first, sticky decision footer, collapsible history. */
+.hx-stage-now { display: flex; align-items: center; gap: 12px; padding: 12px 16px; margin: 12px 0; border-radius: 14px; background: var(--kfmc-blue-050, #EAF4FB); }
+.hx-stage-now > div { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hx-stage-now small { font-size: 12px; color: var(--ink-500); }
+.hx-stage-now strong { font-size: 15px; color: var(--ink-900); }
+.hx-stage-now .hs-tl-dot { background: var(--kfmc-blue-600); color: #fff; border: 0; }
+.hs-action.hx-action-first { margin: 0 0 16px; }
+.hs-action .hs-foot { position: sticky; bottom: 0; z-index: 2; margin-inline: -4px; padding: 12px 4px; background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -8px 16px -12px rgba(16, 24, 40, .25); }
+.hx-history { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 8px; }
+.hx-history > summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--ink-900); padding: 8px 0; }
+/* Drawers and modals always sit above the sticky top bar (z 30). */
+.ops-modal-backdrop, .ops-shell .ops-modal-backdrop { z-index: 55; }
+.ops-mobile .ops-modal-backdrop { z-index: 55; }
+/* Scroll rows never collapse inside flex-column drawers. */
+.ui-hscroll, .forms-tabs, .forms-table-wrap { flex-shrink: 0; }
+.hs-action .hs-foot { margin-inline: 0; padding: 12px 0 0; box-shadow: none; }
+
+/* Task Board cards (S22): fixed 2-column details, sentence-case labels ≥ 92px, plain schedule line. */
+.ops-shell .task-card-meta > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.ops-shell .task-card-meta dt { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; color: var(--ink-500); white-space: nowrap; }
+.ops-shell .task-card-meta dd { margin: 0; font-size: 13px; color: var(--ink-900); min-width: 0; }
+.ops-shell .task-card-meta .task-recur { display: inline-flex; align-items: center; gap: 4px; padding: 0; background: none; border: 0; border-radius: 0; font-size: 13px; color: var(--ink-700); white-space: normal; }
+.ops-shell .task-card-meta .task-recur.on { color: var(--kfmc-blue-700, #156A9C); }
+.ops-shell .task-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ops-shell .task-card-meta { display: grid; gap: 6px; }
+.ops-shell .task-card-meta > div { grid-template-columns: 90px minmax(0, 1fr); gap: 6px; }
+.ops-shell .task-card-meta dd { text-align: start; white-space: normal; overflow-wrap: anywhere; font-size: 12.5px; }
+.ops-shell .task-card-meta dd .task-card-by { display: block; font-size: 12px; color: var(--ink-500); }
+.ops-shell .task-card-meta .task-recur { font-weight: 500; }
+
+/* Room Readiness (S23): equal-height cards, status pinned to the bottom, no left colour borders. */
+.ops-shell .rm-card { display: flex; flex-direction: column; align-items: stretch; height: 100%; border-inline-start-width: 1px !important; border-inline-start-color: var(--line) !important; }
+.ops-shell .rm-card > :last-child { margin-top: auto; }
+.ops-shell .rm-card .m-pill, .ops-shell .rm-card .ui-badge { align-self: flex-start; }
+
+/* Shift Planning (S24): zone cards without left colour borders; staff rows on one line. */
+.ops-shell .deploy-zone { border-inline-start: 1px solid var(--line) !important; }
+.ops-shell .deploy-pool-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.ops-shell .deploy-pool-row > .deploy-chip { min-width: 0; max-width: 100%; }
+.ops-shell .deploy-pool-row .deploy-chip-text { min-width: 0; }
+.ops-shell .deploy-pool-row .deploy-chip-text :is(strong, small) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.ops-shell .deploy-pool-row > :not(.deploy-chip) { white-space: nowrap; font-size: 12px; color: var(--ink-500); max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+
+/* Support Technician home (S28): work orders as cards. */
+.wo-home .ui-section-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.wo-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.wo-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: start; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); cursor: pointer; font: inherit; color: var(--ink-900); }
+.wo-card:hover { border-color: var(--kfmc-blue-600); }
+.wo-card-top { display: flex; flex-wrap: wrap; gap: 6px; }
+.wo-card strong { font-size: 15px; line-height: 1.3; }
+.wo-card small { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--ink-700); }
+.wo-card small.ops-muted { color: var(--ink-500); font-size: 12px; }
+.ops-mobile .wo-cards { grid-template-columns: 1fr; }
+
+/* One-line warning banner with a Details toggle (S27). */
+.ui-banner-details { border-radius: 12px; padding: 10px 14px; background: var(--warn-bg); color: var(--warn-ink, #7A5200); margin: 8px 0; }
+.ui-banner-details > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; font-size: 13px; }
+.ui-banner-details > summary::-webkit-details-marker { display: none; }
+.ui-banner-details > summary > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.ui-banner-details > summary > b { font-size: 12px; text-decoration: underline; }
+.ui-banner-details[open] > summary > span { white-space: normal; }
+.ui-banner-details > p { margin: 8px 0 0; font-size: 13px; }
+
+/* Mobile: tables marked m-cardtable become one card per row (no desktop tables on phones). */
+.ops-mobile table.m-cardtable, .ops-mobile table.m-cardtable tbody { display: block; width: 100%; }
+.ops-mobile table.m-cardtable thead { display: none; }
+.ops-mobile table.m-cardtable tr { display: flex; flex-direction: column; gap: 6px; padding: 14px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.ops-mobile table.m-cardtable td { display: block; padding: 0; height: auto; border: 0; }
+.ops-mobile table.m-cardtable td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 600; color: var(--ink-500); margin-bottom: 2px; }
+.ops-mobile table.m-cardtable .ct-checkline { display: flex; flex-direction: column; gap: 6px; }
+.ops-mobile .forms-table-wrap:has(> table.m-cardtable) { overflow: visible; }
+/* Timeline bars: the label ends with "…" and the full title is on hover (A3). */
+.ops-shell .timeline-block { display: block; line-height: 25px; text-overflow: ellipsis; min-width: 0; }
+/* Arabic wordmark (S29): the full name on one line, at most two with the demo chip. */
+[dir="rtl"] .ops-brand strong { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+[dir="rtl"] .ops-brand .ops-brand-word { font-size: 13px; line-height: 1.3; white-space: nowrap; }

@@ -22,7 +22,8 @@ function fix(node: Text) {
   let next = !iso ? v : v.replace(ISO, (all, d: string, t?: string) => {
     const date = new Date(`${d}T${t || "00:00"}`)
     if (isNaN(date.getTime())) return all
-    return t ? `${fmtDate(date)}, ${fmtTime(date)}` : fmtDate(date)
+    const d2 = fmtDate(date).replace(/ /g, "\u00a0") // a date never breaks across lines
+    return t ? `${d2}, ${fmtTime(date)}` : d2
   })
   if (group) next = next.replace(/\bGroup (\d+)/g, "المجموعة $1")
   if (next !== v) node.nodeValue = next

@@ -116,7 +116,7 @@ export function DeptKpis({ onDrill }: { onDrill: (d: Drilled) => void }) {
             return (
               <KpiCard key={c.dept} label={c.title} icon={c.dept === "housing" ? "building" : c.dept === "food" ? "meal" : "clipboard"}
                 value={c.dept === "housing" ? (live ? Math.round((occ / live) * 100) : 0) : total} unit={c.dept === "housing" ? `% ${tr("occupied")}` : tr("records")}
-                target={c.dept === "housing" ? "90% · Pending KFMC" : undefined}
+                target={c.dept === "housing" ? "90% · Pending KFMC confirmation" : undefined}
                 segments={c.parts.map((p) => ({ label: p.label, value: p.rows.length, tone: toneFor(p.label) }))}
                 onClick={() => setDrill({ title: c.title, rows: c.parts.flatMap((p) => p.rows) })} />
             )
@@ -127,10 +127,13 @@ export function DeptKpis({ onDrill }: { onDrill: (d: Drilled) => void }) {
         </div>
   )
 }
+/** The one contractor score every screen shows (A9): housekeeping uses the extract's score (frozen once signed), the others the live scorecard. */
+export const scoreFor = (id: string, month: string): number => (id === "zahran" ? hkFigures(month).score : contractorScore(id, month).score)
+
 /** Contractor score and extract net payable, last six months (UI redesign §5 charts). */
 export function TrendCharts({ ctx }: { ctx: Ctx }) {
   const months = useMemo(() => lastMonths(6), [])
-  const scores = useMemo(() => months.map((m) => ({ x: monthLabel(m), "Dar Al-Moadat": contractorScore("smeh", m).score, Zahran: hkFigures(m).score, "Pest control": contractorScore("pest", m).score, Maintenance: contractorScore("maint", m).score })), [months])
+  const scores = useMemo(() => months.map((m) => ({ x: monthLabel(m), "Dar Al-Moadat": scoreFor("smeh", m), Zahran: scoreFor("zahran", m), "Pest control": scoreFor("pest", m), Maintenance: scoreFor("maint", m) })), [months])
   const extracts = useMemo(() => months.map((m) => ({ x: monthLabel(m), Catering: Math.round(extractTotals(loadExtract(m)).net), Housekeeping: Math.round(hkFigures(m).net) })), [months])
   return (
     <section className="ui-charts">
@@ -201,10 +204,10 @@ function ssdFigures() {
   const docs = docAlerts().length
   // Compliance: each contractor's monthly score (live records) against the target line.
   const m0 = months[5], m1 = months[4]
-  const compliance = months.map((m) => ({ x: monthLabel(m), Catering: contractorScore("smeh", m).score, Housekeeping: hkFigures(m).score, Target: 90 }))
-  const scoreOf = (m: string) => Math.round((contractorScore("smeh", m).score + hkFigures(m).score + contractorScore("pest", m).score + contractorScore("maint", m).score) / 4)
+  const compliance = months.map((m) => ({ x: monthLabel(m), Catering: scoreFor("smeh", m), Housekeeping: scoreFor("zahran", m), Target: 90 }))
+  const scoreOf = (m: string) => Math.round((scoreFor("smeh", m) + scoreFor("zahran", m) + scoreFor("pest", m) + scoreFor("maint", m)) / 4)
   const score = scoreOf(m0), scorePrev = scoreOf(m1)
-  const cat = contractorScore("smeh", m0).score - contractorScore("smeh", m1).score
+  const cat = scoreFor("smeh", m0) - scoreFor("smeh", m1)
   const scoreNote = `${tr("Catering")} ${cat >= 0 ? tr("up") : tr("down")} ${Math.abs(cat)} ${tr("pts")}`
   const h = loadHousing()
   const byGroup = h.groups.map((g) => ({ x: g.code || g.id, Units: h.units.filter((u) => u.group === g.id && isLive(u) && u.status === "Occupied").length })).filter((g) => g.Units > 0).sort((a, b) => b.Units - a.Units)
@@ -480,7 +483,7 @@ export function ExtractsHub({ ctx }: { ctx: Ctx }) {
           })}
         </tbody>
       </table></div>
-      <p className="ops-muted hx-pad">{tr("Pest control and maintenance contracts have no monthly extract yet — Pending KFMC.")}</p>
+      <p className="ops-muted hx-pad">{tr("Pest control and maintenance contracts have no monthly extract yet.")} <PendingBadge /></p>
     </div>
   )
 }
@@ -564,7 +567,7 @@ export function HkExtractView({ ctx }: { ctx: Ctx }) {
       <div className="forms-toolbar">
         <input type="month" value={month} onChange={(ev) => setMonth(ev.target.value)} aria-label={tr("Month")} />
         <b className={`m-pill ${e.status === "Approved" ? "ok" : e.status === "Draft" ? "" : "warn"}`}>{tr(e.status)}</b>
-        <span className="ops-muted">{tr("Housekeeping services contract · Zahran Company · formulas Pending KFMC")}</span>
+        <span className="ops-muted">{tr("Housekeeping services contract · Zahran Company")} · {tr("formulas")} <PendingBadge what={tr("formulas")} /></span>
         <PrintButton doc={hkCertificate(e)} label={e.status === "Approved" ? tr("Print / PDF payment certificate") : tr("Print draft certificate")} />
       </div>
       <div className="ops-metrics">
@@ -655,7 +658,7 @@ export function ContractorStrip({ ctx }: { ctx: Ctx }) {
         <thead><tr><th>{tr("Contractor")}</th><th>{tr("Score")}</th><th>{tr("Open findings")}</th><th>{tr("Documents")}</th><th>{tr("Extract")}</th><th>{tr("Penalty lines")}</th></tr></thead>
         <tbody>{m.contracts.filter((c) => c.status === "Active").map((c) => {
           const who = m.contractors.find((x) => x.id === c.contractorId)
-          const score = c.id === "housekeeping" ? hkFigures(month).score : contractorScore(scoreId[c.id] || c.id, month).score
+          const score = scoreFor(scoreId[c.id] || c.id, month)
           const open = e.ncrs.filter((n) => n.dept === deptOf[c.id] && ncrOpen(n)).length
           const d = docs.filter((x) => x.d.contractorId === c.contractorId)
           const block = docBlockerFor(c.id)
@@ -689,7 +692,7 @@ export function ScorecardsView() {
           const live = contractorScore(id, month)
           const hk = id === "zahran" ? hkFigures(month) : null
           // Housekeeping: the score the extract uses (frozen when the extract was signed), so every screen shows one number.
-          const s = hk ? { ...live, score: hk.score } : live
+          const s = { ...live, score: scoreFor(id, month) }
           return (
             <article key={id} className="ops-panel">
               <span className="eyebrow">{name}</span>
@@ -768,7 +771,7 @@ function packData(month: string) {
     ["Catering", "HACCP records filed", dept("food").length],
     ["Catering", "Open non-conformities", e.ncrs.filter((n) => n.dept === "food" && ncrOpen(n)).length],
     ...monthKpis(month).map((k) => ["Catering", k.kpi, k.value] as [string, string, string]),
-    ["Catering", "Contractor score", contractorScore("smeh", month).score],
+    ["Catering", "Contractor score", scoreFor("smeh", month)],
     ["Catering", "Extract net payable (SAR)", Math.round(cat.net)],
     ["Housing", "Units (occupied / vacant / reserved / maintenance / other)", `${b.occupied} / ${b.vacant} / ${b.reserved} / ${b.maintenance} / ${b.other}`],
     ["Housing", "Occupancy of staff units", `${b.staff ? Math.round((b.occupied / b.staff) * 100) : 0}%`],
@@ -840,8 +843,8 @@ export function ExecutiveSummary({ ctx }: { ctx: Ctx }) {
     ["Catering extract net", sar(extractTotals(loadExtract(prev)).net), sar(extractTotals(loadExtract(m)).net)],
     ["Housekeeping extract net", sar(hkTotals(loadHk(prev)).net), sar(hkTotals(loadHk(m)).net)],
     ["Non-conformities opened", String(e.ncrs.filter((n) => n.createdAt.startsWith(prev)).length), String(e.ncrs.filter((n) => n.createdAt.startsWith(m)).length)],
-    ["Catering contractor score", String(contractorScore("smeh", prev).score), String(contractorScore("smeh", m).score)],
-    ["Housekeeping contractor score", String(hkFigures(prev).score), String(hkFigures(m).score)],
+    ["Catering contractor score", String(scoreFor("smeh", prev)), String(scoreFor("smeh", m))],
+    ["Housekeeping contractor score", String(scoreFor("zahran", prev)), String(scoreFor("zahran", m))],
   ]
   return (
     <div className="hs-dash">
@@ -893,7 +896,7 @@ export function SSSettings({ ctx }: { ctx: Ctx }) {
       <label className="hs-check"><input type="checkbox" disabled={!edit} checked={c.demoMode} onChange={(e) => setSSConfig({ demoMode: e.target.checked })} /> {tr("DEMO_MODE — role switcher and “Switch to … & sign” shortcuts (must be off in production)")}</label>
       <label className="hs-check"><input type="checkbox" disabled={!edit} checked={c.qualityOfficer} onChange={(e) => setSSConfig({ qualityOfficer: e.target.checked })} /> {tr("Optional role: Quality / Infection Control Officer")}</label>
       <label className="hs-check"><input type="checkbox" disabled={!edit} checked={c.contractAdmin} onChange={(e) => setSSConfig({ contractAdmin: e.target.checked })} /> {tr("Optional role: Contract Administrator")}</label>
-      <label className="hs-field">{tr("VAT base")} · <b className="ct-pending">{tr("Pending KFMC Finance confirmation")}</b>
+      <label className="hs-field">{tr("VAT base")} · <PendingBadge />
         <Select value={c.vatBase} disabled={!edit} onChange={(e) => setSSConfig({ vatBase: e.target.value as "fines-before-vat" }, false)}><option value="fines-before-vat">{tr("Fines deducted before VAT (VAT on a − b)")}</option><option value="fines-after-vat">{tr("Fines deducted after VAT (VAT on a)")}</option></Select>
       </label>
       <div className="hs-form-grid">

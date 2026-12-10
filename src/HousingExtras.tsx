@@ -1,3 +1,4 @@
+import { PendingBadge, RowMenu } from "./ui"
 /**
  * Housing screens and parts added by the fix & enhancement brief: inspections (B), make-ready (A),
  * maintenance requests and documents for residents (F, G), the HR handshake (E), reports (J),
@@ -652,33 +653,40 @@ export function SettingsView({ db, actor, onSave }: { db: HousingDb; actor: Acto
   const stageList = [...stagesFor("Accommodation"), ...stagesFor("Evacuation")]
   return (
     <div className="ops-panel">
-      <div className="hs-outcome warn"><b className="ct-pending">Pending KFMC confirmation</b><span>Sample rules, targets, holidays and prices. KFMC Housing Administration confirms the real values.</span></div>
+      <div className="hs-outcome warn"><PendingBadge /><span>Sample rules, targets, holidays and prices. KFMC Housing Administration confirms the real values.</span></div>
       <div className="forms-tabs">
         {([["rules", "Eligibility rules"], ["sla", "Stage targets (SLA)"], ["holidays", "Holidays"], ["prices", "Damage price list"]] as const).map(([k, l]) => <button key={k} className={tab === k ? "active" : ""} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {tab === "rules" && (
         <>
           <p className="ops-muted">A resident may get the union of the unit kinds of every active rule that matches them. Hard rules always apply: capacity ≥ family size, Single Female buildings for women only, family buildings for married residents. The Planning Unit Head's picker only lists units that pass; only the HPRR Dept. Chairperson can override, with a logged reason.</p>
-          <div className="forms-table-wrap">
-            <table className="hs-table compact hx-rules">
-              <thead><tr><th>Rule</th><th>Job category</th><th>Marital</th><th>Gender</th><th>Min family</th><th>Contract</th><th>Hospital (group)</th><th>Allowed unit kinds</th><th>Active</th>{edit && <th />}</tr></thead>
-              <tbody>
-                {s.rules.map((r) => (
-                  <tr key={r.id}>
-                    <td>{edit ? <input className="ex-text" value={r.name} onChange={(e) => setRule(r.id, { name: e.target.value })} /> : r.name}</td>
-                    <td><div className="forms-multi">{jobCategories.map((c) => <button key={c} disabled={!edit} className={r.categories.includes(c) ? "on" : ""} onClick={() => setRule(r.id, { categories: toggle(r.categories, c) })}>{c}</button>)}</div><small>{r.categories.length ? "" : "Any"}</small></td>
-                    <td>{edit ? <Select value={r.marital} onChange={(e) => setRule(r.id, { marital: e.target.value as "Any" })}><option>Any</option><option>Single</option><option>Married</option></Select> : r.marital}</td>
-                    <td>{edit ? <Select value={r.gender} onChange={(e) => setRule(r.id, { gender: e.target.value as "Any" })}><option>Any</option><option>Male</option><option>Female</option></Select> : r.gender}</td>
-                    <td>{edit ? <input className="ex-num" type="number" min={0} value={r.minFamily} onChange={(e) => setRule(r.id, { minFamily: Number(e.target.value) || 0 })} /> : r.minFamily || "—"}</td>
-                    <td><div className="forms-multi">{["MOH direct", "Operation contract", "Locum"].map((c) => <button key={c} disabled={!edit} className={r.contracts.includes(c) ? "on" : ""} onClick={() => setRule(r.id, { contracts: toggle(r.contracts, c) })}>{c}</button>)}</div><small>{r.contracts.length ? "" : "Any"}</small></td>
-                    <td><div className="forms-multi">{allGroups.map((g) => <button key={g.id} disabled={!edit} title={g.hospital} className={r.groups.includes(g.id) ? "on" : ""} onClick={() => setRule(r.id, { groups: toggle(r.groups, g.id) })}>{g.id}</button>)}</div><small>{r.groups.length ? "" : "Any"}</small></td>
-                    <td><div className="forms-multi">{unitKinds.map((k) => <button key={k} disabled={!edit} className={r.kinds.includes(k) ? "on" : ""} onClick={() => setRule(r.id, { kinds: toggle(r.kinds, k as UnitKind) })}>{k}</button>)}</div></td>
-                    <td><input type="checkbox" disabled={!edit} checked={r.active} onChange={(e) => setRule(r.id, { active: e.target.checked })} aria-label="Active" /></td>
-                    {edit && <td><button className="hs-link" onClick={() => setS({ ...s, rules: s.rules.filter((x) => x.id !== r.id) })}>Remove</button></td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          {/* One card per rule (S20): label 120px, values wrap; no 7-column form table. */}
+          <div className="hx-rule-cards">
+            {s.rules.map((r) => {
+              const chips = <T extends string>(all: readonly T[], on: T[], set: (v: T[]) => void, label?: (v: T) => string, title?: (v: T) => string) => (
+                <div className="forms-multi wrap">{all.map((c) => <button key={c} disabled={!edit} title={title?.(c)} className={on.includes(c) ? "on" : ""} onClick={() => set(toggle(on, c))}>{label ? label(c) : c}</button>)}{!on.length && <small className="ops-muted">Any</small>}</div>
+              )
+              return (
+                <section key={r.id} className={`hx-rule-card ${r.active ? "" : "off"}`}>
+                  <header>
+                    {edit ? <input className="ex-text" value={r.name} aria-label="Rule name" onChange={(e) => setRule(r.id, { name: e.target.value })} /> : <strong>{r.name}</strong>}
+                    <label className="hx-rule-active"><input type="checkbox" disabled={!edit} checked={r.active} onChange={(e) => setRule(r.id, { active: e.target.checked })} /> Active</label>
+                    {edit && <RowMenu items={[{ label: "Remove rule", danger: true, onClick: () => setS({ ...s, rules: s.rules.filter((x) => x.id !== r.id) }) }]} />}
+                  </header>
+                  <dl>
+                    <div><dt>Job category</dt><dd>{chips(jobCategories, r.categories, (v) => setRule(r.id, { categories: v }))}</dd></div>
+                    <div><dt>Marital · gender</dt><dd className="hx-rule-inline">
+                      {edit ? <Select value={r.marital} aria-label="Marital" onChange={(e) => setRule(r.id, { marital: e.target.value as "Any" })}><option>Any</option><option>Single</option><option>Married</option></Select> : r.marital}
+                      {edit ? <Select value={r.gender} aria-label="Gender" onChange={(e) => setRule(r.id, { gender: e.target.value as "Any" })}><option>Any</option><option>Male</option><option>Female</option></Select> : r.gender}
+                      <label>Min family {edit ? <input className="ex-num" type="number" min={0} value={r.minFamily} onChange={(e) => setRule(r.id, { minFamily: Number(e.target.value) || 0 })} /> : r.minFamily || "—"}</label>
+                    </dd></div>
+                    <div><dt>Contract</dt><dd>{chips(["MOH direct", "Operation contract", "Locum"], r.contracts, (v) => setRule(r.id, { contracts: v }))}</dd></div>
+                    <div><dt>Hospital (group)</dt><dd>{chips(allGroups.map((g) => g.id), r.groups, (v) => setRule(r.id, { groups: v }), undefined, (id) => allGroups.find((g) => g.id === id)?.hospital || id)}</dd></div>
+                    <div><dt>Allowed unit kinds</dt><dd>{chips(unitKinds as readonly string[], r.kinds as string[], (v) => setRule(r.id, { kinds: v as UnitKind[] }))}</dd></div>
+                  </dl>
+                </section>
+              )
+            })}
           </div>
           {edit && <button className="forms-addrow-btn" onClick={() => setS({ ...s, rules: [...s.rules, { id: crypto.randomUUID(), name: "New rule", categories: [], marital: "Any", gender: "Any", minFamily: 0, contracts: [], groups: [], kinds: [], active: true }] })}><Icon name="plus" size={14} /> Add rule</button>}
         </>

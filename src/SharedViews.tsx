@@ -1087,3 +1087,38 @@ export function RoleNeeds({ role, person, items, onNavigate, extra = [], showEmp
   return <NeedsYouNow items={needs} showEmpty={showEmpty} />
 }
 export { needsTotal, needsOverdue }
+
+/** Support Technician home (S28): the work orders waiting for me, as cards — tap one to open it. */
+export function MyWorkOrders({ ctx }: { ctx: Ctx }) {
+  const db = useEngine()
+  const [openId, setOpenId] = useState<string | null>(null)
+  useOpenTarget(["request"], setOpenId)
+  const live = ["New", "Assigned", "In Progress", "Reopened"]
+  const mine = db.requests
+    .filter((r) => live.includes(r.status) && (r.assignee ? r.assignee === ctx.role || (r.external && r.ownerRole === ctx.role) : r.ownerRole === ctx.role))
+    .sort((a, b) => Number(isOverdue(b.slaDue, false)) - Number(isOverdue(a.slaDue, false)) || a.slaDue.localeCompare(b.slaDue))
+  const late = mine.filter((r) => isOverdue(r.slaDue, false)).length
+  return (
+    <div className="hs-dash wo-home">
+      <div className="ui-section-title"><h2>{tr("My work orders")}</h2><span className={`ui-badge ${late ? "bad" : "info"}`}>{mine.length} {tr("open")}{late ? ` · ${late} ${tr("overdue")}` : ""}</span></div>
+      {mine.length ? (
+        <div className="wo-cards">
+          {mine.map((r) => {
+            const sla = slaOf(r.slaDue, false)
+            return (
+              <button key={r.id} type="button" className="wo-card" onClick={() => setOpenId(r.id)}>
+                <span className="wo-card-top"><StatusBadge status={r.status} />{sla && <span className={`ui-badge ${sla.tone}`}>{tr(sla.text.replace(/ \d.*$/, ""))} {sla.text.replace(/^\D+/, "")}</span>}</span>
+                <strong>{r.title}</strong>
+                <small><Icon name="building" size={13} /> {r.location}</small>
+                <small className="ops-muted">{r.ref} · {tr(r.priority)} · {deptLabel[r.fromDept]}</small>
+              </button>
+            )
+          })}
+        </div>
+      ) : (
+        <Empty icon="check" title={tr("No work orders for you")} text={tr("New work orders appear here as soon as they are assigned to you.")} action={<button className="ops-secondary" onClick={() => ctx.onNavigate("Service Desk")}>{tr("Open the Service Desk")}</button>} />
+      )}
+      {openId && <RecordPanel type="request" id={openId} ctx={ctx} onClose={() => setOpenId(null)} />}
+    </div>
+  )
+}

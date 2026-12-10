@@ -159,7 +159,8 @@ function releaseBatches(ctx: Ctx, ids: string[]) {
   db.batches.filter((b) => ids.includes(b.id)).forEach((b) => updateEngine((e) => audit(e, actorOf(ctx), "batch", b.id, b.ref, "Released for service", { to: "Released" })))
 }
 function Pending({ text = "Pending KFMC confirmation" }: { text?: string }) {
-  return <PendingBadge what={text === "Pending KFMC confirmation" ? undefined : tr(text)} />
+  // The only custom text is the sample-menu note: say what is pending, then the badge (A7).
+  return text === "Pending KFMC confirmation" ? <PendingBadge /> : <span className="ui-pending-line">{tr("Sample menu")} <PendingBadge what={tr("Menu")} /></span>
 }
 function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [T, string, number?][] }) {
   return (
@@ -175,8 +176,7 @@ function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange
 function NoOperation({ ctx }: { ctx: Ctx }) {
   return (
     <article className="ops-panel">
-      <Empty title={tr("No Daily Catering Operation for today")} text={tr("The Head Chef creates it on the Daily Operation screen; batches, trays and tasks follow when the plan is released.")} />
-      <div className="eng-actions"><button className="ops-primary" onClick={() => ctx.onNavigate("Daily Operation")}>{tr("Open Daily Operation")}</button></div>
+      <Empty icon="calendar" title={tr("No Daily Catering Operation for today")} text={tr("The Head Chef creates it on the Daily Operation screen; batches, trays and tasks follow when the plan is released.")} action={<button className="ops-primary" onClick={() => ctx.onNavigate("Daily Operation")}>{tr("Open Daily Operation")}</button>} />
     </article>
   )
 }
@@ -937,7 +937,7 @@ function SelectiveMenu({ ctx, meal }: { ctx: Ctx; meal: Meal }) {
         <div className="forms-filter">{WARDS.map((w) => <button key={w} className={ward === w ? "active" : ""} onClick={() => setWard(w)}>{w}</button>)}</div>
         {editor && <button onClick={fileSmr}>{tr("File exceptions on F&N-SMR")}</button>}
       </div>
-      <div className="forms-table-wrap"><table className="hs-table">
+      <div className="forms-table-wrap"><table className="hs-table m-cardtable">
         <thead><tr><th>{tr("Patient")}</th><th>{tr("Diet")}</th><th>{tr("Choices allowed for the diet")}</th><th>{tr("Status")}</th></tr></thead>
         <tbody>
           {patients.map((p) => {
@@ -947,9 +947,9 @@ function SelectiveMenu({ ctx, meal }: { ctx: Ctx; meal: Meal }) {
             const status = !eligible ? "Not eligible" : s?.status || "Pending"
             return (
               <tr key={p.id}>
-                <td><strong>{p.room}</strong><small>{p.mrn}</small></td>
-                <td>{dietOf(p.dietId)?.name}</td>
-                <td>
+                <td className="m-ct-head"><strong>{p.room}</strong><small>{p.mrn}</small></td>
+                <td data-label={tr("Diet")}>{dietOf(p.dietId)?.name}</td>
+                <td data-label={tr("Choices")}>
                   {eligible ? (
                     <span className="ct-checkline">{options.map((id) => <label key={id}><input type="checkbox" disabled={!editor} checked={s?.status === "Selected" && s.items.includes(id)} onChange={(e) => upsert(p, { status: "Selected", items: e.target.checked ? [...(s?.status === "Selected" ? s.items : []), id] : (s?.items || []).filter((x) => x !== id), reason: undefined })} /> {recipeOf(id)?.name}</label>)}</span>
                   ) : <small>{p.npo ? tr("NPO — excluded, not a missed service") : tr("Discharged — excluded")}</small>}

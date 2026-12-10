@@ -32,7 +32,7 @@ import { ncrOpen, taskDone, useEngine, type EngineDb, type Task } from "./engine
 import { Empty, RecordPanel, collectApprovals, nudgeRole, useOpenTarget, useScheduledTasks, type Ctx } from "./SharedViews"
 import { feedsToAck, feedsFor, belowMinimum, ackFeed } from "./catering-extra"
 import { t as tr } from "./i18n"
-import { HighlightCard, KpiCard, StatTile, StatusBadge, Panel } from "./ui"
+import { HighlightCard, KpiCard, StatTile, StatusBadge, Panel, RowMenu } from "./ui"
 import ChartCard from "./ui/Charts"
 import { issuesOf, templateOf } from "./forms-data"
 import { recipeOf } from "./catering-data"
@@ -62,17 +62,17 @@ export function DayTracker({ ctx, cat, date }: { ctx: Ctx; cat: CateringDb; date
         <h2>{tr("Today's steps")}</h2>
         <small className="ops-muted">{tr("Owner · due time · status — an overdue step alerts its owner")}</small>
       </div>
-      <ol>
+      <ol className="ui-hstepper ui-scroll-row">
         {steps.map((s, i) => (
-          <li key={s.key} className={`${s.status.toLowerCase()} ${i === current ? "current" : ""}`}>
-            <span className="n">{s.status === "Done" ? <Icon name="check" size={13} /> : i + 1}</span>
-            <div>
-              <strong>{tr(s.label)}{s.meal ? ` · ${tr(s.meal)}` : ""}</strong>
-              <small>{tr(s.owner)}{ctx.role === s.owner ? ` · ${tr("you")}` : ""}</small>
-              <small className="d">{s.detail}</small>
+          <li key={s.key} className={`${s.status.toLowerCase()} ${i === current ? "current" : ""}`} title={`${tr(s.label)}${s.meal ? ` · ${tr(s.meal)}` : ""} — ${s.detail}`}>
+            <div className="ui-hstep-top">
+              <span className="n">{s.status === "Done" ? <Icon name="check" size={13} /> : i + 1}</span>
+              <i className="bar" aria-hidden />
             </div>
+            <div className="ui-hstep-title"><strong>{tr(s.label)}</strong>{s.status === "Overdue" && ctx.role !== s.owner && <span className="ui-hstep-menu"><RowMenu label={tr("Step actions")} items={[{ label: tr("Notify"), icon: "bell", onClick: () => nudgeRole(ctx, s.owner, `${tr(s.label)}${s.meal ? ` · ${tr(s.meal)}` : ""} — ${s.detail}`, { type: "operation", id: operationFor(cat, date)?.id || date }) }]} /></span>}</div>
+            {s.meal && <small>{tr(s.meal)}</small>}
+            <small className="owner">{tr(s.owner)}{ctx.role === s.owner ? ` · ${tr("you")}` : ""}</small>
             <em>{s.status === "Done" ? tr("Done") : `${s.status === "Overdue" ? tr("Overdue") : tr("Due")} ${hm(s.due)}`}</em>
-            {s.status === "Overdue" && ctx.role !== s.owner && <button className="ct-nudge" onClick={() => nudgeRole(ctx, s.owner, `${tr(s.label)}${s.meal ? ` · ${tr(s.meal)}` : ""} — ${s.detail}`, { type: "operation", id: operationFor(cat, date)?.id || date })}><Icon name="bell" size={12} /> {tr("Notify")}</button>}
           </li>
         ))}
       </ol>

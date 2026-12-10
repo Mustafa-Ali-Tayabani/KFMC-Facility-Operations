@@ -1845,8 +1845,7 @@ export default function Operations({
                                     <dt>Created</dt>
                                     <dd>
                                       {formatTaskDate(record.createdAt)}
-                                      {" · "}
-                                      {record.createdBy || "Faisal Alharbi"}
+                                      <small className="task-card-by">{record.createdBy || "Faisal Alharbi"}</small>
                                     </dd>
                                   </div>
                                   <div>

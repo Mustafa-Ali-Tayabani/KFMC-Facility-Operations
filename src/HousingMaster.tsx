@@ -7,7 +7,7 @@
  */
 import { useMemo, useState, type ReactNode } from "react"
 import Icon, { type IconName } from "./Icon"
-import { KpiCard, type TileTone } from "./ui"
+import { KpiCard, type TileTone, RowMenu } from "./ui"
 import Select from "./Select"
 import { getLang, t as tr } from "./i18n"
 import { unitStatuses, unitUses, type HousingDb, type Unit, type UnitUse } from "./housing-data"
@@ -161,12 +161,12 @@ function Children({ db, cur, vis, onOpen }: { db: HousingDb; cur: Sel; vis: (x: 
     <article className="ops-panel">
       <h3>{tr(title)} · {rows.length}</h3>
       <div className="forms-table-wrap"><table className="hs-table compact">
-        <thead><tr><th>{tr("Code")}</th><th>{tr("Name")}</th><th>{cur.kind === "group" ? tr("Designation") : ""}</th><th>{tr("Units")}</th><th>{tr("Occupied")}</th><th>{tr("Vacant")}</th><th>{tr("Occupancy")}</th><th /></tr></thead>
+        <thead><tr><th>{tr("Code")}</th><th>{tr("Name")}</th><th>{cur.kind === "group" ? tr("Designation") : cur.kind === "root" ? tr("City") : ""}</th><th>{tr("Units")}</th><th>{tr("Occupied")}</th><th>{tr("Vacant")}</th><th>{tr("Occupancy")}</th><th aria-label={tr("Actions")} /></tr></thead>
         <tbody>
           {rows.map((x) => { const ru = rollup(spacesUnder(db, x.sel.kind as MasterKind, x.sel.id)); return (
             <tr key={x.sel.id} className={`clickable ${x.active ? "" : "hm-off"}`} onClick={() => onOpen(x.sel)}>
               <td><strong>{x.code}</strong></td><td><Name en={x.en} ar={x.ar} /></td><td>{x.extra}</td><td>{ru.total}</td><td>{ru.occupied}</td><td>{ru.vacant}</td>
-              <td><span className="hs-bar"><i style={{ width: `${ru.pct}%` }} /></span>{ru.pct}%</td><td>{x.active ? "" : <b className="m-pill bad">{tr("Deactivated")}</b>}</td>
+              <td><span className="hm-occ"><span className="hs-bar"><i style={{ width: `${ru.pct}%` }} /></span>{ru.pct}%</span></td><td className="ui-row-actions" onClick={(e) => e.stopPropagation()}>{!x.active && <b className="m-pill mute">{tr("Deactivated")}</b>}<RowMenu items={[{ label: tr("Open"), onClick: () => onOpen(x.sel) }]} /></td>
             </tr>
           ) })}
           {!rows.length && <tr><td colSpan={8} className="ops-muted">{tr("Nothing here yet. Use Add to create the first one.")}</td></tr>}

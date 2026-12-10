@@ -6,6 +6,7 @@
  */
 
 /* ───────────── Roles (fix #11: one order everywhere) ───────────── */
+import { normalizeMaster } from "./housing-master"
 export const R_RESIDENT = "Resident"
 export const R_COORD = "Housing Coordinator"
 export const R_SUP = "Housing Supervisor"
@@ -281,7 +282,7 @@ export type HousingSettings = {
   /** Utility types billed to residents (electricity, water, sewage, gas …). */
   utilityTypes?: UtilityType[]
 }
-export type HousingAudit = { id: string; at: string; by: string; role: string; entity: "request" | "unit" | "resident" | "movement" | "maintenance" | "settings" | "document" | "inspection" | "waiting"; entityId: string; ref: string; action: string; from?: string; to?: string; comment?: string }
+export type HousingAudit = { id: string; at: string; by: string; role: string; entity: "request" | "unit" | "resident" | "movement" | "maintenance" | "settings" | "document" | "inspection" | "waiting" | "master"; entityId: string; ref: string; action: string; from?: string; to?: string; comment?: string }
 
 export type HousingDb = {
   groups: HousingGroup[]
@@ -721,11 +722,11 @@ export const housingKey = "kfmc-housing-v4"
 export function loadHousing(): HousingDb {
   try {
     const data = JSON.parse(localStorage.getItem(housingKey) || "null")
-    if (data?.units && data?.requests && data?.settings) return migrateBills(data)
+    if (data?.units && data?.requests && data?.settings) return normalizeMaster(migrateBills(data))
   } catch {
     /* reseed */
   }
-  const seeded = seedHousing()
+  const seeded = normalizeMaster(seedHousing())
   try {
     saveHousing(seeded)
   } catch {

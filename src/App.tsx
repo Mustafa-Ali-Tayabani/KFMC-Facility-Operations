@@ -4,6 +4,7 @@ migrateRoleNames()
 import { officialTitle } from "./housing-data"
 import { FormEvent, useEffect, useState } from "react"
 import { LangSwitch } from "./TopbarTools"
+import { isAr } from "./i18n"
 import Operations from "./Operations"
 import DeptWorkspace from "./DeptWorkspace"
 import Icon, { type IconName } from "./Icon"
@@ -45,7 +46,7 @@ function Entry({ onOpen }: { onOpen: (dept: DeptId) => void }) {
             <br />
             Every department in view.
           </h1>
-          <p dir="rtl" className="entry-ar">نظام الإدارة التنفيذية للخدمات المساندة للمرافق</p>
+          {isAr() && <p dir="rtl" className="entry-ar">نظام الإدارة التنفيذية للخدمات المساندة للمرافق</p>}
           <p>Choose your department to sign in. Each department has its own accounts, forms and approval chain.</p>
         </div>
         <div className="dept-cards">
@@ -53,7 +54,7 @@ function Entry({ onOpen }: { onOpen: (dept: DeptId) => void }) {
             <button key={d.id} className="app-card dept-card" style={{ ["--dept" as string]: d.color }} onClick={() => onOpen(d.id)}>
               <span className="app-card-icon"><Icon name={deptIcons[d.id]} size={24} /></span>
               <span className="app-card-copy">
-                <strong>{d.name} <em dir="rtl">{d.nameAr}</em></strong>
+                <strong>{isAr() ? d.nameAr : d.name}</strong>
                 <small>{d.tagline}</small>
                 <small className="dept-card-meta">{accounts.filter((a) => a.dept === d.id).length} roles · {[...new Set(accounts.filter((a) => a.dept === d.id).flatMap((a) => a.apps))].map((k) => (k === "web" ? "Web" : "Mobile")).join(" & ")}</small>
               </span>
@@ -104,7 +105,7 @@ function Login({ dept, kind, onKind, onDept, onBack, onSuccess }: { dept: DeptId
           <div className="brand-message">
             <span className="brand-kicker"><i /> {info.unit}</span>
             <h1>{info.name}</h1>
-            <p dir="rtl">{info.nameAr}</p>
+            {isAr() && <p dir="rtl">{info.nameAr}</p>}
             <p>{info.tagline}</p>
           </div>
           <div className="brand-proof"><Icon name="shield" size={19} /> {info.contractor}</div>

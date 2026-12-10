@@ -15,9 +15,11 @@ export type SSConfig = {
   maintenanceThreshold: number
   /** Penalty waivers at or below this amount count as low risk (bulk approve). */
   lowRiskAmount: number
+  /** Waivers above this amount also need the Executive Director (SAR). Pending KFMC confirmation. */
+  execWaiverThreshold: number
 }
 const KEY = "kfmc-ss-config"
-export const defaultSSConfig: SSConfig = { demoMode: true, qualityOfficer: true, contractAdmin: true, vatBase: "fines-before-vat", ncDays: 3, maintenanceThreshold: 20000, lowRiskAmount: 2000 }
+export const defaultSSConfig: SSConfig = { demoMode: true, qualityOfficer: true, contractAdmin: true, vatBase: "fines-before-vat", ncDays: 3, maintenanceThreshold: 20000, lowRiskAmount: 2000, execWaiverThreshold: 10000 }
 export function ssConfig(): SSConfig {
   try {
     return { ...defaultSSConfig, ...JSON.parse(localStorage.getItem(KEY) || "{}") }

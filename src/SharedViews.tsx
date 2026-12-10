@@ -10,7 +10,9 @@ import { accountFor, accounts, rememberOpen } from "./departments"
 import { allTemplates, canFill, canSign, loadForms, templateOf, type FormRecord } from "./forms-data"
 import { duration, todaySlots, useForms } from "./FormsModule"
 import { actsOn, loadHousing, stagesFor } from "./housing-data"
-import { HK_CHAIN, loadHk } from "./ss-data"
+import { HK_CHAIN, loadApprovals, loadHk, requestApproval } from "./ss-data"
+import { deskExtra, setDeskExtra, writeBack } from "./ss-ops"
+import { ssConfig } from "./ss-config"
 import { SSApprovalsInbox } from "./SupportViews"
 import { extractChain, loadExtract } from "./MonthlyExtract"
 import { compressImage } from "./operations-data"
@@ -927,13 +929,32 @@ function RequestSummary({ sr, ctx }: { sr: ServiceRequest; ctx: Ctx }) {
   const [note, setNote] = useState("")
   const [photo, setPhoto] = useState("")
   const [comment, setComment] = useState("")
+  const [cost, setCost] = useState("")
+  const [rating, setRating] = useState(0)
+  const x = deskExtra(sr.id)
+  const limit = ssConfig().maintenanceThreshold
+  const costApproval = x.costApproval ? loadApprovals().find((a) => a.id === x.costApproval) : undefined
+  // Cost above the threshold: the Director approves before the work is verified (Pending KFMC confirmation of the threshold).
+  const costBlock = (x.cost || 0) > limit && costApproval?.status !== "Approved" ? `Cost SAR ${(x.cost || 0).toLocaleString()} is above SAR ${limit.toLocaleString()} — waiting for the Director's approval (${costApproval?.ref || "not requested"})` : ""
   const change = (patch: Partial<ServiceRequest>, action: string, msg: string, extra?: (db: EngineDb) => EngineDb, c = "") => {
     updateEngine((db) => {
       let next = patchRequest(db, sr.id, patch, actor, action, c)
       if (extra) next = extra(next)
       return next
     })
+    // Write the outcome back to the record the work order came from.
+    if (patch.status === "Completed" || patch.status === "Closed") {
+      const ref = writeBack(sr, patch.status === "Closed" ? "Closed" : "Fixed", actor)
+      if (ref) msg = `${msg} · ${ref} updated`
+    }
     ctx.onToast(msg)
+  }
+  const recordCost = () => {
+    const n = Number(cost)
+    if (!(n > 0)) return
+    let approval = x.costApproval
+    if (n > limit) approval = requestApproval({ key: `wo-cost:${sr.id}`, kind: "High-value maintenance", dept: sr.fromDept === "food" || sr.fromDept === "housekeeping" || sr.fromDept === "housing" ? sr.fromDept : "support", title: `${sr.ref} · ${sr.title}`, detail: `Work order cost above SAR ${limit.toLocaleString()}`, amount: n, payload: { key: sr.id } }, actor).id
+    setDeskExtra(sr, { cost: n, costApproval: approval }, actor, "Repair cost recorded", n > limit ? "Above the threshold — sent to the Director" : "")
   }
   const breached = ["New", "Assigned", "In Progress", "Reopened"].includes(sr.status) && isOverdue(sr.slaDue, false)
   const nextRole = sr.status === "New" || sr.status === "Reopened" || sr.status === "Completed" ? sr.ownerRole : sr.status === "Verified" ? sr.requesterRole : sr.external ? sr.ownerRole : sr.assignee || sr.ownerRole
@@ -955,7 +976,10 @@ function RequestSummary({ sr, ctx }: { sr: ServiceRequest; ctx: Ctx }) {
         ["SLA", `${dueText(sr.slaDue, !["New", "Assigned", "In Progress", "Reopened"].includes(sr.status))} · ${PENDING}`],
         ["Description", sr.description],
         ["Completion", sr.completion && `${sr.completion.note} · ${sr.completion.by} · ${when(sr.completion.at)}`],
+        ["Cost", x.cost ? `SAR ${x.cost.toLocaleString()}${costApproval ? ` · ${costApproval.ref} ${costApproval.status}` : ""}` : undefined],
+        ["Rating", x.rating ? `${"★".repeat(x.rating)}${"☆".repeat(5 - x.rating)}${x.ratingNote ? ` · ${x.ratingNote}` : ""}` : undefined],
       ]} />
+      {costBlock && <p className="eng-blocker">{tr(costBlock)}</p>}
       <footer className="eng-actions">
         {coordinator && (sr.status === "New" || sr.status === "Reopened") && (
           <>
@@ -967,6 +991,12 @@ function RequestSummary({ sr, ctx }: { sr: ServiceRequest; ctx: Ctx }) {
           </>
         )}
         {doer && sr.status === "Assigned" && <button className="ops-primary" onClick={() => change({ status: "In Progress" }, "Work started", `${sr.ref} in progress`)}>{tr("Start work")}</button>}
+        {(doer || coordinator) && ["In Progress", "Completed"].includes(sr.status) && !x.cost && (
+          <>
+            <input type="number" min="0" placeholder={tr("Repair cost (SAR)")} value={cost} onChange={(e) => setCost(e.target.value)} aria-label={tr("Repair cost (SAR)")} />
+            <button disabled={!(Number(cost) > 0)} onClick={recordCost}>{tr("Record cost")}</button>
+          </>
+        )}
         {doer && sr.status === "In Progress" && (
           <>
             <input placeholder={tr("What was done (required)")} value={note} onChange={(e) => setNote(e.target.value)} />
@@ -982,14 +1012,22 @@ function RequestSummary({ sr, ctx }: { sr: ServiceRequest; ctx: Ctx }) {
           <>
             <input placeholder={tr("Comment")} value={comment} onChange={(e) => setComment(e.target.value)} />
             <button disabled={!comment.trim()} onClick={() => change({ status: "Reopened" }, "Reopened", `${sr.ref} reopened`, undefined, comment)}>{tr("Reopen")}</button>
-            <button className="ops-primary" onClick={() => change({ status: "Verified" }, "Work verified", `${sr.ref} verified · requester asked to confirm`, (db) => notify(db, sr.requesterRole, "approval", `${sr.ref} verified by ${deptLabel[sr.toDept]} · confirm and close`, { type: "request", id: sr.id }), comment)}>{tr("Verify work")}</button>
+            <button className="ops-primary" disabled={Boolean(costBlock)} onClick={() => change({ status: "Verified" }, "Work verified", `${sr.ref} verified · requester asked to confirm`, (db) => notify(db, sr.requesterRole, "approval", `${sr.ref} verified by ${deptLabel[sr.toDept]} · confirm and close`, { type: "request", id: sr.id }), comment)}>{tr("Verify work")}</button>
           </>
         )}
         {(requester || coordinator) && sr.status === "Verified" && (
           <>
             <input placeholder={tr("Comment")} value={comment} onChange={(e) => setComment(e.target.value)} />
             {requester && <button disabled={!comment.trim()} onClick={() => change({ status: "Reopened" }, "Reopened by requester", `${sr.ref} reopened`, (db) => notify(db, sr.ownerRole, "returned", `${sr.ref} reopened by ${sr.requesterRole}: ${comment}`, { type: "request", id: sr.id }), comment)}>{tr("Reopen")}</button>}
-            <button className="ops-primary" onClick={() => change({ status: "Closed" }, requester ? "Confirmed and closed" : "Closed", `${sr.ref} closed`, undefined, comment)}>{requester ? tr("Confirm & close") : tr("Close")}</button>
+            {requester && (
+              <span className="sd-rating" role="group" aria-label={tr("Rate the repair")}>
+                {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" className={n <= rating ? "on" : ""} aria-label={`${n} / 5`} onClick={() => setRating(n)}>★</button>)}
+              </span>
+            )}
+            <button className="ops-primary" disabled={requester && !rating} onClick={() => {
+              if (requester && rating) setDeskExtra(sr, { rating, ratingNote: comment || undefined }, actor, "Repair rated", `${rating}/5`)
+              change({ status: "Closed" }, requester ? "Confirmed and closed" : "Closed", `${sr.ref} closed`, undefined, comment)
+            }}>{requester ? tr("Rate & close") : tr("Close")}</button>
           </>
         )}
         {sr.status !== "Closed" && nextRole !== ctx.role && <><span className="ops-muted">{tr("Next")}: {nextRole}</span><SwitchTo ctx={ctx} roles={[nextRole]} verb={tr("act")} /></>}

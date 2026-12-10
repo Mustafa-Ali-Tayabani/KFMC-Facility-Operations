@@ -124,7 +124,7 @@ export function HousingDashboard({ db, role, onNavigate, onOpenRequest }: { db: 
                 return (
                   <tr key={g.id}>
                     <td><strong>{g.code}</strong></td>
-                    <td>{g.hospital}<small dir="rtl">{g.hospitalAr}</small></td>
+                    <td>{isAr() ? g.hospitalAr || g.hospital : g.hospital}</td>
                     <td>{x.staff}</td><td>{x.occupied}</td><td>{x.vacant}</td><td>{x.reserved}</td><td>{x.maintenance}</td><td>{x.other}</td>
                     <td><span className="hs-bar"><i style={{ width: `${pct(x.occupied, x.staff)}%` }} /></span>{pct(x.occupied, x.staff)}%</td>
                   </tr>
@@ -228,7 +228,7 @@ export function UnitsView({ db, actor, onSave }: { db: HousingDb; actor: Actor; 
           <option value="All">All floors</option>
           {floors.map((x) => <option key={x}>{x}</option>)}
         </Select>
-        <span className="ops-muted">{g.hospitalAr} · {units.length} units shown</span>
+        <span className="ops-muted">{isAr() ? g.hospitalAr || g.hospital : g.hospital} · {units.length} units shown</span>
       </div>
       {buildings.map((b) => {
         const list = units.filter((u) => u.building === b)
@@ -763,7 +763,7 @@ function NewRequest({ db, kind, actor, me, onClose, onSave, onOpen }: { db: Hous
   }
   const toggleReason = (reason: string) => setForm({ ...form, reasons: form.reasons?.includes(reason) ? form.reasons.filter((x) => x !== reason) : [...(form.reasons || []), reason] })
   return (
-    <Panel title={kind === "Evacuation" ? "Evacuation Housing Unit Form" : kind === "Relocation" ? "Accommodation / Relocation Request" : "Accommodation Request"} eyebrow={kind === "Evacuation" ? "Form 8.3 · نموذج إخلاء وحدة سكنية" : "Form 8.5 · نموذج طلب التسكين / الانتقال"} onClose={onClose}>
+    <Panel title={kind === "Evacuation" ? "Evacuation Housing Unit Form" : kind === "Relocation" ? "Accommodation / Relocation Request" : "Accommodation Request"} eyebrow={kind === "Evacuation" ? "Form 8.3" : "Form 8.5"} onClose={onClose}>
       {role !== R_RESIDENT && (
         <label className="hs-field">
           Resident
@@ -826,9 +826,9 @@ function NewRequest({ db, kind, actor, me, onClose, onSave, onOpen }: { db: Hous
                 {role === R_COORD && stated.marital === "Married" && <label className="hs-field">Family members (incl. resident)<input type="number" min={2} value={stated.family} onChange={(e) => setStated({ ...stated, family: e.target.value })} /></label>}
               </div>
               <fieldset className="hs-reasons">
-                <legend>Reason for changing the unit · سبب طلب الانتقال</legend>
+                <legend>Reason for changing the unit</legend>
                 {relocationReasons.map((reason) => <label key={reason}><input type="checkbox" checked={form.reasons?.includes(reason)} onChange={() => toggleReason(reason)} /> {reason}</label>)}
-                <label><input type="checkbox" checked={form.reasons?.includes(otherReasons)} onChange={() => toggleReason(otherReasons)} /> Other reasons · أسباب أخرى</label>
+                <label><input type="checkbox" checked={form.reasons?.includes(otherReasons)} onChange={() => toggleReason(otherReasons)} /> Other reasons</label>
                 {form.reasons?.includes(otherReasons) && <input placeholder="Describe the other reason (required)" value={form.otherReason} onChange={(e) => setForm({ ...form, otherReason: e.target.value })} />}
               </fieldset>
             </>
@@ -939,7 +939,7 @@ function RequestPanel({ db, q, actor, canAct, onClose, onSave, onSwitch }: { db:
       const blocked = req.some((t) => ["Missing", "Expired"].includes(docStatus(db, r.id, t).state))
       action = (
         <>
-          <h3>Supervisor recommendation · توصية المشرف</h3>
+          <h3>Supervisor recommendation</h3>
           <div className="hx-doccheck">
             <strong>Required documents</strong>
             {req.map((t) => { const st = docStatus(db, r.id, t); return <span key={t} className={`m-pill ${st.state === "Valid" ? "ok" : st.state === "Expiring" ? "warn" : "bad"}`}>{t} · {st.state === "Expiring" ? `expires in ${st.days} days` : st.state.toLowerCase()}{st.doc ? ` (${day(st.doc.expiry)})` : ""}</span> })}
@@ -956,7 +956,7 @@ function RequestPanel({ db, q, actor, canAct, onClose, onSave, onSwitch }: { db:
       const placing = plan === "Accommodate" || plan === "Relocate"
       action = (
         <>
-          <h3>Head, Planning Unit recommendation · توصية رئيس وحدة التخطيط</h3>
+          <h3>Head, Planning Unit recommendation</h3>
           <p className="ops-muted">Profile: {p.category} · {p.marital} · {p.gender} · family of {p.family}{q.requiredKind ? ` · needs a ${q.requiredKind.toLowerCase()}` : ""}</p>
           <div className="hs-choice">{options.map((c) => <button key={c} className={plan === c ? "active" : ""} onClick={() => setPlan(c)}>{c}</button>)}</div>
           {placing && <UnitPicker db={db} q={q} r={r} value={unitId} onChange={setUnitId} actor={actor} />}
@@ -971,7 +971,7 @@ function RequestPanel({ db, q, actor, canAct, onClose, onSave, onSwitch }: { db:
       const issues = chosen ? eligibility(db, q, r, chosen) : []
       action = (
         <>
-          <h3>Approval · {officialTitle(R_HPRR)} · موافقة رئيس قسم التخطيط وعلاقات السكان</h3>
+          <h3>Approval · {officialTitle(R_HPRR)}</h3>
           <p>Planning recommends: <strong>{q.planDecision}</strong>{q.planUnitId && ` → ${unitName(db, q.planUnitId)}`}</p>
           {placing && <UnitPicker db={db} q={q} r={r} value={unitId} onChange={setUnitId} actor={actor} />}
           {placing && <EligibilityCheck db={db} q={q} r={r} unitId={unitId} />}
@@ -1031,8 +1031,8 @@ function RequestPanel({ db, q, actor, canAct, onClose, onSave, onSwitch }: { db:
           {!target.furnished && (
             <>
               <h3>Unfurnished Housing Unit acknowledgement (8.6)</h3>
-              <label className="hs-check"><input type="checkbox" checked={hand.unf.noFurniture} onChange={(e) => setHand({ ...hand, unf: { ...hand.unf, noFurniture: e.target.checked } })} /> Received without furniture · استلمت بدون أثاث</label>
-              <label className="hs-check"><input type="checkbox" checked={hand.unf.noAppliances} onChange={(e) => setHand({ ...hand, unf: { ...hand.unf, noAppliances: e.target.checked } })} /> Received without electrical appliances · استلمت بدون أجهزة كهربائية</label>
+              <label className="hs-check"><input type="checkbox" checked={hand.unf.noFurniture} onChange={(e) => setHand({ ...hand, unf: { ...hand.unf, noFurniture: e.target.checked } })} /> Received without furniture</label>
+              <label className="hs-check"><input type="checkbox" checked={hand.unf.noAppliances} onChange={(e) => setHand({ ...hand, unf: { ...hand.unf, noAppliances: e.target.checked } })} /> Received without electrical appliances</label>
               <input className="hs-note" placeholder="Notes" value={hand.unf.notes} onChange={(e) => setHand({ ...hand, unf: { ...hand.unf, notes: e.target.value } })} />
               <small className="ops-muted">Resident signature and date are recorded on signing; the Housing Supervisor countersigns next.</small>
             </>
@@ -1065,7 +1065,7 @@ function RequestPanel({ db, q, actor, canAct, onClose, onSave, onSwitch }: { db:
     }
   } else if (canAct && q.kind === "Evacuation") {
     const unit = db.units.find((u) => u.id === r.unitId)
-    if (q.stage === 1 && unit) action = <><h3>Maintenance inspection · الصيانة (check-out vs check-in)</h3><CheckoutFields db={db} unit={unit} residentId={r.id} submitLabel="Sign inspection" onSubmit={(f) => apply(evacInspect(db, actor, q, f), done)} /></>
+    if (q.stage === 1 && unit) action = <><h3>Maintenance inspection (check-out vs check-in)</h3><CheckoutFields db={db} unit={unit} residentId={r.id} submitLabel="Sign inspection" onSubmit={(f) => apply(evacInspect(db, actor, q, f), done)} /></>
     if (q.stage === 2) {
       const bills = unpaidBills(db, r.id)
       action = (
@@ -1079,7 +1079,7 @@ function RequestPanel({ db, q, actor, canAct, onClose, onSave, onSwitch }: { db:
     if (q.stage === 3)
       action = (
         <>
-          <h3>Endorsement · اقرار</h3>
+          <h3>Endorsement</h3>
           <p>I confirm the information above is correct and accept responsibility for the costs determined for malfunctions and missing items{q.damageValue ? ` (SAR ${q.damageValue})` : ""}.</p>
           <div className="hs-form-grid">
             <label className="hs-field">Movement type<Select value={endorse.exitType} onChange={(e) => setEndorse({ ...endorse, exitType: e.target.value as "Exit" })}><option value="Exit">Final exit</option><option value="Live-Out">Live-out (leaves housing, stays employed)</option></Select></label>
@@ -1351,7 +1351,7 @@ export function DailyReportView({ db, actor, onSave }: { db: HousingDb; actor?: 
         )}
         {!canExport && <span className="ops-muted">View only — the Housing Coordinator and the Planning Unit Head export and import.</span>}
       </div>
-      <h2>Daily report · {g.code} · {g.hospital} <small dir="rtl">{g.hospitalAr}</small></h2>
+      <h2>Daily report · {g.code} · {isAr() ? g.hospitalAr || g.hospital : g.hospital}</h2>
       {importResult && <div className="hs-import-result">{importResult.map((x) => <p key={x}>{x}</p>)}</div>}
       <p className="ops-muted">{tr("Same layout as the hospitals' files: a Masterlist sheet (every unit with its status and resident) and a Movement sheet. Counts come from the same records as the Dashboard.")} {`${b.total} units = ${b.occupied} occupied + ${b.vacant} vacant + ${b.reserved} reserved + ${b.maintenance} maintenance + ${b.other} other use`}</p>
       <div className="hs-chips">{unitStatuses.map((s) => [s, units.filter((u) => u.status === s).length] as const).filter(([, n]) => n).map(([s, n]) => <span key={s} className={`m-pill ${statusTone(s)}`}>{s} · {n}</span>)}</div>

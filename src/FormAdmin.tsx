@@ -135,7 +135,7 @@ function TemplateList({ db, defs, onOpen, onNew }: { db: FormsDb; defs: FormDef[
               return (
                 <tr className="clickable" key={d.id} onClick={() => onOpen(d)}>
                   <td className="hs-nowrap"><span className="forms-code">{t.code}</span></td>
-                  <td><strong>{t.title}</strong>{t.titleAr && <small dir="rtl">{t.titleAr}</small>}</td>
+                  <td><strong>{t.title}</strong></td>
                   <td>{t.category}</td>
                   <td>{t.frequency}</td>
                   <td>{disabled ? <b className="m-pill bad">{tr("Disabled")}</b> : d.disabled ? <b className="m-pill warn">Disables {fmtDate(d.disabled.since)}</b> : <b className="m-pill ok">{tr("Active")}</b>}</td>
@@ -659,12 +659,12 @@ function ArabicTab({ t, setT }: { t: FormTemplate; setT: (t: FormTemplate) => vo
   }
   return (
     <div className="fa-panel fa-arabic">
-      <p className="fa-hint">{tr("Arabic shown on screen when the app is switched to العربية. Leave blank to use the shared translation.")}</p>
+      <p className="fa-hint">{tr("Arabic shown on screen when the app is switched to Arabic. Leave blank to use the shared translation.")}</p>
       <div className="fa-ar-head">
         <span className={`m-pill ${missing.length ? "warn" : "ok"}`}>{missing.length ? `${missing.length} · ${tr("Missing Arabic")}` : tr("All labels have Arabic")}</span>
         <label className="fa-check"><input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} /> {tr("Missing Arabic")}</label>
       </div>
-      <div className="forms-table-wrap"><table className="hs-table compact fa-ar-table">
+      <div className="forms-table-wrap" data-bilingual><table className="hs-table compact fa-ar-table">
         <thead><tr><th>{tr("English")}</th><th>{tr("Arabic")}</th></tr></thead>
         <tbody>
           {list.map((en) => (

@@ -5,6 +5,7 @@
  * index and the payment certificate with its six-step sign-off.
  */
 import { foodConfig } from "./food-config"
+import { docBlockerFor } from "./ss-master"
 import { cateringScoresFromLive, periodBlocker, requestApproval, vatOf, lastDayOf } from "./ss-data"
 import { ssConfig } from "./ss-config"
 import { PrintButton, type PrintDoc } from "./HousingExtras"
@@ -13,7 +14,7 @@ import { emit } from "./events"
 import { useEffect, useState, type ReactNode } from "react"
 import Icon from "./Icon"
 import { accountFor } from "./departments"
-import { t as tr, tf } from "./i18n"
+import { isAr, t as tr, tf } from "./i18n"
 import { VERIFIER, monthKpis, verifiedDays } from "./certification"
 
 export const mealCategories = [
@@ -58,7 +59,7 @@ const waterMeters = ["Cold water meter", "Hot water supply meter", "Hot water re
 export const attachmentsIndex = [
   "Expense statement", "Main hospital statement", "Maternity hospital statement", "Rehabilitation hospital statement", "Children's hospital statement",
   "Total meals statement (Form 19)", "Manpower evaluation statement", "Water bill statement", "Electricity bill statement", "Water & electricity invoice",
-  "Penalties statement (Form 21)", "Payroll sheet", "Certificate letter (مشهد)", "Tax certificate", "Commercial register", "Guarantee letter",
+  "Penalties statement (Form 21)", "Payroll sheet", "Certificate letter (Mashhad)", "Tax certificate", "Commercial register", "Guarantee letter",
   "Chamber of commerce registration", "GOSI certificate",
 ]
 /** Food v2 §2.8: prepare → submit → verify counts → certify → check → approve → (above the threshold) executive approval. */
@@ -66,7 +67,7 @@ export const extractChain = [
   { label: "Prepared by · Contractor accountant", ar: "محاسب المتعهد", roles: ["Contractor Accountant"] },
   { label: "Submitted by · Contractor Project Manager", ar: "مدير مشروع المتعهد", roles: ["Contractor Project Manager"] },
   { label: "Counts verified · KFMC Food Safety Section", ar: "قسم سلامة الغذاء", roles: ["Food Safety Section"] },
-  { label: "Certified · KFMC Head of F&N Section (شهادة الإنجاز والاستحقاق)", ar: "رئيس قسم التغذية", roles: ["KFMC Head of F&N Section"] },
+  { label: "Certified · KFMC Head of F&N Section (completion & payment certificate)", ar: "رئيس قسم التغذية", roles: ["KFMC Head of F&N Section"] },
   { label: "Checked · Support Services accountant", ar: "محاسب إدارة الخدمات المساندة", roles: ["Support Services Accountant"] },
   { label: "Approved · Support Services Director", ar: "مدير إدارة الخدمات المساندة", roles: ["Support Services Director"] },
   { label: "Approved · Executive Director of Operations (above the threshold)", ar: "المدير التنفيذي للتشغيل", roles: ["Executive Director of Operations"] },
@@ -87,7 +88,7 @@ export function signExtract(e: Extract, role: string, person: string, gate = "")
   if (!step?.roles.includes(role)) return [e, `Waiting for ${step?.label} — ${role} can't sign out of order`]
   if (gate) return [e, gate]
   if (e.step <= 1) {
-    const p = periodBlocker(e.month)
+    const p = periodBlocker(e.month) || (e.step === 0 ? docBlockerFor("catering") : "")
     if (p) return [e, p]
   }
   if (e.step === 2) {
@@ -264,7 +265,7 @@ function Num({ value, onChange, disabled, wide }: { value: number; onChange: (n:
 function Panel({ title, ar, children, note }: { title: string; ar?: string; note?: string; children: ReactNode }) {
   return (
     <article className="ops-panel hs-flush">
-      <h2 className="fn-h">{title}{ar && <> · <span dir="rtl">{ar}</span></>}</h2>
+      <h2 className="fn-h">{isAr() ? ar || tr(title) : title}</h2>
       {note && <p className="ops-muted ex-note">{note}</p>}
       {children}
     </article>
@@ -344,7 +345,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
       <div className="forms-toolbar">
         <input type="month" value={month} onChange={(ev) => setMonth(ev.target.value)} aria-label="Month" />
         <b className={`m-pill ${e.status === "Approved" ? "ok" : e.status === "Draft" ? "" : "warn"}`}>{e.status}</b>
-        <span className="ops-muted">Cooked catering contract (عقد الإعاشة المطهية) · Dar Al-Moadat Medical & Scientific Co. · Contract 16019447</span>
+        <span className="ops-muted">{isAr() ? "عقد الإعاشة المطهية · شركة دار المعدات الطبية والعلمية · عقد 16019447" : "Cooked catering contract · Dar Al-Moadat Medical & Scientific Co. · Contract 16019447"}</span>
       </div>
       {e.status === "Approved" && <div className="fx-rev-banner ok"><Icon name="shield" size={15} /> Certified and locked · {e.signatures[e.signatures.length - 1]?.name} · {new Date(e.signatures[e.signatures.length - 1]?.at || Date.now()).toLocaleDateString("en-GB")} — figures can no longer be changed.</div>}
       {draft && lastReturn && <div className="forms-returned"><Icon name="alert" size={15} /> Returned by {lastReturn.name} ({lastReturn.label}): {lastReturn.comment || "no comment"}</div>}
@@ -388,7 +389,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
             )}
           </Panel>
           <article className="ops-panel">
-            <h2>{tr("Sign-off · الاعتماد")}</h2>
+            <h2>{tr("Sign-off")}</h2>
             <p className="ops-muted">Signed on the payment certificate and the maintenance sheet. Every step after the contractor accountant reviews; any signer can return the extract to the contractor with a comment.</p>
             <ol className="forms-chain horizontal">
               {extractChain.map((s, i) => {
@@ -396,7 +397,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                 return (
                   <li key={s.label} className={sig ? "done" : e.step === i && e.status !== "Approved" ? "current" : ""}>
                     <span>{sig ? <Icon name="check" size={13} /> : i + 1}</span>
-                    <div><strong>{s.label}</strong><small dir="rtl">{s.ar}</small>{sig && <em>{sig.name}</em>}</div>
+                    <div><strong>{isAr() ? s.ar : s.label}</strong>{sig && <em>{sig.name}</em>}</div>
                   </li>
                 )
               })}
@@ -439,7 +440,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
             <div className="forms-table-wrap">
               <table className="hs-table compact fn-grid ex-daily">
                 <thead>
-                  <tr><th rowSpan={2}>{tr("Day")}</th>{mealCategories.map((c) => <th key={c.key} colSpan={3}>{c.label}<small dir="rtl">{c.ar}</small></th>)}</tr>
+                  <tr><th rowSpan={2}>{tr("Day")}</th>{mealCategories.map((c) => <th key={c.key} colSpan={3}>{isAr() ? c.ar : c.label}</th>)}</tr>
                   <tr>{mealCategories.flatMap((c) => meals.map((m) => <th key={c.key + m}>{m[0]}</th>))}</tr>
                 </thead>
                 <tbody>
@@ -506,7 +507,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
             <tbody>
               {mealCategories.map((c) => (
                 <tr key={c.key}>
-                  <td><strong>{c.label}</strong><small dir="rtl">{c.ar}</small></td>
+                  <td><strong>{isAr() ? c.ar : c.label}</strong></td>
                   {[0, 1, 2].map((m) => (
                     <td key={m}><Num value={e.prices[c.key][m]} disabled={!can(PRICE_EDITORS)} onChange={(n) => update({ ...e, prices: { ...e.prices, [c.key]: e.prices[c.key].map((p, i) => (i === m ? n : p)) } })} /></td>
                   ))}
@@ -576,7 +577,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                   return (
                     <tr key={i}>
                       <td>{i + 1}</td>
-                      <td><strong>{c.en}</strong><small dir="rtl">{c.ar}</small></td>
+                      <td><strong>{isAr() ? c.ar : c.en}</strong></td>
                       <td>{c.max}</td>
                       <td>
                         {can(KFMC_FOOD) ? (
@@ -658,8 +659,8 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
             <p className="ops-muted">{attachmentsIndex.filter((a) => e.attachments[a]).length} of {attachmentsIndex.length} attached</p>
           </Panel>
           <Panel title="No-housing certificate" ar="مشهد">
-            <p dir="rtl" className="ex-cert-text">يشهد قسم التغذية بمدينة الملك فهد الطبية بأن عمالة متعهد الإعاشة شركة دار المعدات الطبية والعلمية لا تسكن بداخل مدينة الملك فهد الطبية ولا يصرف لهم وجبات مطهية على حساب مدينة الملك فهد الطبية.</p>
-            <p>{tr("The Nutrition Department certifies that the catering contractor's workforce does not live inside KFMC and receives no cooked meals at KFMC's expense.")}</p>
+            {isAr() && <p dir="rtl" className="ex-cert-text">يشهد قسم التغذية بمدينة الملك فهد الطبية بأن عمالة متعهد الإعاشة شركة دار المعدات الطبية والعلمية لا تسكن بداخل مدينة الملك فهد الطبية ولا يصرف لهم وجبات مطهية على حساب مدينة الملك فهد الطبية.</p>}
+            {!isAr() && <p>{tr("The Nutrition Department certifies that the catering contractor's workforce does not live inside KFMC and receives no cooked meals at KFMC's expense.")}</p>}
             <label className="hs-check">
               <input type="checkbox" checked={e.noHousingCertificate} disabled={!can(KFMC_FOOD)} onChange={(ev) => update({ ...e, noHousingCertificate: ev.target.checked }, ev.target.checked ? "No-housing certificate confirmed" : undefined)} />
               Certified by the Head of Nutrition for {month}

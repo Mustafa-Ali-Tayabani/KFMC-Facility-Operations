@@ -4,6 +4,8 @@
  * from live data, the Director's red list and the escalation path on the shared event bus (4.3).
  * No duplicated stores: everything is read from the departments' own records.
  */
+import { docBlockerFor } from "./ss-master"
+import { appliedTotal, ratingKpi, setLineStatus, unassignedPastSla } from "./ss-ops"
 import { audit, loadEngine, ncrOpen, notify, openRecord, updateEngine, type Actor, type EngineDb, type Ncr } from "./engine"
 import { allTemplates, defOf, issuesOf, loadForms, signDue, signOverdue, templateOf } from "./forms-data"
 import { loadHousing, saveHousing, stagesFor, unitName, type HousingDb } from "./housing-data"
@@ -82,7 +84,10 @@ export type SSApproval = {
 }
 const AKEY = "kfmc-ss-approvals-v1"
 export const loadApprovals = (): SSApproval[] => read(AKEY, [] as SSApproval[])
-const chainFor = (kind: ApprovalKind, dept: SSApproval["dept"]): ChainStep[] =>
+const EXEC_STEP: ChainStep = { label: "Decided by the Executive Director (above the waiver threshold)", roles: [EXEC_DIRECTOR] }
+const chainFor = (kind: ApprovalKind, dept: SSApproval["dept"], amount = 0): ChainStep[] =>
+  [...baseChain(kind, dept), ...((kind === "Penalty waiver" || kind === "Damage waiver") && amount > ssConfig().execWaiverThreshold ? [EXEC_STEP] : [])]
+const baseChain = (kind: ApprovalKind, dept: SSApproval["dept"]): ChainStep[] =>
   kind === "Penalty waiver" ? [{ label: "Recommended by the department head", roles: [DEPT_HEAD[dept]] }, { label: "Checked by the SS Accountant", roles: [SS_ACCOUNTANT] }, { label: "Decided by the SS Director", roles: [SS_DIRECTOR] }]
   : kind === "High-value maintenance" ? [{ label: "Department head", roles: [DEPT_HEAD[dept]] }, { label: "Approved by the SS Director", roles: [SS_DIRECTOR] }]
   : [{ label: "Approved by the SS Director", roles: [SS_DIRECTOR] }]
@@ -90,7 +95,7 @@ export function requestApproval(spec: Pick<SSApproval, "kind" | "dept" | "title"
   const list = loadApprovals()
   const dup = spec.key && list.find((a) => a.key === spec.key)
   if (dup) return dup
-  const a: SSApproval = { ...spec, id: uid(), ref: `SSA-${String(list.length + 101).padStart(4, "0")}`, lowRisk: spec.kind === "HR unlock" || (spec.kind === "Penalty waiver" && (spec.amount || 0) <= ssConfig().lowRiskAmount), chain: chainFor(spec.kind, spec.dept), step: 0, status: "Pending", log: [{ at: now(), by: actor.person, role: actor.role, action: "Requested" }], createdAt: now(), createdBy: actor.person, createdByRole: actor.role }
+  const a: SSApproval = { ...spec, id: uid(), ref: `SSA-${String(list.length + 101).padStart(4, "0")}`, lowRisk: spec.kind === "HR unlock" || (spec.kind === "Penalty waiver" && (spec.amount || 0) <= ssConfig().lowRiskAmount), chain: chainFor(spec.kind, spec.dept, spec.amount), step: 0, status: "Pending", log: [{ at: now(), by: actor.person, role: actor.role, action: "Requested" }], createdAt: now(), createdBy: actor.person, createdByRole: actor.role }
   write(AKEY, [a, ...list])
   updateEngine((e) => a.chain[0].roles.reduce((n, r) => notify(n, r, "approval", `${a.ref} · ${a.kind}: ${a.title} — waiting for you`, { type: "operation", id: a.id }), audit(e, actor, "operation", a.id, a.ref, `${a.kind} requested`, { comment: a.detail })))
   logEvent("override.requested", `${a.kind} · ${a.title}`, actor, [`Approvals inbox: ${a.chain[0].roles.join(" / ")}`], { type: "approval", id: a.id, ref: a.ref })
@@ -151,6 +156,7 @@ function applyApproval(a: SSApproval, actor: Actor) {
     }
     saveHousing(h)
   }
+  if (a.kind === "Penalty waiver" && a.payload.lineId) setLineStatus(String(a.payload.lineId), "Waived", actor, `Waiver ${a.ref} approved`)
   if (a.kind === "Penalty waiver") {
     const all = read<Record<string, { penalties: { id: string; deduction: number; fine: number; notes: string }[] }>>("kfmc-food-extract-v2", {})
     const ex = all[String(a.payload.month)]
@@ -201,17 +207,25 @@ export function hkTotals(e: HkExtract) {
   const shortage = e.manpower.reduce((n, x) => n + Math.max(0, x.required - x.actual) * x.rate, 0)
   const score = e.score ?? contractorScore("zahran", e.month).score
   const performance = Math.round(manpower * Math.max(0, 100 - score) / 100 * 0.05)
-  const penalties = e.penalties.reduce((n, p) => n + p.amount, 0)
+  // Extract penalties plus confirmed penalty lines (from rules, findings or by hand) for the month.
+  const penalties = e.penalties.reduce((n, p) => n + p.amount, 0) + appliedTotal("housekeeping", e.month)
   const fines = performance + penalties + (e.other || 0)
   const { vat, net } = vatOf(manpower, fines)
   return { manpower, shortage, score, performance, penalties, fines, due: manpower - fines, vat, net }
+}
+/** The month every finance and contractor screen opens on: the last closed month (same as the HK extract). */
+export const closedMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7) }
+/** One source of truth for the housekeeping figures (score, deduction, checklists) on Scorecards, Penalties, the HK Extract and the Management Pack. */
+export function hkFigures(month: string) {
+  const e = loadHk(month)
+  return { ...hkTotals(e), checklists: hkChecklistCompletion(month), frozen: e.score != null, status: e.status }
 }
 export function signHk(e: HkExtract, actor: Actor): [HkExtract, string] {
   if (e.status === "Approved") return [e, "Already approved"]
   const st = HK_CHAIN[e.step]
   if (!st.roles.includes(actor.role)) return [e, `Waiting for ${st.label} — ${actor.role} can't sign out of order`]
   if (e.step === 0) {
-    const p = periodBlocker(e.month)
+    const p = periodBlocker(e.month) || docBlockerFor("housekeeping")
     if (p) return [e, p]
   }
   if (e.step === 1 && !(e.attendanceVerified && e.checklistVerified)) return [e, "Certify attendance and checklist completion first"]
@@ -260,6 +274,7 @@ export function contractorScore(id: string, month: string): { score: number; par
     const reqs = e.requests.filter((r) => inMonth(r.createdAt) && (id === "pest" ? r.category === "Pest control" : ["Equipment repair", "Preventive maintenance", "Building maintenance"].includes(r.category)))
     const met = reqs.filter((r) => r.completion && r.completion.at <= r.slaDue).length
     parts.push({ label: "Completed within SLA", value: reqs.length ? Math.round((met / reqs.length) * 100) : 100, basis: `${met} of ${reqs.length}` })
+    if (id === "maint") { const r = ratingKpi(month); parts.push({ label: "Resident repair rating", value: r.value, basis: r.n ? `${r.n} rated repair(s)` : "no ratings yet — full score" }) }
   }
   const avg = parts.reduce((n, p) => n + p.value, 0) / Math.max(1, parts.length)
   parts.push({ label: "Open non-conformities", value: -Math.min(20, openNcs * 2), basis: `${openNcs} open · −2 points each (max −20)` })
@@ -305,6 +320,7 @@ export function redList(): RedItem[] {
     out.push({ key: `so:${r.id}:${r.step}`, kind: "Overdue sign-off", dept: t.dept, text: `${r.ref} · ${t.code} · ${t.title}`, sub: `Waiting for ${t.chain[r.step]?.title} since ${signDue(t, r)!.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}`, ageDays: ageDays(signDue(t, r)!.toISOString()), critical: t.category === "CCP records", target: { type: "form", id: r.id } })
   })
   e.ncrs.filter((n) => ncrOpen(n) && ageDays(n.createdAt) >= ssConfig().ncDays).forEach((n: Ncr) => out.push({ key: `nc:${n.id}`, kind: "Open non-conformity", dept: n.dept, text: `${n.ref} · ${n.description}`, sub: `${n.status} · owner ${n.ownerRole} · open ${ageDays(n.createdAt)} days`, ageDays: ageDays(n.createdAt), critical: n.severity === "Critical", target: { type: "ncr", id: n.id } }))
+  unassignedPastSla().forEach((r) => out.push({ key: `sr:${r.id}`, kind: "Unassigned past response target", dept: r.toDept, text: `${r.ref} · ${r.title}`, sub: `${r.location} · raised ${new Date(r.createdAt).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })} · nobody assigned`, ageDays: ageDays(r.slaDue), critical: r.priority === "Urgent", target: { type: "request", id: r.id } }))
   const h = loadHousing()
   h.requests.filter((q) => q.kind === "Evacuation" && q.status === "In progress" && q.lastWorkingDay && ageDays(q.lastWorkingDay) > 14).forEach((q) => out.push({ key: `ev:${q.id}`, kind: "Evacuation past 14 days", dept: "housing", text: `${q.ref} · ${h.residents.find((r) => r.id === q.residentId)?.name}`, sub: `Last working day ${q.lastWorkingDay} · ${ageDays(q.lastWorkingDay!)} days · stage ${stagesFor(q.kind)[q.stage].label}`, ageDays: ageDays(q.lastWorkingDay!) - 14, critical: ageDays(q.lastWorkingDay!) > 30, target: { type: "housing", id: q.id } }))
   h.units.filter((u) => u.status === "Make-ready" && u.makeReady && ageDays(u.makeReady.started) > (h.settings.sla.makeready || 3) + 1).forEach((u) => out.push({ key: `mr:${u.id}`, kind: "Make-ready overdue", dept: "housing", text: `${unitName(h, u.id)} · ${u.makeReady!.ref}`, sub: `${ageDays(u.makeReady!.started)} days in make-ready`, ageDays: ageDays(u.makeReady!.started), critical: false }))

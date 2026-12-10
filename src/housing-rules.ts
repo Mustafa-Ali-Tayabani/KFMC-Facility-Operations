@@ -9,6 +9,7 @@ import {
   currentSigners, isLive, maxOccupants, stagesFor, unitKindOf, unitName,
   type DocType, type EligibilityRule, type HousingDb, type HousingRequest, type Inspection, type InspectionItem, type Resident, type Unit, type UnitKind, type UnitStatus,
 } from "./housing-data"
+import { designationOf, isActive, um } from "./housing-master"
 
 /* ───────────── Permission matrix (section 1.1) ───────────── */
 export type HAction =
@@ -139,10 +140,17 @@ export function eligibility(db: HousingDb, q: HousingRequest | undefined, r: Res
   const g = db.groups.find((x) => x.id === u.group)
   const kind = unitKindOf(u)
   if (u.use !== "Staff" || !kind) out.push(`${unitName(db, u.id)} is a ${u.use.toLowerCase()} unit, not staff housing`)
-  if (maxOccupants(u) < p.family) out.push(`Family of ${p.family} needs ${p.family} places — ${u.type.toLowerCase()} with ${u.rooms} room(s) houses at most ${maxOccupants(u)}`)
+  const cap = um(u).maxOcc ?? maxOccupants(u)
+  if (cap < p.family) out.push(`Family of ${p.family} needs ${p.family} places — ${u.type.toLowerCase()} with ${u.rooms} room(s) houses at most ${cap}`)
   if (q?.requiredKind && kind && kind !== q.requiredKind) out.push(`Request needs a ${q.requiredKind.toLowerCase()}; this is a ${kind.toLowerCase()}`)
-  if (g?.kind === "Single Female" && r.gender !== "Female") out.push(`${g.code} · ${g.hospital} accepts female residents only`)
-  if (g?.kind === "Families" && p.marital !== "Married") out.push(`${g.code} · ${g.hospital} is family housing — the resident must be married`)
+  // Designation is on the building (part 2.1): a single female resident can't get a Families unit, and so on.
+  const des = designationOf(db, u)
+  if (!isActive(um(u))) out.push(`${unitName(db, u.id)} is deactivated`)
+  if (des === "Single Female" && r.gender !== "Female") out.push(`${g?.code} · ${u.building} is designated Single Female — female residents only`)
+  if (des === "Single Male" && r.gender !== "Male") out.push(`${g?.code} · ${u.building} is designated Single Male — male residents only`)
+  if (des === "Families" && p.marital !== "Married") out.push(`${g?.code} · ${u.building} is designated Families — the resident must be married`)
+  if (des && des !== "Families" && des !== "Mixed staff" && p.marital === "Married" && (p.family || 1) > 1) out.push(`${g?.code} · ${u.building} is designated ${des} — not for a family`)
+  if (des === "Guest") out.push(`${g?.code} · ${u.building} is guest housing — not for staff allocation`)
   if (kind) {
     const { kinds, rules } = allowedKinds(db, q, r, u.group)
     if (!rules.length) out.push(`No eligibility rule matches ${p.category.toLowerCase()} · ${p.marital.toLowerCase()} · ${p.gender.toLowerCase()}`)
@@ -164,7 +172,7 @@ export function unitChoices(db: HousingDb, q: HousingRequest, r: Resident, showA
   const ground = q.reasons?.includes("The need for a ground floor unit")
   const upper = q.reasons?.includes("The need for a higher floor unit")
   return db.units
-    .filter((u) => u.use === "Staff" && u.id !== r.unitId && !availability(db, u, q))
+    .filter((u) => u.use === "Staff" && isActive(um(u)) && u.id !== r.unitId && !availability(db, u, q))
     .map((u) => ({ u, issues: eligibility(db, q, r, u) }))
     .filter((x) => showAll || !x.issues.length)
     .map((x) => {
@@ -184,8 +192,8 @@ export function unitChoices(db: HousingDb, q: HousingRequest, r: Resident, showA
 /* ───────────── Documents (feature G) ───────────── */
 export function requiredDocs(db: HousingDb, q: HousingRequest, r: Resident): DocType[] {
   const p = profileFor(q, r)
-  const g = db.groups.find((x) => x.id === q.requiredGroup)
-  const family = p.marital === "Married" || q.requiredKind === "Family flat" || q.requiredKind === "Villa" || g?.kind === "Families"
+  const req = db.units.find((x) => x.id === q.requiredUnitId)
+  const family = p.marital === "Married" || q.requiredKind === "Family flat" || q.requiredKind === "Villa" || (req ? designationOf(db, req) === "Families" : false)
   return q.kind === "Evacuation" ? [] : family ? ["Iqama", "Family card", "Marriage certificate"] : ["Iqama"]
 }
 export const today = () => new Date().toISOString().slice(0, 10)
@@ -274,7 +282,9 @@ export const baselineFor = (db: HousingDb, unitId: string, residentId: string) =
 /* ───────────── Counts that reconcile (fix #12) ───────────── */
 export const VACANT_GROUP: UnitStatus[] = ["Vacant", "Ready", "Make-ready", "Vacant – pending check-out"]
 export const MAINT_GROUP: UnitStatus[] = ["Under maintenance", "Blocked"]
-export function unitBuckets(units: Unit[]) {
+export function unitBuckets(all: Unit[]) {
+  // Deactivated units keep their history but drop out of every count (part 2.4).
+  const units = all.filter((u) => isActive(um(u)))
   const staff = units.filter(isLive)
   const occupied = staff.filter((u) => u.status === "Occupied").length
   const vacant = staff.filter((u) => VACANT_GROUP.includes(u.status)).length

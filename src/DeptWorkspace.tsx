@@ -23,11 +23,14 @@ import {
 import { DocumentsView, HousingAuditView, HrDashboard, HrInboxView, MaintDashboard, MaintenanceView, ReportsView, SettingsView, UnitWorkView } from "./HousingExtras"
 import { R_HR, R_MAINT, R_RESIDENT, actsOn, isLive, type RequestKind } from "./housing-data"
 import { housingNav } from "./housing-rules"
-import { CommandDashboard, ComplianceNCView, ContractsView, DailySummaries, EscalationsView, ExecutiveSummary, ExtractsHub, FinanceDashboard, FoodKpisView, HkExtractView, HkOperationsView, ManagementPack, PaymentCertificates, PenaltiesView, SSApprovalsInbox, SSSettings, ScorecardsView, ssNav } from "./SupportViews"
+import { CommandDashboard, ComplianceNCView, ContractorStrip, ContractsView, MyWorkView, DailySummaries, EscalationsView, ExecutiveSummary, ExtractsHub, FinanceDashboard, FoodKpisView, HkExtractView, HkOperationsView, ManagementPack, PaymentCertificates, PenaltiesView, SSApprovalsInbox, SSSettings, ScorecardsView, ssNav } from "./SupportViews"
 import { CafeteriaView, EventLog, FoodSettings, OverdueSignoffs, StaffRegisterView } from "./FoodV2Views"
 import Select from "./Select"
 import { LangSwitch, NetSwitch } from "./TopbarTools"
-import { t as tr, tf } from "./i18n"
+import { isAr, t as tr, tf } from "./i18n"
+import { DeptActionBar, SUPPORT_ALIAS, supportNav } from "./SSOpsViews"
+import { ContractorsScreen, ContractsScreen, DocumentsScreen, MasterDataScreen } from "./SSMasterViews"
+import HousingMasterView from "./HousingMaster"
 import { resetDemo, AuditLogView, CorrectiveActionsView, DemoBanner, EngineBell, MyApprovalsView, MyTasksView, ServiceDeskView, collectApprovals, hasApprovals, hasTasks, type Ctx } from "./SharedViews"
 import { OPEN_EVENT, OPEN_KEY, ncrOpen, useEngine, type EngineDept, type OpenTarget } from "./engine"
 import { templateById } from "./forms-data"
@@ -53,7 +56,7 @@ const NAV: Record<string, NavItem> = {
   Today: { key: "Today", label: "Today", icon: "home", intro: "What needs you next — each card is one action with its due time and opens the exact record." },
   "My Ward": { key: "My Ward", label: "My ward", icon: "people", intro: "Your ward's beds: diet, allergies, NPO and isolation flags, today's tray per meal, and what you need to acknowledge." },
   "Menu Round": { key: "Menu Round", label: "Menu round", icon: "clipboard", intro: "Bedside menu round: each patient chooses from the dishes allowed for their diet and allergies, until the cut-off." },
-  Units: { key: "Units", label: "Housing Units", icon: "building", intro: "Every unit by housing group and building, with its status and resident — the Masterlist of the daily report." },
+  Units: { key: "Units", label: "Housing Units", icon: "building", intro: "Housing master data as a hierarchy — site, group, building, floor, unit, room and bed — with occupancy rolled up at every level." },
   Residents: { key: "Residents", label: "Residents", icon: "people", intro: "Resident master data: KFMC ID, position, nationality, contract and current unit." },
   Requests: { key: "Requests", label: "Requests & Approvals", icon: "clipboard", intro: "Accommodation, relocation (Form 8.5) and evacuation (Form 8.3) requests moving through each approval stage." },
   "Waiting List": { key: "Waiting List", label: "Waiting List", icon: "clock", intro: "MAXIMO waiting list ranked by score, with planned units, done plans and plans rejected by residents." },
@@ -108,6 +111,10 @@ const NAV: Record<string, NavItem> = {
   "Staff Register": { key: "Staff Register", label: "Staff Register", icon: "people", intro: "Food handlers without a login, kept in the shared People Master: shift, contractor, health-certificate expiry and the last hygiene check." },
   "Food Settings": { key: "Food Settings", label: "Food Settings", icon: "menu", intro: "The KFMC role flags (Cafeteria Supervisor post, Food Safety Officer merge, executive threshold) and the form ownership matrix." },
   "Housing Audit": { key: "Housing Audit", label: "Audit Trail", icon: "activity", intro: "Every housing action — who, when, old → new value and comment. Append-only." },
+  "My Work": { key: "My Work", label: "My Work", icon: "inbox", intro: "Everything waiting for you: approvals and waivers, service desk requests, findings and draft penalty lines." },
+  Findings: { key: "Findings", label: "Inspections & Findings", icon: "alert", intro: "One list of findings from every department: contractor correction, KFMC verification, closed or reopened — and the penalty line a finding creates on the next extract." },
+  "Documents & Expiry": { key: "Documents & Expiry", label: "Documents & Expiry", icon: "clipboard", intro: "Contractor CR, tax, GOSI, chamber, guarantee and insurance documents. Alerts at 30, 14 and 7 days; an expired document blocks the contractor's extract." },
+  "Master Data": { key: "Master Data", label: "Master Data", icon: "grid", intro: "Price lists, manpower plan, penalty tables, KPI definitions, SLA targets, service catalogue and teams — versioned, with Confirmed / Pending status and an audit of every change." },
   "Audit Log": { key: "Audit Log", label: "Audit Log", icon: "activity", intro: "Every create, submit, sign, return, assign and close, with who, when, old → new and the reason." },
 }
 const SUPPORT_DESK = ["Support Coordinator", "Support Technician"]
@@ -140,6 +147,7 @@ function navFor(dept: Props["dept"], role: string): { label: string; items: stri
   // Housing: built from the permission matrix — a role never sees a screen it can't use.
   if (dept === "housing") return housingNav(role)
   if (dept === "food") return foodNav(role)
+  if (dept === "executive") { const sup = supportNav(role); if (sup) return sup }
   const ss = ssNav(role)
   if (ss) return ss
   if (SUPPORT_DESK.includes(role)) return [{ label: "Overview", items: ["Dashboard"] }, ...myWork(role), { label: "Support services", items: ["Service Desk", "Corrective Actions", ...(role === "Support Coordinator" ? ["Contractors"] : [])] }]
@@ -251,7 +259,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
   const badge = (key: string) => (key === "Requests" ? housingQueue : key === "Notifications" ? unreadNotices : key === "My Approvals" ? approvals : key === "Corrective Actions" ? openNcrs : dept === "housing" ? housingBadge(key) : 0)
   // "Switch to <role> & …" shortcuts exist only in DEMO_MODE; outside it each blocked step offers "Notify <role>".
   const switchRole = demoMode() ? onRoleChange : undefined
-  const ctx: Ctx = { role, person, dept: engineDept, mobile, onToast: setToast, onNavigate: (m: string) => setActive(m), onSwitchRole: switchRole }
+  const ctx: Ctx = { role, person, dept: engineDept, mobile, onToast: setToast, onNavigate: (m: string) => setActive(!items.includes(m) && SUPPORT_ALIAS[m] && items.includes(SUPPORT_ALIAS[m]) ? SUPPORT_ALIAS[m] : m), onSwitchRole: switchRole }
   const allowed = items.includes(active) || (active === "Forms" && viaRecord.current)
   const shared = !allowed ? null
     : active === "Today" ? <TodayView key={role} {...ctx} />
@@ -263,7 +271,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     : active === "Service Desk" ? <ServiceDeskView key={role} {...ctx} />
     : active === "Audit Log" ? <AuditLogView />
     : active === "Calendar" ? <CalendarView key={role} {...ctx} />
-    : active === "Contractors" ? <ContractorsView key={role} {...ctx} />
+    : active === "Contractors" ? (dept === "executive" ? <ContractorsScreen ctx={ctx} /> : <ContractorsView key={role} {...ctx} />)
     : active === "Compliance" ? <ComplianceView key={role} {...ctx} />
     : active === "Daily Operation" ? <DailyOperationView key={role} {...ctx} />
     : active === "Production Board" ? <ProductionBoard key={role} {...ctx} />
@@ -281,7 +289,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     /* shared screen */
   } else if (dept === "housing" && items.includes(active)) {
     if (active === "Dashboard") content = role === R_RESIDENT ? <ResidentHome db={housing} actor={actor} onNavigate={go} onOpenRequest={openRequest} onCreate={(kind) => { setIntent(kind); go("Requests") }} /> : role === R_HR ? <HrDashboard db={housing} onNavigate={go} /> : role === R_MAINT ? <MaintDashboard db={housing} onNavigate={go} /> : <HousingDashboard db={housing} role={role} onNavigate={go} onOpenRequest={openRequest} />
-    else if (active === "Units") content = <UnitsView db={housing} actor={actor} onSave={commitHousing} />
+    else if (active === "Units") content = role === "Resident" ? <UnitsView db={housing} actor={actor} onSave={commitHousing} /> : <HousingMasterView db={housing} actor={actor} onSave={commitHousing} />
     else if (active === "Residents") content = <ResidentsView db={housing} actor={actor} onSave={commitHousing} />
     else if (active === "Requests") content = <RequestsView key={`${intent || "list"}-${reqSeq}`} db={housing} actor={actor} mobile={mobile} onSave={commitHousing} initialCreate={intent} initialFilter={reqFilter} onSwitchRole={switchRole} />
     else if (active === "Waiting List") content = <WaitingListView db={housing} actor={actor} onSave={commitHousing} onOpenRequest={openRequest} />
@@ -307,12 +315,16 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     else if (active === "Staff Register") content = <StaffRegisterView />
     else if (active === "Food Settings") content = <FoodSettings actor={actor} />
   } else {
-    if (active === "Dashboard") content = role === "Support Services Director" ? <div className="dash-stack"><CommandDashboard ctx={ctx} /><ExecutiveDashboard ctx={ctx} /><OverdueSignoffs /><EventLog limit={12} /></div> : role === "Executive Director of Operations" ? <ExecutiveSummary ctx={ctx} /> : role === "Support Services Accountant" ? <FinanceDashboard ctx={ctx} /> : role === "Quality / Infection Control Officer" ? <ComplianceNCView ctx={ctx} /> : role === "Contract Administrator" ? <ContractsView ctx={ctx} /> : <div className="dash-stack"><ExecutiveDashboard ctx={ctx} /><OverdueSignoffs /><EventLog limit={12} /><ExecutiveOverview housing={housing} forms={forms} onNavigate={setActive} /></div>
+    if (active === "Dashboard") content = role === "Support Services Director" ? <div className="dash-stack"><CommandDashboard ctx={ctx} /><ContractorStrip ctx={ctx} /><ExecutiveDashboard ctx={ctx} /><OverdueSignoffs /><EventLog limit={12} /></div> : role === "Executive Director of Operations" ? <ExecutiveSummary ctx={ctx} /> : role === "Support Services Accountant" ? <FinanceDashboard ctx={ctx} /> : role === "Quality / Infection Control Officer" ? <ComplianceNCView ctx={ctx} /> : role === "Contract Administrator" ? <ContractsView ctx={ctx} /> : <div className="dash-stack"><ExecutiveDashboard ctx={ctx} /><OverdueSignoffs /><EventLog limit={12} /><ExecutiveOverview housing={housing} forms={forms} onNavigate={setActive} /></div>
     else if (active === "Approvals Inbox") content = <SSApprovalsInbox ctx={ctx} />
+    else if (active === "My Work") content = <MyWorkView ctx={ctx} />
+    else if (active === "Findings") content = <ComplianceNCView ctx={ctx} />
+    else if (active === "Documents & Expiry") content = <DocumentsScreen ctx={ctx} />
+    else if (active === "Master Data") content = <MasterDataScreen ctx={ctx} />
     else if (active === "Compliance & NCs") content = <ComplianceNCView ctx={ctx} />
     else if (active === "Escalations") content = <EscalationsView ctx={ctx} />
     else if (active === "Scorecards") content = <ScorecardsView />
-    else if (active === "Contracts") content = <ContractsView ctx={ctx} />
+    else if (active === "Contracts") content = <ContractsScreen ctx={ctx} />
     else if (active === "Extracts") content = <ExtractsHub ctx={ctx} />
     else if (active === "HK Extract") content = <HkExtractView ctx={ctx} />
     else if (active === "Penalties") content = <PenaltiesView ctx={ctx} />
@@ -357,7 +369,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
             ))}
           </nav>
           <div className="ops-sidebar-foot">
-            <span className="ops-status-dot" /> {info.nameAr}
+            <span className="ops-status-dot" /> {isAr() ? info.nameAr : info.name}
             <small>{info.unit}</small>
           </div>
         </aside>
@@ -416,6 +428,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
               </div>
             </header>
           )}
+          {dept === "executive" && <DeptActionBar ctx={ctx} screen={active} />}
           {content}
         </main>
         {mobile && (

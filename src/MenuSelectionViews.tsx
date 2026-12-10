@@ -439,7 +439,7 @@ export function PatientMenuPage() {
   const lang = getLang()
   const page = (body: ReactNode) => (
     <main className="pm-page" dir={lang === "ar" ? "rtl" : "ltr"}>
-      <header><strong>{tr("Your meal")}</strong><button onClick={() => { setLang(lang === "ar" ? "en" : "ar"); setLangTick((n) => n + 1) }}>{lang === "ar" ? "English" : "العربية"}</button></header>
+      <header><strong>{tr("Your meal")}</strong><button data-bilingual onClick={() => { setLang(lang === "ar" ? "en" : "ar"); setLangTick((n) => n + 1) }}>{lang === "ar" ? "English" : "العربية"}</button></header>
       {body}
     </main>
   )

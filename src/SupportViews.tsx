@@ -7,6 +7,8 @@
 import { useEffect, useMemo, useState } from "react"
 import Icon from "./Icon"
 import Select from "./Select"
+import { FindingPenalty, PenaltyLinesPanel } from "./SSOpsViews"
+import { can } from "./permissions"
 import { t as tr } from "./i18n"
 import { Drill, type Row } from "./GlobalViews"
 import { ensureNcr, loadEngine, ncrOpen, openRecord, updateEngine, useEngine, type Ncr } from "./engine"
@@ -22,10 +24,12 @@ import { foodConfig, setFoodConfig } from "./food-config"
 import { loadEvents } from "./events"
 import { CONTRACT_ADMIN, DEPT_HEAD, EXEC_DIRECTOR, QUALITY_OFFICER, SS_ACCOUNTANT, SS_DIRECTOR, ZAHRAN_ACCOUNTANT, setSSConfig, ssConfig } from "./ss-config"
 import {
-  HK_CHAIN, contractorScore, currentRoles, decideApproval, docAlerts, docState, execAction, execNotes, hkChecklistCompletion, hkTotals, lastDayOf, loadApprovals, loadContracts, loadHk, openRed, periodBlocker, redList, returnHk, saveContract, saveHk, signHk,
+  HK_CHAIN, closedMonth, contractorScore, hkFigures, currentRoles, decideApproval, docAlerts, docState, execAction, execNotes, hkChecklistCompletion, hkTotals, lastDayOf, loadApprovals, loadContracts, loadHk, openRed, periodBlocker, redList, returnHk, saveContract, saveHk, signHk,
   type Contract, type HkExtract, type RedItem, type SSApproval,
 } from "./ss-data"
-import type { Ctx } from "./SharedViews"
+import { RecordPanel, type Ctx } from "./SharedViews"
+import { docBlockerFor, expiringDocs, loadMaster } from "./ss-master"
+import { loadPenaltyLines } from "./ss-ops"
 
 const sar = (n: number) => `SAR ${Math.round(n).toLocaleString("en")}`
 const month0 = () => new Date().toISOString().slice(0, 7)
@@ -254,7 +258,7 @@ export function ComplianceNCView({ ctx }: { ctx: Ctx }) {
   const [raising, setRaising] = useState(false)
   const [f, setF] = useState({ dept: "food", location: "", description: "", severity: "Major" })
   const rows = ncRows().filter((r) => (dept === "All" || r.dept === dept) && (state === "all" || !r.state.startsWith("Closed")))
-  const canRaise = ctx.role === QUALITY_OFFICER || ctx.role === SS_DIRECTOR
+  const canRaise = can(ctx.role, "create", "ss.findings")
   return (
     <div className="ops-panel hs-flush">
       <div className="forms-toolbar">
@@ -263,7 +267,7 @@ export function ComplianceNCView({ ctx }: { ctx: Ctx }) {
         {canRaise && <button className="ops-primary" onClick={() => setRaising(true)}>+ {tr("Raise a finding")}</button>}
       </div>
       <div className="forms-table-wrap"><table className="hs-table">
-        <thead><tr><th>{tr("Non-conformity")}</th><th>{tr("Department")}</th><th>{tr("Owner")}</th><th>{tr("Due")}</th><th>{tr("Corrective action")}</th><th>{tr("Evidence")}</th><th>{tr("Verification")}</th><th /></tr></thead>
+        <thead><tr><th>{tr("Non-conformity")}</th><th>{tr("Department")}</th><th>{tr("Owner")}</th><th>{tr("Due")}</th><th>{tr("Corrective action")}</th><th>{tr("Evidence")}</th><th>{tr("Verification")}</th><th>{tr("Penalty")}</th><th /></tr></thead>
         <tbody>
           {rows.slice(0, 200).map((r) => (
             <tr key={r.type + r.id}>
@@ -274,10 +278,11 @@ export function ComplianceNCView({ ctx }: { ctx: Ctx }) {
               <td><small>{r.action}</small></td>
               <td>{r.evidence}</td>
               <td><small>{r.state}</small></td>
+              <td>{r.type === "ncr" && r.dept !== "housing" && (() => { const n = loadEngine().ncrs.find((x) => x.id === r.id); return n ? <FindingPenalty ctx={ctx} ncr={n} /> : null })()}</td>
               <td><ExecBar ctx={ctx} target={{ type: r.type, id: r.id, ref: r.ref, dept: r.dept }} compact /></td>
             </tr>
           ))}
-          {!rows.length && <tr><td colSpan={8} className="ops-muted">{tr("No non-conformities.")}</td></tr>}
+          {!rows.length && <tr><td colSpan={9} className="ops-muted">{tr("No non-conformities.")}</td></tr>}
         </tbody>
       </table></div>
       {raising && (
@@ -403,7 +408,7 @@ export function PaymentCertificates() {
   const rows = months.flatMap((m) => [{ m, kind: "Catering", e: loadExtract(m) as { status: string }, doc: certificateDoc(loadExtract(m)), net: extractTotals(loadExtract(m)).net }, { m, kind: "Housekeeping", e: loadHk(m) as { status: string }, doc: hkCertificate(loadHk(m)), net: hkTotals(loadHk(m)).net }]).filter((x) => x.e.status === "Approved")
   return (
     <div className="ops-panel">
-      <p className="ops-muted">{tr("Approved extracts with their payment certificate (شهادة الإنجاز والاستحقاق), ready for Finance.")}</p>
+      <p className="ops-muted">{tr("Approved extracts with their payment certificate, ready for Finance.")}</p>
       <div className="forms-table-wrap"><table className="hs-table"><thead><tr><th>{tr("Month")}</th><th>{tr("Contract")}</th><th>{tr("Net payable")}</th><th /></tr></thead>
         <tbody>{rows.map((x) => <tr key={x.m + x.kind}><td>{x.m}</td><td>{tr(x.kind)}</td><td>{sar(x.net)}</td><td><PrintButton doc={x.doc} /></td></tr>)}
           {!rows.length && <tr><td colSpan={4} className="ops-muted">{tr("No approved extracts yet.")}</td></tr>}</tbody></table></div>
@@ -412,12 +417,13 @@ export function PaymentCertificates() {
 }
 export function PenaltiesView({ ctx }: { ctx: Ctx }) {
   useTick()
-  const m = month0()
+  const [m, setM] = useState(closedMonth())
   const c = extractTotals(loadExtract(m))
-  const h = hkTotals(loadHk(m))
+  const h = hkFigures(m)
   const waivers = loadApprovals().filter((a) => a.kind === "Penalty waiver")
   return (
     <div className="hs-dash">
+      <div className="forms-toolbar"><input type="month" value={m} onChange={(e) => setM(e.target.value)} aria-label={tr("Month")} /><span className="ops-muted">{tr("Same figures as the extract, the scorecard and the management pack for this month.")}</span></div>
       <div className="ops-metrics">
         <div className="ops-panel"><small>{tr("Catering fines shown")}</small><strong>{sar(c.pendingFines)}</strong><b>{c.applied ? tr("applied") : tr("not deducted until KFMC confirms the formulas")}</b></div>
         <div className="ops-panel"><small>{tr("Housekeeping performance deduction")}</small><strong>{sar(h.performance)}</strong><b>{tr("Scorecard")} {h.score}/100</b></div>
@@ -429,6 +435,7 @@ export function PenaltiesView({ ctx }: { ctx: Ctx }) {
           <tbody>{waivers.map((a) => <tr key={a.id}><td>{a.ref}</td><td>{a.title}<small>{a.detail}</small></td><td>{sar(a.amount || 0)}</td><td>{a.status === "Pending" ? a.chain[a.step].label : "—"}</td><td><b className={`m-pill ${a.status === "Approved" ? "ok" : a.status === "Pending" ? "warn" : "bad"}`}>{tr(a.status)}</b></td></tr>)}
             {!waivers.length && <tr><td colSpan={5} className="ops-muted">{tr("No waivers requested.")}</td></tr>}</tbody></table></div>
       </article>
+      <PenaltyLinesPanel ctx={ctx} month={m} />
       <SSApprovalsInbox ctx={ctx} embedded />
     </div>
   )
@@ -458,7 +465,7 @@ export function hkCertificate(e: HkExtract): PrintDoc {
 }
 export function HkExtractView({ ctx }: { ctx: Ctx }) {
   useTick()
-  const [month, setMonth] = useState(() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7) })
+  const [month, setMonth] = useState(closedMonth)
   const [e, setE] = useState<HkExtract>(() => loadHk(month))
   const [comment, setComment] = useState("")
   useEffect(() => setE(loadHk(month)), [month])
@@ -480,7 +487,7 @@ export function HkExtractView({ ctx }: { ctx: Ctx }) {
         <PrintButton doc={hkCertificate(e)} label={e.status === "Approved" ? tr("Print / PDF payment certificate") : tr("Print draft certificate")} />
       </div>
       <div className="ops-metrics">
-        {[["Manpower (a)", sar(t.manpower), `${e.manpower.reduce((n, x) => n + x.actual, 0)} staff`], ["Deductions (b)", sar(t.fines), `${tr("score")} ${t.score}/100`], ["VAT 15%", sar(t.vat), ssConfig().vatBase === "fines-before-vat" ? tr("on a − b") : tr("on a")], ["Net payable", sar(t.net), `${tr("previous month")} ${sar(hkTotals(prev).net)}`]].map(([l, v, n]) => <div key={l} className="ops-panel fn-metric"><small>{tr(l)}</small><strong>{v}</strong><b>{n}</b></div>)}
+        {[["Manpower (a)", sar(t.manpower), `${e.manpower.reduce((n, x) => n + x.actual, 0)} staff`], ["Deductions (b)", sar(t.fines), `${tr("score")} ${t.score}/100 · ${tr("performance")} ${sar(t.performance)}${t.penalties ? ` · ${tr("penalties")} ${sar(t.penalties)}` : ""}`], ["VAT 15%", sar(t.vat), ssConfig().vatBase === "fines-before-vat" ? tr("on a − b") : tr("on a")], ["Net payable", sar(t.net), `${tr("previous month")} ${sar(hkTotals(prev).net)}`]].map(([l, v, n]) => <div key={l} className="ops-panel fn-metric"><small>{tr(l)}</small><strong>{v}</strong><b>{n}</b></div>)}
       </div>
       <article className="ops-panel">
         <h2>{tr("Manpower statement")}</h2>
@@ -509,27 +516,105 @@ export function HkExtractView({ ctx }: { ctx: Ctx }) {
             {e.step > 0 && <button disabled={!comment.trim()} onClick={() => { const [n, err] = returnHk(e, actor, comment); if (err) return ctx.onToast(err); save(n, tr("Returned to the contractor")); setComment("") }}>{tr("Return to contractor")}</button>}
             <button className="ops-primary" onClick={() => { const [n, err] = signHk(e, actor); if (err) return ctx.onToast(err); save(n, n.status === "Approved" ? `HK extract ${month} ${tr("approved")}` : `${tr("Signed")} · ${HK_CHAIN[e.step].label}`) }}><Icon name="check" size={15} /> {tr("Sign as")} {HK_CHAIN[e.step].label}</button>
           </div>
-        ) : e.status !== "Approved" ? <p className="ops-muted">{tr("Waiting for")} {HK_CHAIN[e.step].label}{e.step === 0 && periodBlocker(month) ? ` · ${periodBlocker(month)}` : ""}</p> : <p className="ops-muted">{tr("Approved and locked.")}</p>}
+        ) : e.status !== "Approved" ? <p className="ops-muted">{tr("Waiting for")} {HK_CHAIN[e.step].label}{e.step === 0 && (periodBlocker(month) || docBlockerFor("housekeeping")) ? ` · ${periodBlocker(month) || docBlockerFor("housekeeping")}` : ""}</p> : <p className="ops-muted">{tr("Approved and locked.")}</p>}
       </article>
     </div>
   )
 }
 
+
+/* ───────────── My Work: everything waiting for this role, in one list ───────────── */
+export function MyWorkView({ ctx }: { ctx: Ctx }) {
+  useTick()
+  const [open, setOpen] = useState<{ type: "request" | "ncr"; id: string } | null>(null)
+  const e = loadEngine()
+  const role = ctx.role
+  const desk = e.requests.filter((r) => (["New", "Reopened", "Completed"].includes(r.status) && r.ownerRole === role) || (["Assigned", "In Progress"].includes(r.status) && (r.assignee === role || (r.external && r.ownerRole === role))) || (r.status === "Verified" && r.requesterRole === role))
+  const findings = e.ncrs.filter((n) => ncrOpen(n) && (n.ownerRole === role || n.assignee === role || (n.status === "Pending Verification" && n.verifierRoles.includes(role))))
+  const lines = can(role, "create", "ss.penalties.lines") ? loadPenaltyLines().filter((l) => l.status === "Draft") : []
+  return (
+    <div className="ss-section">
+      <SSApprovalsInbox ctx={ctx} embedded />
+      <article className="ops-panel">
+        <h2>{tr("Service desk")} · {desk.length}</h2>
+        <div className="forms-table-wrap"><table className="hs-table compact"><thead><tr><th>{tr("Request")}</th><th>{tr("Location")}</th><th>{tr("Status")}</th><th>SLA</th></tr></thead>
+          <tbody>{desk.map((r) => <tr key={r.id}><td><button className="hs-link" onClick={() => setOpen({ type: "request", id: r.id })}>{r.ref}</button><small>{r.title}</small></td><td>{r.location}</td><td>{tr(r.status)}</td><td className="hs-nowrap">{stamp(r.slaDue)}</td></tr>)}
+            {!desk.length && <tr><td colSpan={4} className="ops-muted">{tr("Nothing waiting.")}</td></tr>}</tbody></table></div>
+      </article>
+      <article className="ops-panel">
+        <h2>{tr("Findings")} · {findings.length}</h2>
+        <div className="forms-table-wrap"><table className="hs-table compact"><thead><tr><th>{tr("Finding")}</th><th>{tr("Department")}</th><th>{tr("Status")}</th><th>{tr("Due")}</th></tr></thead>
+          <tbody>{findings.map((n) => <tr key={n.id}><td><button className="hs-link" onClick={() => setOpen({ type: "ncr", id: n.id })}>{n.ref}</button><small>{n.description}</small></td><td>{tr(DEPT_LABEL[n.dept] || n.dept)}</td><td>{tr(n.status)}</td><td className="hs-nowrap">{stamp(n.due)}</td></tr>)}
+            {!findings.length && <tr><td colSpan={4} className="ops-muted">{tr("Nothing waiting.")}</td></tr>}</tbody></table></div>
+      </article>
+      {lines.length > 0 && (
+        <article className="ops-panel">
+          <h2>{tr("Draft penalty lines to confirm")} · {lines.length}</h2>
+          <ul className="ss-list">{lines.map((l) => <li key={l.id}><button className="hs-link" onClick={() => ctx.onNavigate("Penalties")}>{l.ref}</button> · {l.contractId} · {l.month} · SAR {l.amount.toLocaleString()} · {l.item}</li>)}</ul>
+        </article>
+      )}
+      {open && <RecordPanel type={open.type} id={open.id} ctx={ctx} onClose={() => setOpen(null)} />}
+    </div>
+  )
+}
+
+/* ───────────── Director: one strip per contractor ───────────── */
+export function ContractorStrip({ ctx }: { ctx: Ctx }) {
+  useTick()
+  const m = loadMaster()
+  const month = closedMonth()
+  const e = loadEngine()
+  const docs = expiringDocs()
+  const deptOf: Record<string, string> = { catering: "food", housekeeping: "housekeeping", pest: "support", maintenance: "support" }
+  const scoreId: Record<string, string> = { catering: "smeh", housekeeping: "zahran", pest: "pest", maintenance: "maint" }
+  return (
+    <article className="ops-panel" data-testid="contractor-strip">
+      <span className="eyebrow">{tr("Contractors")} · {month}</span>
+      <div className="forms-table-wrap"><table className="hs-table compact">
+        <thead><tr><th>{tr("Contractor")}</th><th>{tr("Score")}</th><th>{tr("Open findings")}</th><th>{tr("Documents")}</th><th>{tr("Extract")}</th><th>{tr("Penalty lines")}</th></tr></thead>
+        <tbody>{m.contracts.filter((c) => c.status === "Active").map((c) => {
+          const who = m.contractors.find((x) => x.id === c.contractorId)
+          const score = c.id === "housekeeping" ? hkFigures(month).score : contractorScore(scoreId[c.id] || c.id, month).score
+          const open = e.ncrs.filter((n) => n.dept === deptOf[c.id] && ncrOpen(n)).length
+          const d = docs.filter((x) => x.d.contractorId === c.contractorId)
+          const block = docBlockerFor(c.id)
+          const ex = c.extract === "catering" ? loadExtract(month).status : c.extract === "housekeeping" ? loadHk(month).status : "—"
+          const pl = loadPenaltyLines().filter((l) => l.contractId === c.id && l.month === month && l.status !== "Cancelled")
+          return (
+            <tr key={c.id}>
+              <td><button className="hs-link" onClick={() => ctx.onNavigate("Contractors")}>{who?.name_en || c.contractorId}</button><small>{c.title_en}</small></td>
+              <td><button className="hs-link" onClick={() => ctx.onNavigate("Scorecards")}>{score}/100</button></td>
+              <td><button className="hs-link" onClick={() => ctx.onNavigate("Findings")}>{open}</button></td>
+              <td><button className="hs-link" onClick={() => ctx.onNavigate("Documents & Expiry")}>{block ? tr("Expired — extract blocked") : d.length ? `${d.length} ${tr("expiring")}` : tr("Valid")}</button></td>
+              <td>{c.extract ? <button className="hs-link" onClick={() => ctx.onNavigate(c.extract === "catering" ? "Extract" : "HK Extract")}>{tr(ex)}</button> : "—"}</td>
+              <td><button className="hs-link" onClick={() => ctx.onNavigate("Penalties")}>{pl.length}</button></td>
+            </tr>
+          )
+        })}</tbody>
+      </table></div>
+    </article>
+  )
+}
+
 /* ───────────── Contractor scorecards (live data) ───────────── */
 export function ScorecardsView() {
-  const [month, setMonth] = useState(month0())
+  const [month, setMonth] = useState(closedMonth())
   const list = [["smeh", "Dar Al-Moadat (SMEH) · catering"], ["zahran", "Zahran · housekeeping"], ["pest", "Rashid Pest Control"], ["maint", "Facility maintenance"]] as const
   return (
     <div className="hs-dash">
       <div className="forms-toolbar"><input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label={tr("Month")} /><span className="ops-muted">{tr("Scores come from live records. Weights and targets: Pending KFMC confirmation. The catering score fills the extract's performance table when the verified counts are pulled; the Zahran score sets the housekeeping performance deduction.")}</span></div>
       <div className="ss-contracts">
         {list.map(([id, name]) => {
-          const s = contractorScore(id, month)
+          const live = contractorScore(id, month)
+          const hk = id === "zahran" ? hkFigures(month) : null
+          // Housekeeping: the score the extract uses (frozen when the extract was signed), so every screen shows one number.
+          const s = hk ? { ...live, score: hk.score } : live
           return (
             <article key={id} className="ops-panel">
               <span className="eyebrow">{name}</span>
               <h2>{s.score}<small>/100</small></h2>
               <span className="hs-bar"><i style={{ width: `${s.score}%` }} /></span>
+              {hk && <small className="ops-muted">{hk.frozen ? tr("Score frozen when the extract was signed") : tr("Live score")} · {tr("deduction")} {sar(hk.performance)} · {tr("checklists")} {hk.checklists.filed} {tr("of")} {hk.checklists.expected}</small>}
               <div className="forms-table-wrap"><table className="hs-table compact"><tbody>{s.parts.map((p) => <tr key={p.label}><td>{tr(p.label)}<small>{p.basis}</small></td><td>{p.value}</td></tr>)}</tbody></table></div>
             </article>
           )
@@ -590,13 +675,14 @@ function packData(month: string) {
   const h = loadHousing()
   const b = unitBuckets(h.units)
   const cat = extractTotals(loadExtract(month))
-  const hk = hkTotals(loadHk(month))
+  const hk = hkFigures(month)
   const dept = (d: "food" | "housekeeping") => forms.filter((r) => templateOf(r)?.dept === d)
   return [
-    ["Housekeeping", "Checklists filed", dept("housekeeping").length],
+    ["Housekeeping", "Checklists filed (of due)", `${hk.checklists.filed} of ${hk.checklists.expected}`],
     ["Housekeeping", "Approved", dept("housekeeping").filter((r) => r.status === "Approved").length],
     ["Housekeeping", "Open non-conformities", e.ncrs.filter((n) => n.dept === "housekeeping" && ncrOpen(n)).length],
-    ["Housekeeping", "Contractor score", contractorScore("zahran", month).score],
+    ["Housekeeping", "Contractor score", hk.score],
+    ["Housekeeping", "Performance deduction (SAR)", Math.round(hk.performance)],
     ["Housekeeping", "Extract net payable (SAR)", Math.round(hk.net)],
     ["Catering", "HACCP records filed", dept("food").length],
     ["Catering", "Open non-conformities", e.ncrs.filter((n) => n.dept === "food" && ncrOpen(n)).length],
@@ -612,7 +698,7 @@ function packData(month: string) {
   ] as [string, string, string | number][]
 }
 export function ManagementPack() {
-  const [month, setMonth] = useState(month0())
+  const [month, setMonth] = useState(closedMonth())
   const rows = useMemo(() => packData(month), [month])
   const doc: PrintDoc = { no: `Management pack · ${month}`, title: "Monthly Management Pack · Support Services", titleAr: "التقرير الإداري الشهري · الخدمات المساندة", rows: rows.map(([d, k, v]) => [`${d} · ${k}`, "", String(v)]), signs: [{ en: "Support Services Director", ar: "مدير الخدمات المساندة" }, { en: "Executive Director of Operations", ar: "المدير التنفيذي للتشغيل" }] }
   async function excel() {
@@ -675,7 +761,7 @@ export function ExecutiveSummary({ ctx }: { ctx: Ctx }) {
     ["Housekeeping extract net", sar(hkTotals(loadHk(prev)).net), sar(hkTotals(loadHk(m)).net)],
     ["Non-conformities opened", String(e.ncrs.filter((n) => n.createdAt.startsWith(prev)).length), String(e.ncrs.filter((n) => n.createdAt.startsWith(m)).length)],
     ["Catering contractor score", String(contractorScore("smeh", prev).score), String(contractorScore("smeh", m).score)],
-    ["Housekeeping contractor score", String(contractorScore("zahran", prev).score), String(contractorScore("zahran", m).score)],
+    ["Housekeeping contractor score", String(hkFigures(prev).score), String(hkFigures(m).score)],
   ]
   return (
     <div className="hs-dash">

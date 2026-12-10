@@ -580,7 +580,6 @@ function FormCard({ t, db, canStart, onStart, onView }: { t: FormTemplate; db: F
         <span className="m-pill">{t.frequency}</span>
       </header>
       <strong>{t.title}</strong>
-      {t.titleAr && <small dir="rtl">{t.titleAr}</small>}
       <span className="fx-steps" aria-label={`Sign-off: ${t.chain.map((c) => c.title).join(", ")}`}>
         {t.chain.map((c, i) => <i key={i} title={`${i + 1}. ${c.label} — ${c.title}`} />)}
         <em>{t.chain.length} step{t.chain.length === 1 ? "" : "s"}</em>
@@ -743,7 +742,6 @@ export function FormEditor({ record, mobile, error, onChange, onCancel, onSave, 
         <div>
           <span className="eyebrow">{t.code} · {revLabel(record.rev)} · {t.frequency}</span>
           <h2>{t.title}</h2>
-          {t.titleAr && !isAr() && <small dir="rtl">{t.titleAr}</small>}
         </div>
       </header>
       {outdated && (

@@ -10,6 +10,7 @@ export function LangSwitch({ compact }: { compact?: boolean }) {
       type="button"
       className={`lang-switch ${compact ? "compact" : ""}`}
       translate="no"
+      data-bilingual
       lang={ar ? "en" : "ar"}
       title={ar ? "Switch to English" : "التبديل إلى العربية"}
       aria-label={ar ? "Switch to English" : "التبديل إلى العربية"}

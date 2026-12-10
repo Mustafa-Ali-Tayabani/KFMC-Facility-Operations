@@ -9,7 +9,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react"
 import Icon from "./Icon"
 import Select from "./Select"
 import { accountFor, accounts, rememberOpen } from "./departments"
-import { allTemplates, canFill, canSign, loadForms, templateOf, type FormRecord } from "./forms-data"
+import { allTemplates, canFill, canSign, loadForms, signOverdue, templateOf, type FormRecord } from "./forms-data"
+import { slaOf as housingSla } from "./housing-rules"
 import { duration, todaySlots, useForms } from "./FormsModule"
 import { actsOn, loadHousing, stagesFor } from "./housing-data"
 import { HK_CHAIN, loadApprovals, loadHk, requestApproval } from "./ss-data"
@@ -282,7 +283,11 @@ function TaskTable({ db, tasks, onOpen }: { db: EngineDb; tasks: Task[]; onOpen:
 }
 
 /* ───────────── My Approvals ───────────── */
-type Approval = { key: string; type: string; ref: string; title: string; detail: string; since: string; flagged?: boolean; onOpen: () => void }
+/** Sign-off labels name the past act ("Approved by"); the approver's step names the action to take. */
+const ACT: Record<string, string> = { "Approved by": "Approve", "Checked by": "Check", "Reviewed by": "Review", "Verified by": "Verify", "Noted by": "Note", "Inspected by": "Inspect", "Evaluated by": "Evaluate", "Calibrated by": "Calibrate", "Issued by": "Issue", "Initiated by": "Initiate", "Treated by": "Treat", "Remarks by": "Add remarks" }
+const act = (label: string) => tr(ACT[label] || label)
+/** `step` and `by` are the two lines of the "Your step" cell; `overdue` is set only where the record has a sign-off time limit. */
+type Approval = { key: string; type: string; ref: string; title: string; detail: string; step?: string; by?: string; since: string; overdue?: boolean; flagged?: boolean; onOpen: () => void }
 /** Everything waiting for this role's decision, across departments. */
 export function collectApprovals(db: EngineDb, records: FormRecord[], role: string, onNavigate: (m: string) => void): Approval[] {
   const out: Approval[] = []
@@ -290,23 +295,24 @@ export function collectApprovals(db: EngineDb, records: FormRecord[], role: stri
     const t = templateOf(r)
     if (!t || !canSign(t, r, role)) return
     const last = r.signatures[r.signatures.length - 1]
-    out.push({ key: r.id, type: tr("Form record"), ref: r.ref, title: `${t.code} · ${t.title}`, detail: `${t.chain[r.step].label} · step ${r.step + 1} of ${t.chain.length} · filled by ${r.createdBy}`, since: last?.at || r.createdAt, flagged: db.ncrs.some((n) => n.correlation === r.id && ncrOpen(n)), onOpen: () => openRecord({ type: "form", id: r.id }) })
+    out.push({ key: r.id, type: tr("Form record"), ref: r.ref, title: `${t.code} · ${t.title}`, detail: `${t.chain[r.step].label} · step ${r.step + 1} of ${t.chain.length} · filled by ${r.createdBy}`, step: `${act(t.chain[r.step].label)} · ${tr("step {n} of {m}", { n: r.step + 1, m: t.chain.length })}`, by: `${tr("Submitted by")} ${r.createdBy}`, overdue: signOverdue(t, r), since: last?.at || r.createdAt, flagged: db.ncrs.some((n) => n.correlation === r.id && ncrOpen(n)), onOpen: () => openRecord({ type: "form", id: r.id }) })
   })
   if (role !== "Resident")
     loadHousing().requests.filter((q) => actsOn(q, role)).forEach((q) => {
-      const stage = stagesFor(q.kind)[q.stage]
-      out.push({ key: q.id, type: tr("Housing request"), ref: q.ref, title: `${q.kind} · ${stage.form}`, detail: stage.label, since: q.log[q.log.length - 1]?.at || q.createdAt, onOpen: () => { rememberOpen("request", q.id, "Requests"); onNavigate("Requests") } })
+      const stages = stagesFor(q.kind)
+      const stage = stages[q.stage]
+      out.push({ key: q.id, type: tr("Housing request"), ref: q.ref, title: `${q.kind} · ${stage.form}`, detail: stage.label, step: `${act(stage.label)} · ${tr("step {n} of {m}", { n: q.stage + 1, m: stages.length })}`, by: `${tr("Submitted by")} ${q.createdBy}`, overdue: (housingSla(loadHousing(), q)?.overdue || 0) > 0, since: q.log[q.log.length - 1]?.at || q.createdAt, onOpen: () => { rememberOpen("request", q.id, "Requests"); onNavigate("Requests") } })
     })
   ;[0, 1, 2].forEach((back) => {
     const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - back)
     const m = d.toISOString().slice(0, 7)
     const hk = loadHk(m)
-    if (hk.status !== "Approved" && hk.signatures.length && HK_CHAIN[hk.step]?.roles.includes(role)) out.push({ key: `hk-${m}`, type: tr("Housekeeping extract"), ref: `HK extract ${m}`, title: tr("Zahran monthly extract"), detail: HK_CHAIN[hk.step].label, since: hk.signatures[hk.signatures.length - 1].at, onOpen: () => onNavigate(role === "Housekeeping Section Head" ? "Contract Extract" : "HK Extract") })
+    if (hk.status !== "Approved" && hk.signatures.length && HK_CHAIN[hk.step]?.roles.includes(role)) out.push({ key: `hk-${m}`, type: tr("Housekeeping extract"), ref: `HK extract ${m}`, title: tr("Zahran monthly extract"), detail: HK_CHAIN[hk.step].label, step: `${act(HK_CHAIN[hk.step].label)} · ${tr("step {n} of {m}", { n: hk.step + 1, m: HK_CHAIN.length })}`, by: `${tr("Submitted by")} ${hk.signatures[0]?.name || "—"}`, since: hk.signatures[hk.signatures.length - 1].at, onOpen: () => onNavigate(role === "Housekeeping Section Head" ? "Contract Extract" : "HK Extract") })
   })
   const month = new Date().toISOString().slice(0, 7)
   const ex = loadExtract(month)
   if (ex.status !== "Approved" && extractChain[ex.step]?.roles.includes(role))
-    out.push({ key: `extract-${month}`, type: tr("Monthly certification"), ref: `Extract ${month}`, title: tr("Monthly catering extract"), detail: extractChain[ex.step].label, since: ex.signatures[ex.signatures.length - 1]?.at || `${month}-01T00:00:00Z`, onOpen: () => onNavigate("Extract") })
+    out.push({ key: `extract-${month}`, type: tr("Monthly certification"), ref: `Extract ${month}`, title: tr("Monthly catering extract"), detail: extractChain[ex.step].label, step: `${act(extractChain[ex.step].label)} · ${tr("step {n} of {m}", { n: ex.step + 1, m: extractChain.length })}`, by: ex.signatures[0] ? `${tr("Submitted by")} ${ex.signatures[0].name}` : undefined, since: ex.signatures[ex.signatures.length - 1]?.at || `${month}-01T00:00:00Z`, onOpen: () => onNavigate("Extract") })
   db.tasks.filter((t) => t.status === "Completed" && t.verifierRole === role).forEach((t) =>
     out.push({ key: t.id, type: tr("Finding check"), ref: t.ref, title: t.title, detail: `${tr("Done by")} ${t.done?.by || t.role} · ${t.done?.note || ""}`, since: t.done?.at || t.createdAt, onOpen: () => open("task", t.id) }),
   )
@@ -337,6 +343,12 @@ export function hasApprovals(role: string) {
     (["Accommodation", "Relocation", "Evacuation"] as const).some((k) => stagesFor(k).slice(1).some((st) => st.roles.includes(role) && role !== "Resident"))
   )
 }
+/** "2 days" with an SLA colour: red when past the record's time limit, neutral when it has none. Full date in the tooltip. */
+function WaitingSince({ since, overdue }: { since: string; overdue?: boolean }) {
+  const mins = Math.max(0, Math.round((Date.now() - new Date(since).getTime()) / 60000))
+  const text = mins < 60 ? tr("{n} min", { n: Math.max(1, mins) }) : mins < 1440 ? tr("{n} h", { n: Math.round(mins / 60) }) : tr(Math.round(mins / 1440) === 1 ? "{n} day" : "{n} days", { n: Math.round(mins / 1440) })
+  return <span className={`ui-sla ${overdue ? "bad" : overdue === false ? "info" : "mute"}`} title={new Date(since).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}><Icon name="clock" size={14} />{text}{overdue ? ` · ${tr("overdue")}` : ""}</span>
+}
 export function MyApprovalsView(ctx: Ctx) {
   const { role } = ctx
   const db = useEngine()
@@ -359,15 +371,15 @@ export function MyApprovalsView(ctx: Ctx) {
         <h2>{tr("Waiting for your decision")}</h2>
         {shown.length > 0 && (
           <div className="forms-table-wrap"><table className="hs-table">
-            <thead><tr><th>{tr("Type")}</th><th>{tr("Record")}</th><th>{tr("Your step")}</th><th>{tr("Waiting since")}</th><th /></tr></thead>
+            <thead><tr><th>{tr("Type")}</th><th>{tr("Record")}</th><th>{tr("Your step")}</th><th>{tr("Waiting since")}</th><th className="ui-action-cell"><span className="ui-visually-hidden">{tr("Actions")}</span></th></tr></thead>
             <tbody>
               {shown.map((i) => (
                 <tr className="clickable" key={i.type + i.key} onClick={i.onOpen}>
                   <td>{i.type}</td>
                   <td><strong>{i.ref}</strong><small>{i.title}</small></td>
-                  <td>{i.detail}{i.flagged && <small className="eng-flag">{tr("Has open findings — review before signing")}</small>}</td>
-                  <td>{when(i.since)}</td>
-                  <td><span className="eng-go">{tr("Open")} <Icon name="arrow" size={13} /></span></td>
+                  <td className="ui-step-cell"><strong>{i.step || i.detail}</strong>{i.by && <small>{i.by}</small>}{i.flagged && <small className="eng-flag">{tr("Has open findings — review before signing")}</small>}</td>
+                  <td><WaitingSince since={i.since} overdue={i.overdue} /></td>
+                  <td className="ui-action-cell"><button type="button" className="ui-btn secondary compact" onClick={(e) => { e.stopPropagation(); i.onOpen() }}>{tr("Review")}</button></td>
                 </tr>
               ))}
             </tbody>

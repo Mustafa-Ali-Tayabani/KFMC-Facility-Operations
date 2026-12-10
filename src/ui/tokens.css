@@ -344,3 +344,58 @@ body { font-size: 14px; line-height: 22px; color: var(--ink-900); background: va
 .ui-kpi-value { font-size: 28px; line-height: 34px; font-variant-numeric: tabular-nums; }
 .ui-skel-row { height: 48px; }
 .ui-stepper li > div { display: grid; gap: 2px; } .ui-stepper li > div small { font-size: 12px; line-height: 16px; color: var(--ink-500); font-weight: 400; }
+
+/* ───────── UI fix pass: top-bar search, no right-edge cut-off, My Approvals row ───────── */
+
+/* 1. Search: one container; icon inside it; borderless input; ring on the container. */
+.ops-shell .ops-topbar > div { align-items: center; gap: 8px; }
+.ops-shell .ops-topbar .gs, .ops-shell:not(.ops-mobile) .ops-topbar .gs {
+  position: relative; display: flex; align-items: center; flex: 0 1 320px; width: 320px; min-width: 200px; height: 40px;
+  padding: 0; border: 1px solid var(--line); border-radius: var(--r-input); background: #fff; color: var(--ink-500); gap: 0;
+}
+.ops-shell .ops-topbar .gs:focus-within { outline: 2px solid var(--brand-600); outline-offset: 2px; }
+.ops-shell .ops-topbar .gs .gs-icon {
+  flex: none; display: grid; place-items: center; height: 38px; padding: 0 0 0 12px; padding-inline: 12px 8px;
+  border: 0; background: none; color: var(--ink-500); box-shadow: none; min-height: 0; cursor: text;
+}
+.ops-shell .ops-topbar .gs .gs-icon:focus-visible { outline: none !important; }
+.ops-shell .ops-topbar .gs input, .ops-shell .ops-topbar .gs input:not([type="checkbox"]) {
+  flex: 1; width: auto; min-width: 0; height: 38px; min-height: 0; padding: 0; padding-inline-end: 12px;
+  border: 0; outline: 0; background: transparent; box-shadow: none; font-size: 14px; color: var(--ink-900);
+}
+.ops-shell .ops-topbar .gs input:focus-visible { outline: none !important; }
+.ops-shell .ops-topbar .ops-notification-button, .ops-shell .ops-topbar .lang-switch { width: 40px; min-width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--r-input); }
+@media (max-width: 1023px) {
+  .ops-shell .ops-topbar .gs:not(.expanded), .ops-shell:not(.ops-mobile) .ops-topbar .gs:not(.expanded) { flex: none; width: 40px; min-width: 40px; }
+  .ops-shell .ops-topbar .gs:not(.expanded) input { display: none; }
+  .ops-shell .ops-topbar .gs:not(.expanded) .gs-icon { width: 38px; padding: 0; cursor: pointer; }
+  .ops-shell .ops-topbar .gs.expanded { position: fixed; top: 12px; inset-inline: 12px; width: auto; min-width: 0; z-index: 70; box-shadow: var(--shadow-pop); }
+  .ops-shell .ops-topbar .gs.expanded .gs-pop { width: 100%; }
+}
+
+/* 2. Nothing cut off on the right: flex layout, main area may shrink, tables scroll inside their wrapper. */
+@media (min-width: 1024px) {
+  .ops-shell:not(.ops-mobile):not(.ui-guide-page) { display: flex; align-items: flex-start; }
+  .ops-shell:not(.ops-mobile) .ops-sidebar { position: sticky; top: 0; inset: auto; height: 100vh; flex: none; }
+  .ops-shell:not(.ops-mobile) .ops-main, .ops-shell.rail:not(.ops-mobile) .ops-main { flex: 1; min-width: 0; margin: 0; }
+}
+.ops-shell .ops-main { min-width: 0; margin-left: 0; margin-right: 0; margin-inline-start: 0; }
+@media (max-width: 1023px) { .ops-shell:not(.ops-mobile) .ops-sidebar { position: fixed; inset-block: 0; inset-inline-start: 0; } }
+.ops-shell:not(.ops-mobile) { overflow-x: clip; }
+.ops-shell .ops-content { min-width: 0; max-width: 100%; }
+.ops-shell .ops-content > *, .ops-shell .ops-panel { min-width: 0; max-width: 100%; }
+.ops-shell .forms-table-wrap { overflow-x: auto; max-width: 100%; }
+/* Action column: always visible, min 96px, end-aligned, sticky while the table scrolls sideways. */
+.ops-shell .hs-table th.ui-action-cell, .ops-shell .hs-table td.ui-action-cell,
+.ops-shell .hs-table:has(tbody td:last-child > button, tbody td:last-child > .ui-rowmenu) th:last-child,
+.ops-shell .hs-table tbody td:last-child:has(> button, > .ui-rowmenu) {
+  position: sticky; inset-inline-end: 0; min-width: 96px; text-align: end; background: var(--surface); z-index: 1;
+}
+.ops-shell .hs-table thead th.ui-action-cell, .ops-shell .hs-table:has(tbody td:last-child > button, tbody td:last-child > .ui-rowmenu) thead th:last-child { z-index: 3; background: #F8FAFC; }
+
+/* 3. My Approvals: two-line step cell, SLA chip, Review button. */
+.ops-shell .hs-table td.ui-step-cell { display: table-cell; }
+.ops-shell .hs-table td.ui-step-cell > strong { display: block; font-weight: 600; color: var(--ink-900); }
+.ops-shell .hs-table td.ui-step-cell > small { display: block; font-size: 12px; line-height: 16px; color: var(--ink-500); }
+.ui-sla.mute { background: var(--mute-100); color: var(--mute-600); }
+.ops-shell .hs-table tbody tr:hover td.ui-action-cell, .ops-shell .hs-table tbody tr:hover td:last-child:has(> button, > .ui-rowmenu) { background: var(--brand-050); }

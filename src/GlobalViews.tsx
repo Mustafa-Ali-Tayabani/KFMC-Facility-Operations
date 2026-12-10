@@ -39,13 +39,16 @@ type Hit = { group: string; text: string; sub: string; open: () => void }
 export function GlobalSearch({ role, dept, onNavigate }: { role: string; dept: EngineDept; onNavigate: (m: string) => void }) {
   const [q, setQ] = useState("")
   const [open, setOpen] = useState(false)
+  // Under 1024px the box collapses to an icon button; tapping it opens the search as an overlay.
+  const [expanded, setExpanded] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
+  const focus = () => { setExpanded(true); setOpen(true); window.setTimeout(() => box.current?.querySelector("input")?.focus(), 0) }
   useEffect(() => {
-    const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
+    const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) { setOpen(false); setExpanded(false) } }
     // ⌘K / Ctrl+K focuses the search from anywhere; Escape closes the results (UI redesign §4).
     const key = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); box.current?.querySelector("input")?.focus(); setOpen(true) }
-      else if (e.key === "Escape") setOpen(false)
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setExpanded(true); setOpen(true); window.setTimeout(() => box.current?.querySelector("input")?.focus(), 0) }
+      else if (e.key === "Escape") { setOpen(false); setExpanded(false) }
     }
     document.addEventListener("mousedown", close)
     document.addEventListener("keydown", key)
@@ -81,9 +84,9 @@ export function GlobalSearch({ role, dept, onNavigate }: { role: string; dept: E
   }, [q, role, dept])
   const groups = [...new Set(hits.map((h) => h.group))]
   return (
-    <span className="gs" ref={box}>
-      <Icon name="search" size={15} />
-      <input placeholder={tr("Search records, refs, rooms, people…")} value={q} onChange={(e) => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} aria-label={tr("Global search")} aria-keyshortcuts="Meta+K Control+K" title="⌘K" />
+    <span className={`gs ${expanded ? "expanded" : ""}`} ref={box} title={tr("Search records, refs, rooms, units, people · Ctrl+K")}>
+      <button type="button" className="gs-icon" aria-label={tr("Search")} onClick={focus}><Icon name="search" size={16} /></button>
+      <input placeholder={tr("Search…")} value={q} onChange={(e) => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} aria-label={tr("Search records, refs, rooms, units, people · Ctrl+K")} aria-keyshortcuts="Meta+K Control+K" />
       {open && q.trim().length >= 2 && (
         <div className="gs-pop" role="listbox">
           {groups.map((g) => (

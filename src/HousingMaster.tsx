@@ -9,6 +9,7 @@ import { useMemo, useState, type ReactNode } from "react"
 import Icon, { type IconName } from "./Icon"
 import { KpiCard, type TileTone, RowMenu } from "./ui"
 import Select from "./Select"
+import UITabs from "./ui/Tabs"
 import { getLang, t as tr } from "./i18n"
 import { unitStatuses, unitUses, type HousingDb, type Unit, type UnitUse } from "./housing-data"
 import {
@@ -224,7 +225,7 @@ function UnitList({ db, units, floorView, actor, onOpenUnit, onOpenFlat, onBulk 
     <article className="ops-panel">
       <div className="hm-listhead">
         <h3>{tr("Units")} · {list.length}</h3>
-        <div className="forms-tabs hm-view">{(["table", "grid"] as const).map((v) => <button key={v} className={view === v ? "active" : ""} onClick={() => setV(v)}>{tr(v === "grid" ? "Grid" : "Table")}</button>)}</div>
+        <UITabs variant="segmented" label="Unit view" value={view} onChange={setV} items={[{ key: "table", label: "Table", icon: "tasks" }, { key: "grid", label: "Grid", icon: "grid" }]} />
         <button onClick={exportXlsx}><Icon name="report" size={14} /> {tr("Export (.xlsx)")}</button>
       </div>
       <div className="forms-toolbar hm-filters">
@@ -395,7 +396,7 @@ function UnitDetail({ db, unit, actor, run, onClose, onEdit }: { db: HousingDb; 
   const statusOptions = [...(["Under maintenance", "Blocked"].includes(unit.status) ? ["Back in service"] : []), ...(unit.status !== "Under maintenance" ? ["Under maintenance"] : []), ...(unit.status !== "Blocked" && unit.status !== "Occupied" ? ["Blocked"] : [])]
   return (
     <PanelShell title={name} eyebrow={`${g?.code || ""} · ${b?.name_en || unit.building} · ${tr("Floor")} ${tr(unit.floor)}`} onClose={onClose} wide>
-      <div className="forms-tabs">{UNIT_TABS.map((t) => <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>{tr(t)}{t === "Requests" ? ` · ${reqs.length}` : t === "Maintenance" ? ` · ${maint.length}` : t === "Inspections" ? ` · ${insps.length}` : ""}</button>)}</div>
+      <UITabs value={tab} onChange={setTab} items={UNIT_TABS.map((t) => ({ key: t, label: t, count: t === "Requests" ? reqs.length : t === "Maintenance" ? maint.length : t === "Inspections" ? insps.length : undefined }))} />
       {tab === "Details" && (
         <>
           <dl className="hs-dl">

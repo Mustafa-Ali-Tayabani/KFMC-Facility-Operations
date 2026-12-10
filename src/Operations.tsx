@@ -1,3 +1,4 @@
+import UITabs from "./ui/Tabs"
 import { useHashPage } from "./ui/useHashPage"
 import { NoAccess } from "./ui"
 import { toneOf } from "./ui/status"
@@ -53,7 +54,8 @@ import { loadForms } from "./forms-data"
 import { NeedsYouNow, homeSentence, needsOverdue, needsTotal } from "./ui"
 import RoomsView from "./RoomsView"
 import { HkExtractView } from "./SupportViews"
-import { CalendarView, ComplianceView, GlobalSearch } from "./GlobalViews"
+import { ComplianceView, GlobalSearch } from "./GlobalViews"
+import CalendarView from "./CalendarView"
 import { ROOM_ROLES, UV_TECH } from "./rooms-data"
 import { Crumbs, DemoChip, SideNav, UserMenu, useRail } from "./ui/Shell"
 import { isAr, t } from "./i18n"
@@ -1388,7 +1390,7 @@ export default function Operations({
                 (!worker ||
                   !["Inventory", "Announcements"].includes(active)) && (
                   <button className="ops-primary" onClick={create}>
-                    + New {active === "Tasks" ? "task" : "record"}
+                    + {t(active === "Tasks" ? "New task" : "New record")}
                   </button>
                 )}
             </header>
@@ -1753,32 +1755,12 @@ export default function Operations({
                   ))}
                 </Select>
                 {active === "Tasks" && (
-                  <div className="ops-view-switch" aria-label="Task view">
-                    <button
-                      className={taskView === "list" ? "selected" : ""}
-                      onClick={() => setTaskView("list")}
-                    >
-                      <Icon name="tasks" size={15} /> List
-                    </button>
-                    <button
-                      className={taskView === "board" ? "selected" : ""}
-                      onClick={() => setTaskView("board")}
-                    >
-                      <Icon name="grid" size={15} /> Board
-                    </button>
-                    <button
-                      className={taskView === "calendar" ? "selected" : ""}
-                      onClick={() => setTaskView("calendar")}
-                    >
-                      <Icon name="calendar" size={15} /> Calendar
-                    </button>
-                    <button
-                      className={taskView === "timeline" ? "selected" : ""}
-                      onClick={() => setTaskView("timeline")}
-                    >
-                      <Icon name="clock" size={15} /> Timeline
-                    </button>
-                  </div>
+                  <UITabs variant="segmented" label="Task view" className="ops-view-switch" value={taskView} onChange={setTaskView} items={[
+                    { key: "list", label: "List", icon: "tasks" },
+                    { key: "board", label: "Board", icon: "grid" },
+                    { key: "calendar", label: "Calendar", icon: "calendar" },
+                    { key: "timeline", label: "Timeline", icon: "clock" },
+                  ]} />
                 )}
                 <span>{records.length} {t(records.length === 1 ? "record" : "records")}</span>
               </div>
@@ -3133,13 +3115,7 @@ export default function Operations({
                     </div>
                     {!worker && (
                       <div className="issue-form">
-                        <div className="issue-tabs">
-                          {["Issue", "Receive"].map((m) => (
-                            <button key={m} className={stockMode === m ? "selected" : ""} onClick={() => setStockMode(m)}>
-                              {m === "Issue" ? "Issue to staff" : "Receive stock"}
-                            </button>
-                          ))}
-                        </div>
+                        <UITabs variant="segmented" label="Stock movement" value={stockMode} onChange={setStockMode} items={[["Issue", "Issue to staff"], ["Receive", "Receive stock"]]} />
                         {stockMode === "Issue" ? (
                           <div className="ops-form-grid">
                             <label>

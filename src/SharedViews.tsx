@@ -1,3 +1,4 @@
+import UITabs from "./ui/Tabs"
 /**
  * Shared screens used by every department (package 1): My Tasks, My Approvals, Corrective
  * Actions (NCR register), Service Desk (service requests and work orders), Audit Log, the
@@ -697,11 +698,7 @@ export function RecordPanel({ type, id, ctx, onClose }: { type: "task" | "ncr" |
   const eyebrow = `${record.ref} · ${type === "task" ? tr("Task") : type === "ncr" ? tr("Non-conformity") : (record as ServiceRequest).kind}`
   return (
     <Panel title={title} eyebrow={eyebrow} onClose={onClose} wide>
-      <div className="eng-tabs" role="tablist">
-        {tabs.filter(([k, n]) => n === null || n > 0 || k === "Timeline").map(([k, n]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "active" : ""} onClick={() => setTab(k)}>{tr(label[k])}{n ? <b>{n}</b> : null}</button>
-        ))}
-      </div>
+      <UITabs value={tab} onChange={setTab} items={tabs.filter(([k, n]) => n === null || n > 0 || k === "Timeline").map(([k, n]) => ({ key: k, label: label[k], count: n || undefined }))} />
       {tab === "Summary" && (type === "task" ? <TaskSummary task={record as Task} ctx={ctx} /> : type === "ncr" ? <NcrSummary ncr={record as Ncr} ctx={ctx} orders={requests} /> : <RequestSummary sr={record as ServiceRequest} ctx={ctx} />)}
       {tab === "Tasks" && <TaskTable db={db} tasks={tasks} onOpen={(x) => open("task", x)} />}
       {tab === "Forms" && form && <FormLink rec={form} />}

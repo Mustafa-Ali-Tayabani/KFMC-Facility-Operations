@@ -1,3 +1,4 @@
+import UITabs, { useTabParam } from "./ui/Tabs"
 import { toneOf } from "./ui/status"
 import { PendingBadge } from "./ui"
 /**
@@ -162,16 +163,9 @@ function Pending({ text = "Pending KFMC confirmation" }: { text?: string }) {
   // The only custom text is the sample-menu note: say what is pending, then the badge (A7).
   return text === "Pending KFMC confirmation" ? <PendingBadge /> : <span className="ui-pending-line">{tr("Sample menu")} <PendingBadge what={tr("Menu")} /></span>
 }
-function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [T, string, number?][] }) {
-  return (
-    <div className="forms-tabs" role="tablist">
-      {items.map(([k, l, n]) => (
-        <button key={k} role="tab" aria-selected={value === k} className={value === k ? "active" : ""} onClick={() => onChange(k)}>
-          {tr(l)}{n ? ` · ${n}` : ""}
-        </button>
-      ))}
-    </div>
-  )
+/** Page sections use the shared line tabs; the active section is kept in the URL (#Page?tab=…). */
+function Tabs<T extends string>({ value, onChange, items, variant = "line" }: { value: T; onChange: (v: T) => void; items: [T, string, number?][]; variant?: "line" | "segmented" }) {
+  return <UITabs variant={variant} value={value} onChange={onChange} items={items} />
 }
 function NoOperation({ ctx }: { ctx: Ctx }) {
   return (
@@ -182,7 +176,7 @@ function NoOperation({ ctx }: { ctx: Ctx }) {
 }
 const meals = (op?: Operation): Meal[] => (op ? op.sessions.map((s) => s.meal) : MEALS)
 function MealTabs({ op, meal, setMeal, count }: { op?: Operation; meal: Meal; setMeal: (m: Meal) => void; count?: (m: Meal) => number }) {
-  return <Tabs value={meal} onChange={setMeal} items={meals(op).map((m) => [m, m, count?.(m)] as [Meal, string, number?])} />
+  return <Tabs variant="segmented" value={meal} onChange={setMeal} items={meals(op).map((m) => [m, m, count?.(m)] as [Meal, string, number?])} />
 }
 const defaultMeal = (op?: Operation): Meal => {
   const h = new Date().getHours()
@@ -307,10 +301,7 @@ export function DailyOperationView(ctx: Ctx) {
               </p>
             )}
             {s.dishDemand && s.demand.length > 0 && (
-              <div className="forms-tabs ct-viewtabs">
-                <button className={!byDish ? "active" : ""} onClick={() => setView({ ...view, [s.meal]: "diet" })}>{tr("By diet")}</button>
-                <button className={byDish ? "active" : ""} onClick={() => setView({ ...view, [s.meal]: "dish" })}>{tr("By dish")}</button>
-              </div>
+              <UITabs variant="segmented" label="Demand view" value={byDish ? "dish" : "diet"} onChange={(v) => setView({ ...view, [s.meal]: v })} items={[["diet", "By diet"], ["dish", "By dish"]]} />
             )}
             {byDish && s.dishDemand && (
               <div className="forms-table-wrap"><table className="hs-table ct-demand">
@@ -591,7 +582,7 @@ function BatchPanel({ ctx, batch: b, records, onClose }: { ctx: Ctx; batch: Batc
 /* ───────────── Trays & Distribution ───────────── */
 export function TraysView(ctx: Ctx) {
   const formulaRole = ctx.role === FORMULA_ROOM
-  const [tab, setTab] = useState<"trays" | "formula">(() => (sessionStorage.getItem("kfmc-trays-tab") as "formula" | null) || (formulaRole ? "formula" : "trays"))
+  const [tab, setTab] = useTabParam(["trays", "formula"] as const, (sessionStorage.getItem("kfmc-trays-tab") as "formula" | null) || (formulaRole ? "formula" : "trays"))
   useEffect(() => sessionStorage.removeItem("kfmc-trays-tab"), [])
   if (formulaRole) return <FormulaFeeds ctx={ctx} />
   return (
@@ -811,7 +802,7 @@ export function MenuRoundView(ctx: Ctx) {
   return <div className="hs-dash"><SelectionWorklist ctx={ctx} legacy={(meal) => <SelectiveMenu ctx={ctx} meal={meal} />} /></div>
 }
 export function PatientsView(ctx: Ctx) {
-  const [tab, setTab] = useState<"orders" | "menu" | "manual">(ctx.role === FOOD_SERVER ? "menu" : "orders")
+  const [tab, setTab] = useTabParam(["orders", "menu", "manual"] as const, ctx.role === FOOD_SERVER ? "menu" : "orders")
   return (
     <div className="hs-dash">
       <Tabs value={tab} onChange={setTab} items={[["orders", "Diet orders"], ["menu", "Selective menu"], ["manual", "Diet manual"]]} />
@@ -1008,7 +999,7 @@ function DietManual() {
 
 /* ───────────── Menus & Recipes ───────────── */
 export function MenusView(ctx: Ctx) {
-  const [tab, setTab] = useState<"options" | "cycle">("options")
+  const [tab, setTab] = useTabParam(["options", "cycle"] as const, "options")
   return (
     <div className="hs-dash">
       <Tabs value={tab} onChange={setTab} items={[["options", "Menu options"], ["cycle", "Cycle menu & recipes"]]} />
@@ -1068,7 +1059,7 @@ function CycleAndRecipes() {
 export function StoresView(ctx: Ctx) {
   const cat = useCatering()
   const engine = useEngine()
-  const [tab, setTab] = useState<"stock" | "receive" | "moves" | "exceptions" | "reorder">(() => (sessionStorage.getItem("kfmc-stores-tab") as "receive" | "reorder" | null) || "stock")
+  const [tab, setTab] = useTabParam(["stock", "receive", "moves", "exceptions", "reorder"] as const, (sessionStorage.getItem("kfmc-stores-tab") as "receive" | "reorder" | null) || "stock")
   useEffect(() => sessionStorage.removeItem("kfmc-stores-tab"), [])
   const low = belowMinimum(cat).length
   const [loc, setLoc] = useState("All")

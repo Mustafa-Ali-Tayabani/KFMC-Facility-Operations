@@ -7,6 +7,7 @@ import { PendingBadge, RowMenu } from "./ui"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import Icon from "./Icon"
 import Select from "./Select"
+import { VerticalTabs } from "./ui/Tabs"
 import { getLang, t as tr } from "./i18n"
 import { PanelShell } from "./HousingExtras"
 import { can } from "./permissions"
@@ -196,9 +197,10 @@ export function MasterDataScreen({ ctx }: { ctx: Ctx }) {
   const tabs = useMemo(() => TABS.filter(([k]) => can(ctx.role, "view", `ss.${k}`)), [ctx.role])
   return (
     <div className="hs-dash">
-      <div className="forms-tabs">{tabs.map(([k, l]) => <button key={k} className={tab === k ? "active" : ""} onClick={() => pick(k)}>{tr(l)}</button>)}</div>
-      <p className="ops-muted md-elsewhere">{tr("Also kept on their own pages")}: {ELSEWHERE.map(([page, label], i) => <span key={page}>{i > 0 && " · "}<button className="hs-link" onClick={() => ctx.onNavigate(page)}>{tr(label)}</button></span>)}</p>
-      <MasterTable key={tab} ctx={ctx} entity={tabs.some(([k]) => k === tab) ? tab : "prices"} />
+      <VerticalTabs label="Master data" value={tab} onChange={pick} items={tabs}>
+        <p className="ops-muted md-elsewhere">{tr("Also kept on their own pages")}: {ELSEWHERE.map(([page, label], i) => <span key={page}>{i > 0 && " · "}<button className="hs-link" onClick={() => ctx.onNavigate(page)}>{tr(label)}</button></span>)}</p>
+        <MasterTable key={tab} ctx={ctx} entity={tabs.some(([k]) => k === tab) ? tab : "prices"} />
+      </VerticalTabs>
     </div>
   )
 }

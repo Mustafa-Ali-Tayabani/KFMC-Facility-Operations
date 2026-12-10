@@ -1,3 +1,4 @@
+import UITabs from "./ui/Tabs"
 /**
  * Settings → Forms (form administration): templates list, form editor with revisions,
  * new-form patterns, disable / enable, and the forms × roles access matrix.
@@ -81,10 +82,7 @@ export default function FormAdmin({ dept, role, person, onToast }: Props) {
 
   return (
     <section className="fa">
-      <div className="forms-tabs">
-        <button className={tab === "forms" ? "active" : ""} onClick={() => setTab("forms")}>{tr("Form templates")}</button>
-        <button className={tab === "access" ? "active" : ""} onClick={() => setTab("access")}>{tr("Access")}</button>
-      </div>
+      <UITabs value={tab} onChange={setTab} items={[["forms", "Form templates"], ["access", "Access"]]} />
       {tab === "forms" ? (
         <TemplateList db={db} defs={defs} onOpen={(d) => setEditing({ def: d, isNew: false })} onNew={() => setPicking(true)} />
       ) : (
@@ -349,11 +347,7 @@ function DefEditor({ db, dept, def, isNew, person, onClose, onCommit }: { db: Fo
         </div>
         {!isNew && (def.disabled ? <button onClick={enable}>{tr("Enable form")}</button> : <button className="fa-danger" onClick={() => setDisableOpen(true)}>{tr("Disable form…")}</button>)}
       </header>
-      <div className="forms-tabs">
-        {([["details", "Details"], ["fields", "Fields"], ["limits", "Limits text"], ["chain", "Sign-off chain"], ["arabic", "Arabic labels"], ["preview", "Preview"], ...(isNew ? [] : [["history", "History"]])] as [EdTab, string][]).map(([k, l]) => (
-          <button key={k} className={tab === k ? "active" : ""} onClick={() => { setTab(k); if (k === "preview") setPreviewRec(previewRecord) }}>{l}</button>
-        ))}
-      </div>
+      <UITabs value={tab} onChange={(k) => { setTab(k); if (k === "preview") setPreviewRec(previewRecord) }} items={[["details", "Details"], ["fields", "Fields"], ["limits", "Limits text"], ["chain", "Sign-off chain"], ["arabic", "Arabic labels"], ["preview", "Preview"], ...(isNew ? [] : [["history", "History"]])] as [EdTab, string][]} />
 
       {tab === "details" && <DetailsTab t={t} setT={setT} due={due} setDue={setDue} />}
       {tab === "fields" && <FieldsTab t={t} setT={setT} />}

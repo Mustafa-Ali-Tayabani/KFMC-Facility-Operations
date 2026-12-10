@@ -1,3 +1,4 @@
+import UITabs from "./ui/Tabs"
 /**
  * Monthly catering extract (المستخلص الشهري) for contract 16019447, modelled on the
  * client's 15-sheet workbook: daily meal counts per hospital, contract prices, utilities,
@@ -356,9 +357,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
           <div key={l} className="ops-panel fn-metric"><small>{l}</small><strong>{v}</strong><b>{n}</b></div>
         ))}
       </div>
-      <div className="forms-tabs">
-        {tabs.map(([k, l]) => <button key={k} className={tab === k ? "active" : ""} onClick={() => setTab(k)}>{l}</button>)}
-      </div>
+      <UITabs value={tab} onChange={setTab} items={tabs.map(([k, l]) => [k, l] as [typeof k, string])} />
 
       {tab === "certificate" && (
         <>

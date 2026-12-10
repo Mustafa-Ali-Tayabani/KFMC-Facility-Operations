@@ -1,3 +1,4 @@
+import UITabs, { VerticalTabs } from "./ui/Tabs"
 import { PendingBadge, RowMenu } from "./ui"
 /**
  * Housing screens and parts added by the fix & enhancement brief: inspections (B), make-ready (A),
@@ -224,11 +225,7 @@ export function UnitWorkView({ db, actor, onSave, onOpenRequest }: { db: Housing
   const unit = db.units.find((u) => u.id === open)
   return (
     <div className="ops-panel hs-flush">
-      <div className="forms-tabs">
-        <button className={tab === "mr" ? "active" : ""} onClick={() => setTab("mr")}>Make-ready · {mr.length}</button>
-        <button className={tab === "co" ? "active" : ""} onClick={() => setTab("co")}>Check-out inspections · {co.length}</button>
-        <button className={tab === "evac" ? "active" : ""} onClick={() => setTab("evac")}>Evacuation inspections (8.3) · {evac.length}</button>
-      </div>
+      <UITabs value={tab} onChange={setTab} items={[["mr", "Make-ready", mr.length], ["co", "Check-out inspections", co.length], ["evac", "Evacuation inspections (8.3)", evac.length]]} />
       <div className="forms-list">
         {tab === "mr" && mr.map((u) => {
           const late = daysSince(u.makeReady!.started) > (db.settings.sla.makeready || 3) + 1
@@ -654,9 +651,7 @@ export function SettingsView({ db, actor, onSave }: { db: HousingDb; actor: Acto
   return (
     <div className="ops-panel">
       <div className="hs-outcome warn"><PendingBadge /><span>Sample rules, targets, holidays and prices. KFMC Housing Administration confirms the real values.</span></div>
-      <div className="forms-tabs">
-        {([["rules", "Eligibility rules"], ["sla", "Stage targets (SLA)"], ["holidays", "Holidays"], ["prices", "Damage price list"]] as const).map(([k, l]) => <button key={k} className={tab === k ? "active" : ""} onClick={() => setTab(k)}>{l}</button>)}
-      </div>
+      <VerticalTabs label="Rules & settings" value={tab} onChange={setTab} items={[{ key: "rules", label: "Eligibility rules", count: s.rules.length }, { key: "sla", label: "Stage targets (SLA)" }, { key: "holidays", label: "Holidays" }, { key: "prices", label: "Damage price list" }]}>
       {tab === "rules" && (
         <>
           <p className="ops-muted">A resident may get the union of the unit kinds of every active rule that matches them. Hard rules always apply: capacity ≥ family size, Single Female buildings for women only, family buildings for married residents. The Planning Unit Head's picker only lists units that pass; only the HPRR Dept. Chairperson can override, with a logged reason.</p>
@@ -720,6 +715,7 @@ export function SettingsView({ db, actor, onSave }: { db: HousingDb; actor: Acto
       )}
       <ErrorLine text={error} />
       {edit && <footer className="hs-foot"><button disabled={!dirty} onClick={() => setS(db.settings)}>Discard</button><button className="ops-primary" disabled={!dirty} onClick={() => apply(saveSettings(db, actor, s, tab === "rules" ? "Eligibility rules" : tab === "sla" ? "Stage targets" : tab === "holidays" ? "Holidays" : "Damage price list"))}>Save changes</button></footer>}
+      </VerticalTabs>
       {!edit && <p className="ops-muted">Read only — the Planning Unit Head and the Housing Admin. Chairperson maintain these settings.</p>}
     </div>
   )

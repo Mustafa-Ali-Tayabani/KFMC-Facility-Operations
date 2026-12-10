@@ -28,7 +28,13 @@ export function SideNav({ groups, active, onSelect, labelOf, iconOf, badgeOf, ba
   const toggle = (label: string) => { const next = { ...closed, [label]: !closed[label] }; setClosed(next); write("kfmc-ui-nav", next) }
   // The active item is always visible, never hidden behind the user card (polish A3).
   const navRef = useRef<HTMLElement>(null)
-  useEffect(() => { navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: "center" }) }, [active])
+  // Centre the active item inside the nav only; scrollIntoView would also scroll the page.
+  useEffect(() => {
+    const nav = navRef.current, el = nav?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!nav || !el) return
+    const n = nav.getBoundingClientRect(), e = el.getBoundingClientRect()
+    nav.scrollTop += e.top - n.top - (n.height - e.height) / 2
+  }, [active])
   return (
     <>
       <button type="button" className="ui-rail-toggle" aria-label={rail ? tr("Expand menu") : tr("Collapse menu")} title={rail ? tr("Expand menu") : tr("Collapse menu")} onClick={onToggleRail}><Icon name={rail ? "expand" : "collapse"} size={18} /></button>

@@ -117,3 +117,77 @@ This is a visual change only. Routes, roles, menu items, workflows, data rules a
   - Drawers sat under the sticky top bar; they now sit above it.
   - Tab rows inside drawers collapsed to 1px; they keep their height now.
   - Dates no longer break across lines.
+
+## Round 3 (part 3): one tab system
+
+- **One component, `src/ui/Tabs.tsx`, with three variants:**
+  - **Line:** 44px white header, a straight 3px indicator that slides to the active tab, and a count badge.
+  - **Segmented:** canvas track with a white active pill, for view switches.
+  - **Vertical (`VerticalTabs`):** a 220px list with a 3px active bar, used for Master Data and Rules & Settings.
+- **Behaviour:**
+  - arrow keys, Home and End move between tabs, mirrored in Arabic;
+  - ARIA tablist and tab roles;
+  - overflow scrolls with fades and arrows, and the active tab scrolls into view inside its row only.
+- **URL:** `useTabParam` keeps the active tab in the address (for example `#Stores%20%26%20Inventory?tab=reorder`), so a refresh or shared link opens the same tab.
+- **Migrated:**
+  - **Catering:** stores, menus, trays and meals.
+  - **Forms:** forms and form admin.
+  - **Housing:** requests drawer, unit drawer, make-ready, units table/grid, Rules & Settings.
+  - **Support:** Monthly Extract, Master Data, record panels.
+  - **Housekeeping:** Room Readiness, Task Board view switch, Shift Planning views, Shift Handover, Issue/Receive stock.
+- **Filter chips stay chips:** outline pill; the active chip is filled blue.
+- **Fixes:**
+  - Pages no longer jump down on load. The sidebar's active-item scroll used `scrollIntoView`, which also scrolled the window; it now scrolls the nav only.
+  - Arabic for "Marital · gender".
+- **Mobile page titles:** wrap to 2 lines instead of an ellipsis. On phones the description line is hidden.
+- **Arabic "New task":** translated as one phrase ("مهمة جديدة") instead of word by word.
+
+## Round 3: Calendar redesign (`src/CalendarView.tsx`)
+
+- **One calendar for every role and department.** Housing roles now have it in their menu too; Residents do not.
+  - **Data sources:** engine tasks (form tasks show as checklists), PPM, catering days, discharges, housing move-ins and month end.
+  - **New sources:** the Housekeeping Task Board and checklist assignments, and the housing holiday list.
+- **Header:**
+  - Today, ‹ › and the range title, plus a Day / Week / Month / Agenda segmented switch.
+  - Search (focus with `/`), `.ics` export and Print / PDF.
+  - View and date are kept in the URL (`#Calendar?view=week&date=2026-12-17`).
+- **Left rail (260px):**
+  - "My day" briefing: overdue, due soon, done, and the next item.
+  - Mini month with load dots.
+  - Scope (Mine / My team / All, plus a department filter under All).
+  - Type filters with colour swatches and counts, and status chips.
+  - Toggles for Collapse repeats, Hijri dates (Umm al-Qura) and the workload heatmap.
+  - Preferences are saved per role.
+- **Week:**
+  - 05:00–24:00 grid, scrolled to now, with a red now-line.
+  - Fri/Sat tinted; the week starts on Sunday.
+  - All-day row of chips with "+N more".
+  - Overlapping cards sit side by side (2 in Week, 3 in Day), then a "+N" pill that opens the day.
+- **Event cards:**
+  - White, 10px radius, 4px type-colour bar, time and status icon, short title of at most 2 lines.
+  - Height follows duration (minimum 28px); short cards put the time and title on one line.
+  - **Status:** overdue shows a red dot and red time; due soon is amber; in progress is a half circle; done is a green check at 60% opacity; returned shows ↺.
+  - Repeats on one day become one "×N" card.
+- **Day:**
+  - The grid plus a side list grouped Overdue / Now / Later / Done.
+  - Housekeeping leads open on Day view by default.
+- **Month:** cells at least 120px with 3 chips plus "+N". Today is tinted and overdue days get a red dot. Optional workload heatmap.
+- **Agenda:** the mobile default. Sticky day headers, empty days skipped. Swipe left marks your own task done; swipe right opens it.
+- **Popover (360px; bottom sheet on mobile):**
+  - Shows details, with Open, Start, Mark done and Reschedule.
+  - The ⋯ menu has Copy link and Download .ics.
+- **Reschedule:**
+  - Only the task owner can move a task, by dragging it or with Reschedule.
+  - The reason is required and is written to the audit log ("Rescheduled", from → to).
+  - Overlaps with your other items are flagged.
+  - Board-owned items are locked and show a not-allowed cursor.
+- **New task:** click an empty slot (or tap + on mobile).
+- **Keyboard:** T, ← / → (mirrored in Arabic), D / W / M / A, `/`, Esc.
+- **Live updates:** the calendar refreshes from engine changes, the storage event and a once-a-minute clock.
+- **Offline note:** shown when the browser is offline.
+- **Arabic:** mirrored layout, `ar-SA` Gregorian month names and Hijri dates. Every new string has a key.
+- **Sidebar checks** (already met; re-verified across 8 roles at 1366×900 and 1366×768):
+  - exactly one active item;
+  - no focus ring after a mouse click;
+  - the last section label and item sit fully above the 16px fade.
+- **Not built yet:** Ramadan mode, shift and leave overlay, swap requests, a recurring-series editor, coverage check, supervisor resource lanes and reminders. They need shift and leave data; they will be added with the Round 3 demo data.

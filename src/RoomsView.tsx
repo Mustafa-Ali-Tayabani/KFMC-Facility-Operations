@@ -1,3 +1,4 @@
+import UITabs from "./ui/Tabs"
 import { PendingBadge } from "./ui"
 /**
  * Room Readiness (package 5): room board by ward, simulated discharge / admission, terminal
@@ -47,9 +48,7 @@ export default function RoomsView(ctx: Ctx) {
         <Metric label={tr("Awaiting verification")} value={count(["Cleaned – awaiting verification", "Verified – awaiting nurse"])} note={tr("Supervisor check or nurse confirmation")} icon="shield" active={filter === "Cleaned – awaiting verification"} onClick={() => setFilter(filter === "Cleaned – awaiting verification" ? "All" : "Cleaned – awaiting verification")} />
         <Metric label={tr("Ready")} value={count(["Ready"])} note={done.length ? `${tr("Discharge to ready")}: ${duration(avg)}` : tr("Confirmed ready for the next patient")} icon="check" active={filter === "Ready"} onClick={() => setFilter(filter === "Ready" ? "All" : "Ready")} />
       </div>
-      <div className="forms-tabs" role="tablist">
-        {([["rooms", "Rooms"], ["register", "Area register"], ["log", "Discharges"]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "active" : ""} onClick={() => setTab(k)}>{tr(l)}{k === "log" && rooms.events.length ? ` · ${rooms.events.length}` : ""}</button>)}
-      </div>
+      <UITabs value={tab} onChange={setTab} items={[["rooms", "Rooms"], ["register", "Area register"], ["log", "Discharges"]]} />
       <p className="ops-muted">{tr("Discharge and admission are simulated events — no HIS / ADT integration.")} {tr("Risk levels, cleaning times and the UV rule")}: <PendingBadge /></p>
       {tab === "rooms" && AREAS.filter((a) => a.risk !== "Public").map((a) => {
         const list = rooms.rooms.filter((r) => r.ward === a.ward && (filter === "All" || status(r) === filter || (filter === "Discharged – cleaning pending" && status(r) === "Cleaning in progress") || (filter === "Cleaned – awaiting verification" && status(r) === "Verified – awaiting nurse"))).sort((x, y) => x.id.localeCompare(y.id))

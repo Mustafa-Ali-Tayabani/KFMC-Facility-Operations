@@ -1,3 +1,4 @@
+import UITabs from "./ui/Tabs"
 import { useMemo, useState } from "react"
 import Icon from "./Icon"
 import Deployment from "./Deployment"
@@ -324,32 +325,12 @@ export default function ShiftPlanning({
       </section>
 
       <section className="planning-viewbar">
-        <div>
-          <button
-            className={view === "board" ? "selected" : ""}
-            onClick={() => setView("board")}
-          >
-            <Icon name="grid" size={16} /> Drag & drop
-          </button>
-          <button
-            className={view === "blueprint" ? "selected" : ""}
-            onClick={() => setView("blueprint")}
-          >
-            <Icon name="monitor" size={16} /> Blueprint
-          </button>
-          <button
-            className={view === "zones" ? "selected" : ""}
-            onClick={() => setView("zones")}
-          >
-            <Icon name="building" size={16} /> Zone coverage
-          </button>
-          <button
-            className={view === "employees" ? "selected" : ""}
-            onClick={() => setView("employees")}
-          >
-            <Icon name="people" size={16} /> Employee timeline
-          </button>
-        </div>
+        <UITabs variant="segmented" label="Planning view" value={view} onChange={setView} items={[
+          { key: "board", label: "Drag & drop", icon: "grid" },
+          { key: "blueprint", label: "Blueprint", icon: "monitor" },
+          { key: "zones", label: "Zone coverage", icon: "building" },
+          { key: "employees", label: "Employee timeline", icon: "people" },
+        ]} />
         <span>
           <i /> Changes notify handheld workers after publication
         </span>

@@ -1,3 +1,4 @@
+import UITabs from "./ui/Tabs"
 import "./i18n-housing"
 import { toneOf } from "./ui/status"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
@@ -323,7 +324,7 @@ function UnitPanel({ db, unit, actor, onSave, onClose, onOpenResident }: { db: H
   const holder = db.requests.find((q) => q.status === "In progress" && (q.planUnitId === unit.id || q.assignment?.unitId === unit.id))
   return (
     <Panel title={name} eyebrow="Housing unit" onClose={onClose}>
-      <div className="forms-tabs">{(["Details", "History", "Inspections"] as const).map((t) => <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>{t}{t === "Inspections" ? ` · ${insps.length}` : ""}</button>)}</div>
+      <UITabs value={tab} onChange={setTab} items={[["Details", "Details"], ["History", "History"], ["Inspections", "Inspections", insps.length]]} />
       {tab === "Details" && (
         <>
           <dl className="hs-dl">
@@ -484,7 +485,7 @@ export function ResidentPanel({ db, residentId, actor, onClose, onEdit, onSave }
         {onEdit && state !== "Exited" && <button className="hs-person-more" onClick={() => onEdit(r.id)}>Edit resident</button>}
       </div>
       <ResidentCard r={r} />
-      <div className="forms-tabs">{(["Overview", "Documents", "History"] as const).map((t) => <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>{t}</button>)}</div>
+      <UITabs value={tab} onChange={setTab} items={(["Overview", "Documents", "History"] as const).map((t) => [t, t] as [typeof t, string])} />
       {tab === "Overview" && (
         <>
           <div className="hs-rp-stats">
@@ -669,10 +670,7 @@ export function MovementsView({ db, actor, onSave }: { db: HousingDb; actor: Act
   const sent = db.movements.filter((m) => m.sentToHR).sort((a, b) => (b.sentToHR || "").localeCompare(a.sentToHR || ""))
   return (
     <div className="ops-panel hs-flush">
-      <div className="forms-tabs">
-        <button className={tab === "register" ? "active" : ""} onClick={() => setTab("register")}>Arrival &amp; relocation register</button>
-        <button className={tab === "hr" ? "active" : ""} onClick={() => setTab("hr")}>Names sent to HR · {sent.length}</button>
-      </div>
+      <UITabs value={tab} onChange={setTab} items={[["register", "Arrival & relocation register"], ["hr", "Names sent to HR", sent.length]]} />
       {tab === "register" ? (
         <>
           <div className="forms-toolbar hs-mv-toolbar">
@@ -1155,7 +1153,7 @@ function RequestPanel({ db, q, actor, canAct, onClose, onSave, onSwitch }: { db:
   return (
     <Panel title={`${q.kind} request · ${r.name}`} eyebrow={`${q.ref} · ${stages[0].form}`} onClose={onClose}>
       <ResidentCard r={r} limited={role === R_MAINT} />
-      <div className="forms-tabs">{(["Workflow", "History", "Print"] as const).map((t) => <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>{t === "Print" ? "Print / PDF" : t}</button>)}</div>
+      <UITabs value={tab} onChange={setTab} items={(["Workflow", "History", "Print"] as const).map((t) => [t, t === "Print" ? "Print / PDF" : t] as [typeof t, string])} />
       {tab === "History" && <AuditTable rows={db.audit.filter((a) => a.entityId === q.id || a.ref === q.ref)} />}
       {tab === "Print" && <div className="hx-print-list-btns">{printDocs(db, q).map((d) => <PrintButton key={d.no} doc={d} />)}<p className="ops-muted">Bilingual layout with the KFMC header, signatures and dates, as on the paper forms. Choose “Save as PDF” in the print dialog.</p></div>}
       {tab === "Workflow" && (

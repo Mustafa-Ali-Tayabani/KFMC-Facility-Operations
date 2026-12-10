@@ -40,7 +40,8 @@ import { redList } from "./ss-data"
 import { resetDemo, AuditLogView, CorrectiveActionsView, DemoBanner, EngineBell, useRoleNeeds, MyWorkOrders, MyApprovalsView, MyTasksView, ServiceDeskView, collectApprovals, hasApprovals, hasTasks, type Ctx } from "./SharedViews"
 import { OPEN_EVENT, OPEN_KEY, isOverdue, ncrOpen, taskDone, useEngine, type EngineDept, type OpenTarget } from "./engine"
 import { templateById } from "./forms-data"
-import { CalendarView, ComplianceView, ContractorsView, ExecutiveDashboard, GlobalSearch } from "./GlobalViews"
+import { ComplianceView, ContractorsView, ExecutiveDashboard, GlobalSearch } from "./GlobalViews"
+import CalendarView from "./CalendarView"
 import { CateringReport, DailyOperationView, EquipmentRegister, MenuRoundView, MenusView, MonitoringCentre, PatientsView, ProductionBoard, StoresView, TraysView } from "./CateringViews"
 import { MyWardView, TodayView } from "./TodayViews"
 import { demoMode } from "./ss-config"
@@ -153,7 +154,8 @@ function foodNav(role: string): { label: string; items: string[] }[] {
 
 function navFor(dept: Props["dept"], role: string): { label: string; items: string[] }[] {
   // Housing: built from the permission matrix — a role never sees a screen it can't use.
-  if (dept === "housing") return housingNav(role)
+  // Calendar is for every role but Residents (Round 3); it sits next to the first group's home item.
+  if (dept === "housing") return housingNav(role).map((g, i) => (i === 0 && role !== "Resident" && !g.items.includes("Calendar") ? { ...g, items: [...g.items.slice(0, 1), "Calendar", ...g.items.slice(1)] } : g))
   if (dept === "food") return foodNav(role)
   if (dept === "executive") { const sup = supportNav(role); if (sup) return sup }
   const ss = ssNav(role)

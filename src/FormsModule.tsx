@@ -1,3 +1,4 @@
+import UITabs from "./ui/Tabs"
 import { PrintButton, type PrintDoc } from "./HousingExtras"
 import { toneOf } from "./ui/status"
 import { formArDefault } from "./i18n"
@@ -385,13 +386,7 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
   const activeTab = tabs.some(([k]) => k === tab) ? tab : tabs[0][0]
   return (
     <section className={`forms-module ${mobile ? "is-mobile" : ""}`}>
-      <div className="forms-tabs" role="tablist">
-        {tabs.map(([key, label]) => (
-          <button key={key} role="tab" aria-selected={activeTab === key} className={activeTab === key ? "active" : ""} onClick={() => setTab(key)}>
-            {label}
-          </button>
-        ))}
-      </div>
+      <UITabs value={activeTab} onChange={setTab} items={tabs.map(([key, label]) => [key, label] as [typeof key, string])} />
 
       {activeTab === "today" && <TodayView slots={slots} onOpen={openSlot} />}
 

@@ -8,14 +8,16 @@ import { useEffect, useRef, useState } from "react"
  * - A deep link to a page this role can't open lands on home and reports `denied`.
  */
 export function useHashPage(allowed: (page: string) => boolean, home: () => string, alias: (page: string) => string = (p) => p, initial?: () => string | undefined) {
-  const read = () => alias(decodeURIComponent(window.location.hash.slice(1)))
+  const read = () => alias(decodeURIComponent(window.location.hash.slice(1).split("?")[0]))
   const [denied, setDenied] = useState(() => { const h = read(); return h && !allowed(h) ? h : "" })
   const [active, setActiveState] = useState(() => { const forced = initial?.(); if (forced) return forced; const h = read(); return h && allowed(h) ? h : home() })
   const first = useRef(true)
 
   useEffect(() => {
     const url = `#${encodeURIComponent(active)}`
-    if (first.current || window.location.hash === url) window.history.replaceState(null, "", url)
+    const [page, query] = window.location.hash.split("?")
+    // Same page (first load or refresh): keep its ?tab= so the active tab survives.
+    if (first.current || page === url) window.history.replaceState(null, "", page === url && query ? `${url}?${query}` : url)
     else window.history.pushState(null, "", url)
     first.current = false
   }, [active])

@@ -1,3 +1,4 @@
+import UITabs from "./ui/Tabs"
 import { toneOf } from "./ui/status"
 import { useState } from "react"
 import Icon from "./Icon"
@@ -62,14 +63,7 @@ export function WorkloadView({ db, onOpenTask }: { db: Database; onOpenTask: (ta
       <section className="workload-table">
         <header>
           <h2>Workload by employee</h2>
-          <div className="issue-tabs">
-            <button className={sort === "load" ? "selected" : ""} onClick={() => setSort("load")}>
-              Highest load
-            </button>
-            <button className={sort === "name" ? "selected" : ""} onClick={() => setSort("name")}>
-              Name
-            </button>
-          </div>
+          <UITabs variant="segmented" label="Sort" value={sort} onChange={setSort} items={[["load", "Highest load"], ["name", "Name"]]} />
         </header>
         {rows.map((row) => (
           <div key={row.person.id} className="workload-row-wrap">
@@ -226,19 +220,7 @@ export function HandoverFlow({ db, role, me, worker, onCommit, onOpen }: Handove
   const current = steps[step]
   return (
     <div className="handover-flow">
-      <div className="issue-tabs handover-tabs">
-        <button className={tab === "outgoing" ? "selected" : ""} onClick={() => setTab("outgoing")}>
-          Hand over my shift
-        </button>
-        {!worker && (
-          <button className={tab === "incoming" ? "selected" : ""} onClick={() => setTab("incoming")}>
-            Incoming {incoming.length > 0 && <b>{incoming.length}</b>}
-          </button>
-        )}
-        <button className={tab === "history" ? "selected" : ""} onClick={() => setTab("history")}>
-          History
-        </button>
-      </div>
+      <UITabs value={tab} onChange={setTab} items={[["outgoing", "Hand over my shift"], ...(!worker ? [["incoming", "Incoming", incoming.length] as ["incoming", string, number]] : []), ["history", "History"]]} />
 
       {tab === "outgoing" && (
         <section className="handover-card">

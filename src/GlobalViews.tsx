@@ -105,60 +105,6 @@ export function GlobalSearch({ role, dept, onNavigate }: { role: string; dept: E
   )
 }
 
-/* ───────────── Calendar ───────────── */
-type Ev = { date: string; time?: string; text: string; kind: "task" | "ppm" | "catering" | "discharge" | "housing" | "contract"; done?: boolean; late?: boolean; open?: () => void }
-/** Local calendar date (toISOString would shift the day in Riyadh time). */
-const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
-export function CalendarView(ctx: Ctx) {
-  const engine = useEngine()
-  const [start, setStart] = useState(() => { const d = new Date(); d.setDate(d.getDate() - d.getDay()); return localDay(d) })
-  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(`${start}T00:00:00`); d.setDate(d.getDate() + i); return localDay(d) })
-  const events: Ev[] = useMemo(() => {
-    const out: Ev[] = []
-    engine.tasks.filter((t) => t.role === ctx.role && t.due).forEach((t) => out.push({ date: localDay(new Date(t.due)), time: new Date(t.due).toTimeString().slice(0, 5), text: t.title, kind: "task", done: taskDone(t.status), late: isOverdue(t.due, taskDone(t.status)), open: () => openRecord({ type: "task", id: t.id }) }))
-    const staff = ctx.dept === "food" || ctx.dept === "support"
-    if (staff) {
-      days.filter((d) => Number(d.slice(8, 10)) === 1).forEach((d) => {
-        const wos = engine.requests.filter((r) => r.key.startsWith("ppm:") && r.key.endsWith(`:${d.slice(0, 7)}`))
-        out.push({ date: d, text: `PPM due this week · ${ppmAreas.length} areas · ${wos.filter((r) => r.status === "Closed").length}/${wos.length} work orders closed`, kind: "ppm", done: wos.length > 0 && wos.every((r) => r.status === "Closed"), open: () => ctx.onNavigate("Service Desk") })
-      })
-    }
-    if (ctx.dept === "food" || ctx.dept === "support") loadCatering().operations.forEach((o) => out.push({ date: o.date, text: `${o.ref} · ${o.status}${o.verified ? " · verified" : ""}`, kind: "catering", done: Boolean(o.verified), open: () => ctx.onNavigate(ctx.dept === "food" ? "Daily Operation" : "Catering Report") }))
-    if (ctx.dept === "housekeeping" || ctx.dept === "support") loadRooms().events.forEach((e) => out.push({ date: localDay(new Date(e.at)), time: new Date(e.at).toTimeString().slice(0, 5), text: `${e.ref} · discharge ${e.room}`, kind: "discharge", done: Boolean(e.readyAt), open: ctx.dept === "housekeeping" ? () => openRecord({ type: "operation", id: e.id }) : undefined }))
-    if (ctx.dept === "housing" || ctx.dept === "support") loadHousing().requests.filter((q) => q.assignment?.arrivalDate).forEach((q) => out.push({ date: q.assignment!.arrivalDate, time: q.assignment!.arrivalTime, text: `${q.ref} · move-in ${unitName(loadHousing(), q.assignment!.unitId)}`, kind: "housing", done: q.status === "Completed", open: () => { rememberOpen("request", q.id, "Requests"); ctx.onNavigate(ctx.dept === "housing" ? "Requests" : "Housing") } }))
-    if (extractChain.some((s) => s.roles.includes(ctx.role))) days.filter((d) => { const n = new Date(`${d}T00:00:00`); n.setDate(n.getDate() + 1); return n.getDate() === 1 }).forEach((d) => out.push({ date: d, text: `Month end · catering extract ${d.slice(0, 7)}`, kind: "contract", open: () => ctx.onNavigate("Extract") }))
-    return out
-  }, [engine, ctx.role, ctx.dept, start])
-  const shift = (n: number) => { const d = new Date(`${start}T00:00:00`); d.setDate(d.getDate() + n); setStart(localDay(d)) }
-  const today = localDay(new Date())
-  return (
-    <div className="hs-dash">
-      <div className="forms-toolbar">
-        <button onClick={() => shift(-7)}>{tr("← Previous week")}</button>
-        <strong>{new Date(`${days[0]}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} – {new Date(`${days[6]}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</strong>
-        <button onClick={() => shift(7)}>{tr("Next week →")}</button>
-        <span className="ops-muted">{tr("My tasks, PPM plan, catering days, discharges, move-ins and month end")}</span>
-      </div>
-      <div className="cal-week">
-        {days.map((d) => {
-          const list = events.filter((e) => e.date === d).sort((a, b) => (a.time || "").localeCompare(b.time || ""))
-          return (
-            <section key={d} className={`cal-day ${d === today ? "today" : ""}`}>
-              <header><strong>{new Date(`${d}T00:00:00`).toLocaleDateString("en", { weekday: "short" })}</strong><span>{Number(d.slice(8, 10))}</span></header>
-              {list.slice(0, 14).map((e, i) => (
-                <button key={i} className={`cal-ev ${e.kind} ${e.done ? "done" : ""} ${e.late ? "late" : ""}`} onClick={e.open} disabled={!e.open}>
-                  {e.time && <time>{e.time}</time>}<span>{e.text}</span>
-                </button>
-              ))}
-              {list.length > 14 && <small className="ops-muted">+{list.length - 14} {tr("more")}</small>}
-            </section>
-          )
-        })}
-      </div>
-    </div>
-  )
-}
-
 /* ───────────── Executive dashboard — every number opens its records ───────────── */
 export function ExecutiveDashboard({ ctx }: { ctx: Ctx }) {
   const engine = useEngine()

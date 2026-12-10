@@ -1,3 +1,4 @@
+import { PendingBadge } from "./ui"
 /**
  * Support Services operations screens (build prompt, part 3): the one Support sidebar built from the
  * permission matrix, penalty lines (from rules, findings or by hand) with waivers, and the
@@ -114,7 +115,7 @@ export function PenaltyLinesPanel({ ctx, month }: { ctx: Ctx; month: string }) {
               <td>{l.ref}</td><td>{l.contractId}</td>
               <td>{l.item}<small>{l.log[l.log.length - 1].comment}</small></td>
               <td>{tr(l.source)}{l.ruleCode ? ` · ${l.ruleCode}` : ""}{l.ncrRef ? ` · ${l.ncrRef}` : ""}</td>
-              <td>{sar(l.amount)}{l.basis !== "Confirmed" && <small>{tr("Pending KFMC confirmation")}</small>}</td>
+              <td>{sar(l.amount)}{l.basis !== "Confirmed" && <> <PendingBadge /></>}</td>
               <td><b className={`m-pill ${l.status === "Confirmed" ? "ok" : l.status === "Draft" ? "warn" : ""}`}>{tr(l.status)}</b></td>
               <td className="hs-nowrap">
                 {(l.status === "Draft" || l.status === "Confirmed") && <input placeholder={tr("Reason")} value={reason[l.id] || ""} onChange={(e) => setReason({ ...reason, [l.id]: e.target.value })} />}

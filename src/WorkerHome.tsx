@@ -1,4 +1,5 @@
 import Icon from "./Icon"
+import { isAr, t } from "./i18n"
 import StockUtilization from "./StockUtilization"
 import type { Database, RecordItem } from "./operations-data"
 
@@ -48,8 +49,8 @@ export default function WorkerHome({
     <div className="worker-home">
       <section className="worker-welcome">
         <div>
-          <span className="eyebrow">Tuesday · Morning shift</span>
-          <h1>Good morning, {owner.split(" ")[0]}</h1>
+          <span className="eyebrow">{new Date().toLocaleDateString(isAr() ? "ar-SA-u-ca-gregory-nu-latn" : "en-GB", { weekday: "long" })} · {t("Morning shift")}</span>
+          <h1>{t(new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 17 ? "Good afternoon" : "Good evening")}, {owner.split(" ")[0]}</h1>
           <p>
             {myZones.length
               ? myZones.map((z) => z.title).join(" · ")

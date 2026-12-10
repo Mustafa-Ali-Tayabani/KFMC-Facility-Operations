@@ -15,7 +15,10 @@ import {
   type Actor, type AssignForm,
 } from "./housing-service"
 import Select from "./Select"
-import { KpiCard, StatusBadge } from "./ui"
+import { KpiCard, StatusBadge, fmtDate, PendingBadge } from "./ui"
+
+/** Register codes from the client sheet, shown as words (A5). */
+const regLabel = (code: string) => ({ COMP: "Completed", CAN: "Cancelled" } as Record<string, string>)[code] || code
 import ChartCard from "./ui/Charts"
 import { isAr, t as tr } from "./i18n"
 import {
@@ -523,7 +526,7 @@ export function ResidentPanel({ db, residentId, actor, onClose, onEdit, onSave }
             {moves.length ? moves.map((m) => (
               <div key={m.id} className="hs-rp-line">
                 <span><strong>{m.type}</strong><small>{m.from} → {m.to}{m.refNo ? ` · REF# ${m.refNo}` : ""}{m.workOrder ? ` · WO ${m.workOrder}` : ""}</small></span>
-                <span className="hs-rp-right"><small>{day(m.date)}</small>{m.status && <b className={`m-pill ${m.status === "COMP" ? "ok" : m.status === "Pending" ? "warn" : "bad"}`}>{m.status}</b>}<small className={`m-pill ${hrTone(hrState(m))}`}>HR: {hrState(m)}</small></span>
+                <span className="hs-rp-right"><small>{day(m.date)}</small>{m.status && <StatusBadge status={regLabel(m.status)} />}<small className={`m-pill ${hrTone(hrState(m))}`}>HR: {hrState(m)}</small></span>
               </div>
             )) : <p className="ops-muted">No movements recorded.</p>}
           </section>
@@ -629,14 +632,14 @@ function MovementTable({ db, rows, register, actor, onSave, onOpenResident, onUn
                     <td>
                       {editable && !locked ? (
                         <Select className="hs-inline-select" value={m.status || "Pending"} onChange={(e) => apply(editMovement(db, actor!, m.id, { status: e.target.value as RegisterStatus }))}>
-                          {(["COMP", "Pending", "CAN", "Cannot accommodate"] as RegisterStatus[]).map((x) => <option key={x}>{x}</option>)}
+                          {(["COMP", "Pending", "CAN", "Cannot accommodate"] as RegisterStatus[]).map((x) => <option key={x} value={x}>{tr(regLabel(x))}</option>)}
                         </Select>
-                      ) : <b className={`m-pill ${m.status === "COMP" ? "ok" : m.status === "Pending" ? "warn" : m.status ? "bad" : ""}`}>{m.status || "—"}</b>}
+                      ) : m.status ? <StatusBadge status={regLabel(m.status)} /> : "—"}
                       {locked && <small title="Locked after sending to HR">🔒 locked</small>}
                     </td>
                     <td className="hx-hr-cell">
-                      <b className={`m-pill ${hrTone(st)}`}>{st}</b>
-                      {m.sentToHR && <small>Sent {day(m.sentToHR)}{m.hr ? ` · ${m.hr.state.toLowerCase()} ${day(m.hr.at)}` : ""}</small>}
+                      <b className={`m-pill ${hrTone(st)}`}>{m.sentToHR && st === "Sent" ? `${tr("Sent")} · ${fmtDate(m.sentToHR).replace(/ \d{4}$/, "")}` : tr(st)}</b>
+                      {m.hr && <small>{tr(m.hr.state)} · {fmtDate(m.hr.at)}</small>}
                       {m.hr?.state === "Queried" && <small className="hs-field-error">“{m.hr.comment}”</small>}
                       {editable && !m.sentToHR && <button className="hs-link" disabled={m.status !== "COMP"} title={m.status !== "COMP" ? "Only completed movements can be sent to HR" : "Send to the Recruitment Office"} onClick={() => apply(sendToHR(db, actor!, [m.id]))}>Send to HR</button>}
                       {editable && m.hr?.state === "Queried" && <AnswerQuery db={db} m={m} actor={actor!} onSave={onSave!} />}
@@ -1262,7 +1265,7 @@ export function WaitingListView({ db, actor, onSave, onOpenRequest }: { db: Hous
                   <td>{w.empNo}</td>
                   <td>{w.requestType}</td>
                   <td><b className={`m-pill ${statusTone(w.action)}`}>{w.action}</b><small>{daysSince(w.addedAt)} days on list</small></td>
-                  <td><b title="How the score is calculated is Pending KFMC confirmation">{w.score}</b><small>rule Pending KFMC</small></td>
+                  <td><b title="How the score is calculated is Pending KFMC confirmation">{w.score}</b><PendingBadge what="How the score is calculated" /></td>
                   <td className="hs-nowrap">{w.unitPlan || "—"}</td>
                   <td className="hs-row-actions">
                     {canPlan && w.action === "Pending" && <button onClick={() => { setPlan(w); setUnitId("") }}>Plan unit</button>}

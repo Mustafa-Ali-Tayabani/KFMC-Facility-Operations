@@ -183,7 +183,7 @@ export function ReportsDashboard({
                 <div>
                   <i style={{ width: `${Math.min(100, Math.max(12, count * 24))}%` }} />
                 </div>
-                <b>{count} tasks</b>
+                <b>{count} {count === 1 ? "task" : "tasks"}</b>
               </div>
             )
           })}

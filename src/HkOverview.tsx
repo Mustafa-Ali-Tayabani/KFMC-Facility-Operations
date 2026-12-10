@@ -63,7 +63,7 @@ export default function HkOverview({ db, role, onNavigate, visible }: { db: Data
       <div className="ui-grid-2">
         <ChartCard title="Completion by ward" caption="Today's tasks completed, by location" onOpen={go("Tasks")}
           spec={{ kind: "progress", series: ["Completed"], data: byWard }} />
-        <ChartCard title="Discharge-clean turnaround" caption="Average minutes from discharge to room done · target 120 (Pending KFMC confirmation)"
+        <ChartCard title="Discharge-clean turnaround" caption="Average minutes from discharge to room done · target 120" pending
           spec={{ kind: "line", series: ["Minutes", "Target"], dashed: ["Target"], unit: " min", domain: [0, 180], data: turnaround }}
           foot={turnaround.some((r) => r.Minutes !== undefined) ? undefined : <span>{tr("No discharge cleans completed in the last 7 days.")}</span>} />
       </div>

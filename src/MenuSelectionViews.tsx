@@ -1,3 +1,4 @@
+import { PendingBadge } from "./ui"
 /**
  * Patient Menu Selection (selective menu): menu options per cycle day and meal (Head Chef builds,
  * Clinical Dietitian approves), the live selection worklist per ward × meal with the cut-off, the
@@ -56,7 +57,7 @@ import {
 } from "./catering-data"
 
 const actorOf = (ctx: Ctx): Actor => ({ role: ctx.role, person: ctx.person })
-const Pending = ({ text = "Pending KFMC confirmation" }: { text?: string }) => <b className="m-pill warn ct-pending">{tr(text)}</b>
+const Pending = ({ text = "Pending KFMC confirmation" }: { text?: string }) => <PendingBadge what={text === "Pending KFMC confirmation" ? undefined : tr(text)} />
 const hhmm = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
 function left(ms: number) {
   const m = Math.max(0, Math.round(ms / 60000))

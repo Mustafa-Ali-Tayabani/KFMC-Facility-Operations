@@ -6,7 +6,8 @@
  * Utilities · Inspections · History.
  */
 import { useMemo, useState, type ReactNode } from "react"
-import Icon from "./Icon"
+import Icon, { type IconName } from "./Icon"
+import { KpiCard, type TileTone } from "./ui"
 import Select from "./Select"
 import { getLang, t as tr } from "./i18n"
 import { unitStatuses, unitUses, type HousingDb, type Unit, type UnitUse } from "./housing-data"
@@ -116,9 +117,9 @@ export default function HousingMasterView({ db, actor, onSave }: { db: HousingDb
           </div>
         </header>
         {record && <Facts kind={cur.kind as MasterKind} rec={record} db={db} />}
-        <div className="hm-cards">
-          {([["Total", r.total, ""], ["Occupied", r.occupied, "ok"], ["Vacant", r.vacant, ""], ["Reserved", r.reserved, "warn"], ["Make-ready", r.makeReady, "warn"], ["Maintenance", r.maintenance, "bad"], ["Blocked", r.blocked, "bad"], ["Occupancy", `${r.pct}%`, ""]] as [string, number | string, string][]).map(([k, v, tone]) => (
-            <div key={k} className={`hm-card ${tone}`}><small>{tr(k)}</small><strong>{v}</strong></div>
+        <div className="ui-kpis compact">
+          {([["Total", r.total, "blue", "building"], ["Occupied", r.occupied, "green", "people"], ["Vacant", r.vacant, "blue", "home"], ["Reserved", r.reserved, "gold", "clock"], ["Make-ready", r.makeReady, "gold", "wrench"], ["Maintenance", r.maintenance, "red", "wrench"], ["Blocked", r.blocked, "red", "alert"], ["Occupancy", `${r.pct}%`, "blue", "chart"]] as [string, number | string, TileTone, IconName][]).map(([k, v, tone, icon]) => (
+            <KpiCard key={k} label={k} value={v} tile={tone} icon={icon} />
           ))}
         </div>
         {cur.kind !== "floor" && <Children db={db} cur={cur} vis={vis} onOpen={go} />}

@@ -70,3 +70,20 @@ This is a visual change only. Routes, roles, menu items, workflows, data rules a
 - English mode shows no Arabic; the language switch is exempt.
 - All new strings have Arabic keys.
 - RTL mirrors through logical properties.
+
+## Polish round 2 (part 1)
+
+- **One selected style (A1).** Blue pill / blue-ringed card everywhere; no dark-green selection.
+- **One KPI card (A2).** Legacy metric tiles, Housing Units summary and Service Desk use `KpiCard`; empty values show 0.
+- **Nothing cut off (A3).** Page descriptions clamp to 2 lines with a tooltip; nav labels and department name wrap; the active nav item scrolls into view. Wide tables, tab bars and chip rows get scroll arrows and edge fades (`src/ui/hscroll.ts`). Mobile app-bar titles and unit labels wrap.
+- **Status colours (A5).** One map in `src/ui/status.ts`: New, Assigned, Submitted, In progress and In review are blue; Returned is amber; Closed is grey. Lateness is its own chip and no longer recolours the status. Register codes read as words (COMP → Completed).
+- **Dates and copy (A6).** `src/ui/dateText.ts` shows ISO dates as "10 Dec 2026" (display only; inputs and stored data untouched). Styled date picker on Shift Planning. Plurals fixed ("1 task", "1 day", "1 record"). Task Board checklist shows as a mini progress bar. Event log shows readable event names and "System" once. "Kitchen Supervisor" → "Head Chef". The cleaner home shows the real weekday.
+- **Pending values (A7).** Inline "Pending KFMC confirmation" sentences are replaced by a small **Pending** badge with the tooltip "Value to be confirmed by KFMC". Settings pages keep one banner.
+- **Charts (A8).** A ⋯ menu ("View as table", "Open list") replaces the segmented toolbar. Empty charts show an icon and one line with no axes. The legend lists only series that have data.
+- **One count (A9).** The greeting count equals the "Needs you now" count. The red list is labelled "for the organisation".
+- **URL routing (A11).** `src/ui/useHashPage.ts`: deep links open the page; Back, Forward and refresh keep the page. A link to a page outside your role's menu lands on home with a "No access" note.
+- **Dashboards (A12).** The Support dashboard is about 1.5 screens. The overdue table moved to Escalations and the event log to Audit Log.
+- **Service Desk (S08).** Each row has an Assign or Start button plus ⋯; "From → To" sits on one line; "Unassigned" is a grey badge; SLA is one chip ("Overdue 2d 17h").
+- **Movement Log (S19).** Status reads "Completed"; the HR column reads "Sent · 09 Dec".
+- **Mobile cleaner home (S25).** The greeting comes first, then "Needs you now". The shift card is readable. 16px top padding; content and the FAB sit clear of the bottom nav.
+- **Arabic.** Keys added for every new string and event name. "Group N" → "المجموعة N".

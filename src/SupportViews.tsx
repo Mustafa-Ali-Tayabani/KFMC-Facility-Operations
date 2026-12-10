@@ -9,7 +9,7 @@ import Icon from "./Icon"
 import Select from "./Select"
 import { FindingPenalty, PenaltyLinesPanel } from "./SSOpsViews"
 import { can } from "./permissions"
-import { EmptyState, KpiCard, NeedsYouNow, RowMenu, SectionTitle, StatusBadge, toneOf, type Need } from "./ui"
+import { EmptyState, KpiCard, NeedsYouNow, PendingBadge, RowMenu, SectionTitle, StatusBadge, toneOf, type Need } from "./ui"
 import ChartCard from "./ui/Charts"
 import { t as tr } from "./i18n"
 import { Drill, type Row } from "./GlobalViews"
@@ -139,19 +139,24 @@ export function TrendCharts({ ctx }: { ctx: Ctx }) {
     </section>
   )
 }
+/** The Director's own waiting work: approvals by kind, critical risks, unassigned work orders. One list for the greeting, the badge and the cards. */
+export function directorNeeds(role: string, onNavigate: (m: string) => void, drill: (title: string, rows: Row[]) => void = () => {}): Need[] {
+  const red = redList()
+  const inbox = myInbox(role)
+  const critical = red.filter((x) => x.critical)
+  const unassigned = red.filter((x) => x.kind === "Unassigned past response target")
+  const byKind = [...new Set(inbox.map((x) => x.kind))]
+  return [
+    ...(critical.length ? [{ key: "crit", title: `${critical.length} ${tr(critical.length === 1 ? "critical risk" : "critical risks")}`, text: critical[0].text, tone: "bad" as const, action: tr("Review risks"), onClick: () => drill(tr("Critical risks"), critical.map(redRow)), count: critical.length, overdue: critical.length }] : []),
+    ...(unassigned.length ? [{ key: "un", title: `${unassigned.length} ${tr(unassigned.length === 1 ? "work order unassigned past target" : "work orders unassigned past target")}`, text: tr("Nobody assigned yet"), tone: "bad" as const, action: tr("Assign work orders"), onClick: () => onNavigate("Service Desk"), count: unassigned.length, overdue: unassigned.length }] : []),
+    ...byKind.map((k) => { const list = inbox.filter((x) => x.kind === k); return { key: `in-${k}`, title: `${list.length} × ${tr(k)}`, text: list.slice(0, 2).map((x) => x.ref).join(" · "), tone: "warn" as const, action: tr("Review"), onClick: () => onNavigate("My Work"), count: list.length } }),
+  ]
+}
 export function CommandDashboard({ ctx }: { ctx: Ctx }) {
   useTick()
   const [drill, setDrill] = useState<{ title: string; rows: Row[] } | null>(null)
   const red = redList()
-  const inbox = myInbox(ctx.role)
-  const critical = red.filter((x) => x.critical)
-  const unassigned = red.filter((x) => x.kind === "Unassigned past response target")
-  const byKind = [...new Set(inbox.map((x) => x.kind))]
-  const needs: Need[] = [
-    ...byKind.map((k) => { const list = inbox.filter((x) => x.kind === k); return { key: `in-${k}`, title: `${list.length} × ${tr(k)}`, text: list.slice(0, 2).map((x) => x.ref).join(" · "), tone: "warn" as const, due: undefined, action: tr("Review"), onClick: () => ctx.onNavigate("My Work") } }),
-    ...(critical.length ? [{ key: "crit", title: `${critical.length} ${tr(critical.length === 1 ? "critical risk" : "critical risks")}`, text: critical[0].text, tone: "bad" as const, action: tr("Review risks"), onClick: () => setDrill({ title: tr("Critical risks"), rows: critical.map(redRow) }) }] : []),
-    ...(unassigned.length ? [{ key: "un", title: `${unassigned.length} ${tr("work orders unassigned past target")}`, text: tr("Nobody assigned yet"), tone: "bad" as const, action: tr("Assign work orders"), onClick: () => ctx.onNavigate("Service Desk") }] : []),
-  ]
+  const needs = directorNeeds(ctx.role, ctx.onNavigate, (title, rows) => setDrill({ title, rows }))
   const k = ssdFigures()
   return (
     <div className="ui-dash">
@@ -163,24 +168,18 @@ export function CommandDashboard({ ctx }: { ctx: Ctx }) {
         <KpiCard label="Contractor documents expiring" icon="report" tile="gold" value={k.docs} goodWhen="down" onClick={() => ctx.onNavigate("Documents & Expiry")} />
       </div>
       <div className="ui-grid-3">
-        <ChartCard title="Compliance trend" caption="Contractor score by month · out of 100 · target 90 (Pending KFMC confirmation)" action={<span className="ui-filter-pill">{tr("Last 6 months")}</span>} onOpen={() => ctx.onNavigate("Scorecards")}
+        <ChartCard title="Contractor score by month" caption="Catering and housekeeping · out of 100 · dashed line: target 90" pending action={<span className="ui-filter-pill">{tr("Last 6 months")}</span>} onOpen={() => ctx.onNavigate("Scorecards")}
           spec={{ kind: "line", series: ["Catering", "Housekeeping", "Target"], dashed: ["Target"], domain: [0, 100], data: k.compliance }} />
-        <ChartCard title="Contractor score" caption="Average of the four contracts · out of 100" onOpen={() => ctx.onNavigate("Scorecards")}
+        <ChartCard title="Contractor score" caption="Average of the four contracts this month · out of 100" onOpen={() => ctx.onNavigate("Scorecards")}
           spec={{ kind: "gauge", series: ["Score"], data: [{ x: "This month", Score: k.score }], domain: [0, 100], target: 90 }}
-          foot={<><span className={`ui-trend-chip ${k.score >= k.scorePrev ? "good" : "bad"}`}>{k.score >= k.scorePrev ? "+" : "−"}{Math.abs(k.score - k.scorePrev)} {tr("pts")}</span><span>{k.scoreNote}</span></>} />
+          foot={k.score !== k.scorePrev ? <><span className={`ui-trend-chip ${k.score >= k.scorePrev ? "good" : "bad"}`}>{k.score >= k.scorePrev ? "+" : "−"}{Math.abs(k.score - k.scorePrev)} {tr("pts")}</span><span>{tr("vs last month")}</span></> : undefined} />
         <ChartCard title="Occupancy by housing group" caption="Occupied staff units" onOpen={() => ctx.onNavigate("Housing")}
           spec={{ kind: "donut", series: ["Units"], centre: "occupied units", data: k.occupancy }} />
       </div>
       <section className="ui-panel">
-        <header className="ui-panel-head"><h2>{tr("Red list")}</h2><span className="ui-panel-actions"><StatusBadge status="Critical" tone={red.length ? "bad" : "ok"} label={`${red.length} ${tr(red.length === 1 ? "item" : "items")}`} />{red.length > 6 && <button type="button" className="ui-link" onClick={() => setDrill({ title: tr("Red list"), rows: red.map(redRow) })}>{tr("View all")}</button>}</span></header>
-        {red.length ? <RedTable items={red.slice(0, 6)} ctx={ctx} /> : <EmptyState icon="check" text="Nothing on the red list." />}
+        <header className="ui-panel-head"><h2>{tr("Red list")} <small className="ui-panel-sub">{tr("for the organisation")}</small></h2><span className="ui-panel-actions"><StatusBadge status="Critical" tone={red.length ? "bad" : "ok"} label={`${red.length} ${tr(red.length === 1 ? "item" : "items")}`} />{red.length > 5 && <button type="button" className="ui-link" onClick={() => ctx.onNavigate("Escalations")}>{tr("View all")}</button>}</span></header>
+        {red.length ? <RedTable items={red.slice(0, 5)} ctx={ctx} /> : <EmptyState icon="check" text="Nothing on the red list." />}
       </section>
-      <div className="ui-grid-2">
-        <ChartCard title="Monthly extract flow" caption="Catering and housekeeping extracts · last 6 months" onOpen={() => ctx.onNavigate("Extracts")}
-          spec={{ kind: "funnel", series: ["Extracts"], data: k.funnel }} />
-        <ChartCard title="Findings by department" caption="Corrective actions · open and closed" onOpen={() => ctx.onNavigate("Inspections & Findings")}
-          spec={{ kind: "bar", stacked: true, series: ["Open", "Closed"], data: k.findings }} />
-      </div>
       {drill && <Drill title={drill.title} rows={drill.rows} onClose={() => setDrill(null)} />}
     </div>
   )
@@ -353,7 +352,7 @@ export function ComplianceNCView({ ctx }: { ctx: Ctx }) {
         <tbody>
           {rows.slice(0, 200).map((r) => (
             <tr key={r.type + r.id}>
-              <td><button className="hs-link" onClick={r.open}>{r.ref}</button><small>{r.text}</small><small>{r.age} {tr("days")}</small></td>
+              <td><button className="hs-link" onClick={r.open}>{r.ref}</button><small>{r.text}</small><small>{r.age} {tr(r.age === 1 ? "day" : "days")}</small></td>
               <td>{tr(DEPT_LABEL[r.dept] || r.dept)}</td>
               <td>{r.owner}</td>
               <td className="hs-nowrap">{r.due ? stamp(r.due) : "—"}</td>
@@ -684,7 +683,7 @@ export function ScorecardsView() {
   const list = [["smeh", "Dar Al-Moadat (SMEH) · catering"], ["zahran", "Zahran · housekeeping"], ["pest", "Rashid Pest Control"], ["maint", "Facility maintenance"]] as const
   return (
     <div className="hs-dash">
-      <div className="forms-toolbar"><input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label={tr("Month")} /><span className="ops-muted">{tr("Scores come from live records. Weights and targets: Pending KFMC confirmation. The catering score fills the extract's performance table when the verified counts are pulled; the Zahran score sets the housekeeping performance deduction.")}</span></div>
+      <div className="forms-toolbar"><input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label={tr("Month")} /><span className="ops-muted">{tr("Scores come from live records. The catering score fills the extract's performance table when the verified counts are pulled; the Zahran score sets the housekeeping performance deduction.")} {tr("Weights and targets")} <PendingBadge what={tr("Weights and targets")} /></span></div>
       <div className="ss-contracts">
         {list.map(([id, name]) => {
           const live = contractorScore(id, month)

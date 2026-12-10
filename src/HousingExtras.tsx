@@ -329,7 +329,7 @@ export function MaintenanceView({ db, actor, onSave }: { db: HousingDb; actor: A
   )
 }
 const MAINT_FLOW = ["Submitted", "Assigned", "Fixed", "Closed"] as const
-const MaintSteps = ({ status }: { status: string }) => <span className="hx-steps">{MAINT_FLOW.map((s, i) => <i key={s} className={MAINT_FLOW.indexOf(status as "Submitted") >= i ? "on" : ""} title={s} />)}<b className={`m-pill ${status === "Closed" ? "ok" : status === "Fixed" ? "" : "warn"}`}>{status}</b></span>
+const MaintSteps = ({ status }: { status: string }) => <span className="hx-steps">{MAINT_FLOW.map((s, i) => <i key={s} className={MAINT_FLOW.indexOf(status as "Submitted") >= i ? "on" : ""} title={s} />)}<b className={`m-pill ${toneOf(status)}`}>{status}</b></span>
 function NewMaint({ db, actor, onSave, onClose }: { db: HousingDb; actor: Actor; onSave: Save; onClose: () => void }) {
   const [f, setF] = useState<{ category: MaintCategory; description: string; slot: string; photos: Photo[] }>({ category: "AC", description: "", slot: SLOTS[0], photos: [] })
   const { error, apply } = useApply(onSave)

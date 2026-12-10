@@ -1,3 +1,6 @@
+import { useHashPage } from "./ui/useHashPage"
+import { NoAccess } from "./ui"
+import { toneOf } from "./ui/status"
 import { demoMode } from "./ss-config"
 import { useEffect, useState, type FormEvent } from "react"
 import {
@@ -44,10 +47,10 @@ import { roleGroups } from "./departments"
 const HK_SWITCH_ROLES = ["Cleaner", "Team Leader", "Supervisor", "General Supervisor", "Housekeeping Section Head", "Operations Manager", "Storekeeper", "Guard", "QBS Admin"]
 import { LangSwitch, NetSwitch } from "./TopbarTools"
 import { setSimulatedOffline } from "./net"
-import { CorrectiveActionsView, DemoBanner, EngineNotices, RoleNeeds, collectApprovals, MyApprovalsView, MyTasksView, ServiceDeskView, hasApprovals, hasTasks, unreadCount, type Ctx } from "./SharedViews"
+import { CorrectiveActionsView, DemoBanner, EngineNotices, useRoleNeeds, collectApprovals, MyApprovalsView, MyTasksView, ServiceDeskView, hasApprovals, hasTasks, unreadCount, type Ctx } from "./SharedViews"
 import { OPEN_EVENT, isOverdue, loadEngine, taskDone, useEngine, type OpenTarget } from "./engine"
 import { loadForms } from "./forms-data"
-import { homeSentence } from "./ui"
+import { NeedsYouNow, homeSentence, needsOverdue, needsTotal } from "./ui"
 import RoomsView from "./RoomsView"
 import { HkExtractView } from "./SupportViews"
 import { CalendarView, ComplianceView, GlobalSearch } from "./GlobalViews"
@@ -206,6 +209,24 @@ const moduleIntros: Record<string, string> = {
   "Shift Assignment": "Weekly roster of who works which shift, with coverage and rest checks.",
   "Photo Review": "Review each submitted task: every sub-task answer with its photo, plus overall task photos.",
   "Supply Requests": "Requests open only after an item's usage period has passed since the last issue.",
+  Dashboard: "Today's housekeeping at a glance: checklists, rooms, findings and who is on shift.",
+  Announcements: "Messages for the housekeeping team: shift changes, alerts and reminders, newest first.",
+  Calendar: "Your week: checklist due times, scheduled tasks and shifts, by day.",
+  "Checklist Assignment": "Assign a checklist template to a zone and a worker, once or on a schedule.",
+  Checklists: "Checklist templates: the sub-tasks, photos and checks each cleaning job needs.",
+  Handover: "End-of-shift handover: what was done, what is open and who takes it over.",
+  Inventory: "Cleaning supplies and equipment by store: stock, minimum levels and what to reorder.",
+  "Service Requests": "Cleaning requests raised by wards and departments, with priority and response time.",
+  "Shift Planning": "Plan today's shift: deploy staff to zones, fill open positions and publish the plan.",
+  "Staff Workload": "Open tasks per person on this shift, so work can be balanced before it is late.",
+  "Stock Transactions": "Every stock movement: received, issued, returned and adjusted, with who and when.",
+  Tasks: "Every cleaning task on one board: unassigned, assigned, in progress, waiting for confirmation and closed.",
+  Reports: "Completion, response times and findings over time, each exportable to Excel.",
+  Settings: "Shift times, zones, checklist rules and notification settings for housekeeping.",
+  Compliance: "Audits and inspection results against the housekeeping standards.",
+  Patrols: "Security patrol rounds: checkpoints, times and anything found on the way.",
+  Incidents: "Incidents reported on shift, with the follow-up and who closed them.",
+  Equipment: "Cleaning machines and tools: condition, service dates and who holds them.",
 }
 const initials = (name: string) =>
   name
@@ -281,23 +302,12 @@ export default function Operations({
   const [db, setDb] = useState<Database>(load)
   const [rail, toggleRail] = useRail()
   /** One sentence for the home top bar: what is waiting for this person today. */
-  const hkHomeLine = () => {
-    const e = loadEngine()
-    const a = collectApprovals(e, loadForms().records, role, setActive).length
-    const o = e.tasks.filter((x) => x.role === role && isOverdue(x.due, taskDone(x.status))).length
-    return homeSentence(a, o)
-  }
   const hkRoleGroups = roleGroups("housekeeping").map((g) => ({ ...g, accounts: g.accounts.filter((a) => HK_SWITCH_ROLES.includes(a.role)) })).filter((g) => g.accounts.length)
-  const [active, setActive] = useState(() => {
-    const fromHash = decodeURIComponent(window.location.hash.slice(1))
-    if (fromHash === "Task Scheduling") return "Tasks"
-    return ["Issuance & Returns", "Replenishment", "Equipment"].includes(fromHash)
-      ? "Inventory"
-      : fromHash || "Dashboard"
-  })
-  useEffect(() => {
-    window.history.replaceState(null, "", `#${encodeURIComponent(active)}`)
-  }, [active])
+  const [active, setActive, denied, clearDenied, deny] = useHashPage(
+    () => true, // checked against this role's menu once it is known (below)
+    () => "Dashboard",
+    (p) => (p === "Task Scheduling" ? "Tasks" : ["Issuance & Returns", "Replenishment", "Equipment"].includes(p) ? "Inventory" : p),
+  )
   const [query, setQuery] = useState("")
   const [filter, setFilter] = useState("All")
   const [selected, setSelected] = useState<RecordItem | null>(null)
@@ -1166,6 +1176,10 @@ export default function Operations({
     URL.revokeObjectURL(url)
     setToast("Operations report exported")
   }
+  // A deep link (or a role switch) to a page off this role's menu lands on home with a "No access" note.
+  useEffect(() => {
+    if (active !== "Dashboard" && !visibleModules.includes(active) && !(ROOM_ROLES.includes(role) || role === UV_TECH)) deny(active)
+  }, [role])
   const records = (
     active === "Photo Review" ? pending : db.records[source] || []
   )
@@ -1220,6 +1234,14 @@ export default function Operations({
     }
     setToast(`No active task matches ${normalized}`)
   }
+  // "Needs you now" and the greeting share one list (polish A9). Workers also count their own open board tasks,
+  // so the home never says "all caught up" above open work (S25).
+  const myOpen = worker ? tasks.filter((t) => t.assignee === owner && !["Completed", "Closed", "Pending review"].includes(t.status)) : []
+  const myLate = myOpen.filter((t) => t.due && new Date(t.due).getTime() < Date.now()).length
+  const hkNeeds = useRoleNeeds(role, worker ? owner : person, visibleModules, (m) => setActive(m),
+    myOpen.length ? [{ key: "board", title: `${myOpen.length} × ${t(myOpen.length === 1 ? "Open task" : "Open tasks")}`, text: myLate ? `${myLate} ${t("overdue")}` : myOpen.slice(0, 2).map((x) => x.title).join(" · "), tone: myLate ? "bad" as const : "warn" as const, action: t("Open my tasks"), onClick: () => setActive("Tasks"), count: myOpen.length, overdue: myLate }] : [])
+  const hkHomeLine = () => homeSentence(needsTotal(hkNeeds), needsOverdue(hkNeeds))
+
   return (
     <div className={`ops-shell dept-housekeeping ${mobile ? "ops-mobile" : ""} ${rail && !mobile ? "rail" : ""}`} style={{ ["--dept" as string]: "var(--dept-housekeeping)" }}>
       {!mobile && (
@@ -1306,7 +1328,7 @@ export default function Operations({
           <div className="ui-topbar-title">
             <div>
               <h1>{active === "Dashboard" ? `${t("Welcome back")}, ${(worker ? owner : person).split(" ").slice(0, 2).join(" ")}` : moduleLabels[active] || active}</h1>
-              <p>{active === "Dashboard" ? `${hkHomeLine()} · ${new Date().toLocaleDateString(isAr() ? "ar-SA-u-ca-gregory" : "en-GB", { weekday: "long", day: "numeric", month: "long" })}` : moduleIntros[active] || t("Manage your operational records and keep the team connected.")}</p>
+              {(() => { const line = active === "Dashboard" ? `${hkHomeLine()} · ${new Date().toLocaleDateString(isAr() ? "ar-SA-u-ca-gregory" : "en-GB", { weekday: "long", day: "numeric", month: "long" })}` : t(moduleIntros[active] || ""); return line ? <p title={line}>{line}</p> : null })()}
             </div>
           </div>
           <div>
@@ -1346,6 +1368,7 @@ export default function Operations({
         </header>
         )}
         <main className="ops-content">
+          {denied && <NoAccess page={denied} onClose={clearDenied} />}
           {!mobile && (
             <header className="ops-heading">
               {db.records[source] &&
@@ -1370,7 +1393,7 @@ export default function Operations({
                 )}
             </header>
           )}
-          {active === "Dashboard" && <div className="ui-dash-needs"><RoleNeeds role={role} person={worker ? owner : person} items={visibleModules} onNavigate={(m) => setActive(m)} /></div>}
+          {active === "Dashboard" && <div className="ui-dash-needs"><NeedsYouNow items={hkNeeds} showEmpty={!worker} /></div>}
           {mobile &&
             db.records[source] &&
             active !== "Photo Review" &&
@@ -1757,7 +1780,7 @@ export default function Operations({
                     </button>
                   </div>
                 )}
-                <span>{records.length} records</span>
+                <span>{records.length} {t(records.length === 1 ? "record" : "records")}</span>
               </div>
               {active === "Tasks" && taskView === "board" ? (
                 <div className="ops-kanban">
@@ -1846,10 +1869,9 @@ export default function Operations({
                                   </div>
                                 </dl>
                                 <div className="task-card-footer">
-                                  <span>
-                                    {record.answers.length}/
-                                    {record.checklist.length}
-                                    checklist
+                                  <span className="ui-mini-progress" title={`${record.answers.length}/${record.checklist.length} ${t("checklist")}`}>
+                                    <i><b style={{ width: `${record.checklist.length ? Math.round((record.answers.length / record.checklist.length) * 100) : 0}%` }} /></i>
+                                    {record.answers.length}/{record.checklist.length} {t("checklist")}
                                   </span>
                                   <b>{record.duration} min</b>
                                 </div>
@@ -1906,14 +1928,9 @@ export default function Operations({
                       source === "Tasks" &&
                       !["Completed", "Closed", "Pending review"].includes(r.status) &&
                       new Date(r.due).getTime() < Date.now()
+                    // One status map (A5); lateness shows as its own chip, never by recolouring the status.
                     const tone = source === "Inventory" && r.quantity < r.minimum ? "bad" :
-                      ["Completed", "Closed", "Available", "Covered", "Acknowledged", "Issued", "Posted"].includes(r.status)
-                        ? "ok"
-                        : ["Returned", "Rejected", "Out of Service", "Understaffed"].includes(r.status) || overdue
-                          ? "bad"
-                          : ["Pending review", "Submitted", "Open", "In progress", "In Progress"].includes(r.status)
-                            ? "warn"
-                            : ""
+                      ["Covered", "Acknowledged", "Issued", "Posted"].includes(r.status) ? "ok" : r.status === "Pending review" ? "warn" : r.status === "Understaffed" ? "bad" : toneOf(r.status)
                     return (
                       <button key={r.id} className="m-card" onClick={() => open(r)}>
                         <div className="m-card-top">

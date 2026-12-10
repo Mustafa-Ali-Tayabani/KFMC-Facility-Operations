@@ -3,6 +3,7 @@ import Icon from "./Icon"
 import Deployment from "./Deployment"
 import type { Database, RecordItem } from "./operations-data"
 import Select from "./Select"
+import { DateField } from "./ui"
 
 type Props = {
   db: Database
@@ -217,15 +218,13 @@ export default function ShiftPlanning({
     )
   }
 
+  const [opDate, setOpDate] = useState(new Date().toISOString().slice(0, 10))
   return (
     <div className="planning-workspace">
       <section className="planning-controls">
         <label>
           Operating date
-          <input
-            type="date"
-            defaultValue={new Date().toISOString().slice(0, 10)}
-          />
+          <DateField value={opDate} onChange={setOpDate} label="Operating date" />
         </label>
         <label>
           Hospital / site
@@ -521,9 +520,7 @@ export default function ShiftPlanning({
                   <div>
                     <strong>{person}</strong>
                     <small>
-                      Morning shift ·{" "}
-                      {db.records.Tasks.filter((t) => t.assignee === person && !["Completed", "Closed"].includes(t.status)).length}{" "}
-                      open tasks
+                      {(() => { const n = db.records.Tasks.filter((t) => t.assignee === person && !["Completed", "Closed"].includes(t.status)).length; return `Morning shift · ${n} open ${n === 1 ? "task" : "tasks"}` })()}
                     </small>
                   </div>
                   <button

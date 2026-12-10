@@ -13,6 +13,7 @@ import '@fontsource/ibm-plex-sans-arabic/500.css'
 import '@fontsource/ibm-plex-sans-arabic/600.css'
 import './ui/tokens.css'
 import './ui/theme-kfmc.css'
+import { installScrollAffordances } from './ui/hscroll'
 
 /** Re-renders the whole app when the language changes (English ↔ Arabic, LTR ↔ RTL). */
 function Root() {
@@ -31,3 +32,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <Root />
   </React.StrictMode>,
 )
+
+installScrollAffordances()
+
+import { installDateText } from "./ui/dateText"
+installDateText()

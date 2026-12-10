@@ -26,10 +26,13 @@ export function SideNav({ groups, active, onSelect, labelOf, iconOf, badgeOf, ba
 }) {
   const [closed, setClosed] = useState<Record<string, boolean>>(() => read("kfmc-ui-nav", {}))
   const toggle = (label: string) => { const next = { ...closed, [label]: !closed[label] }; setClosed(next); write("kfmc-ui-nav", next) }
+  // The active item is always visible, never hidden behind the user card (polish A3).
+  const navRef = useRef<HTMLElement>(null)
+  useEffect(() => { navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: "nearest" }) }, [active])
   return (
     <>
       <button type="button" className="ui-rail-toggle" aria-label={rail ? tr("Expand menu") : tr("Collapse menu")} title={rail ? tr("Expand menu") : tr("Collapse menu")} onClick={onToggleRail}><Icon name={rail ? "expand" : "collapse"} size={18} /></button>
-      <nav aria-label={tr("Main menu")}>
+      <nav ref={navRef} aria-label={tr("Main menu")}>
         {groups.map((g) => {
           const isClosed = closed[g.label] && !g.items.includes(active)
           return (

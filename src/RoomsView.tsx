@@ -1,3 +1,4 @@
+import { PendingBadge } from "./ui"
 /**
  * Room Readiness (package 5): room board by ward, simulated discharge / admission, terminal
  * cleaning and UV tasks, the readiness gate, the area register and the discharge log.
@@ -40,7 +41,7 @@ export default function RoomsView(ctx: Ctx) {
   const open = rooms.rooms.find((r) => r.id === openId)
   return (
     <div className="hs-dash">
-      <div className="ops-metrics">
+      <div className="ui-kpis">
         <Metric label={tr("Occupied")} value={count(["Occupied"])} note={tr("Patients in rooms")} icon="people" active={filter === "Occupied"} onClick={() => setFilter(filter === "Occupied" ? "All" : "Occupied")} />
         <Metric label={tr("Awaiting cleaning")} value={count(["Discharged – cleaning pending", "Cleaning in progress"])} note={tr("Discharged, terminal cleaning not done")} icon="clock" active={filter === "Discharged – cleaning pending"} onClick={() => setFilter(filter === "Discharged – cleaning pending" ? "All" : "Discharged – cleaning pending")} />
         <Metric label={tr("Awaiting verification")} value={count(["Cleaned – awaiting verification", "Verified – awaiting nurse"])} note={tr("Supervisor check or nurse confirmation")} icon="shield" active={filter === "Cleaned – awaiting verification"} onClick={() => setFilter(filter === "Cleaned – awaiting verification" ? "All" : "Cleaned – awaiting verification")} />
@@ -49,7 +50,7 @@ export default function RoomsView(ctx: Ctx) {
       <div className="forms-tabs" role="tablist">
         {([["rooms", "Rooms"], ["register", "Area register"], ["log", "Discharges"]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "active" : ""} onClick={() => setTab(k)}>{tr(l)}{k === "log" && rooms.events.length ? ` · ${rooms.events.length}` : ""}</button>)}
       </div>
-      <p className="ops-muted">{tr("Discharge and admission are simulated events — no HIS / ADT integration.")} {tr("Risk levels, cleaning times and the UV rule")}: <b className="ct-pending">{tr("Pending KFMC confirmation")}</b></p>
+      <p className="ops-muted">{tr("Discharge and admission are simulated events — no HIS / ADT integration.")} {tr("Risk levels, cleaning times and the UV rule")}: <PendingBadge /></p>
       {tab === "rooms" && AREAS.filter((a) => a.risk !== "Public").map((a) => {
         const list = rooms.rooms.filter((r) => r.ward === a.ward && (filter === "All" || status(r) === filter || (filter === "Discharged – cleaning pending" && status(r) === "Cleaning in progress") || (filter === "Cleaned – awaiting verification" && status(r) === "Verified – awaiting nurse"))).sort((x, y) => x.id.localeCompare(y.id))
         if (!list.length) return null

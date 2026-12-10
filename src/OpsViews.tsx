@@ -1,3 +1,4 @@
+import { toneOf } from "./ui/status"
 import { useState } from "react"
 import Icon from "./Icon"
 import { presenceOf } from "./Deployment"
@@ -360,7 +361,7 @@ export function HandoverFlow({ db, role, me, worker, onCommit, onOpen }: Handove
                       {record.createdAt ? new Date(record.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "earlier"}
                     </small>
                   </div>
-                  <span className={`m-pill ${record.status === "Submitted" ? "warn" : "ok"}`}>{record.status}</span>
+                  <span className={`m-pill ${toneOf(record.status)}`}>{record.status}</span>
                 </header>
                 {open && (
                   <div className="handover-review">
@@ -407,7 +408,7 @@ export function HandoverFlow({ db, role, me, worker, onCommit, onOpen }: Handove
                     <strong>{record.title}</strong>
                     <small>{record.notes.split("\n")[0]}</small>
                   </div>
-                  <span className={`m-pill ${record.status === "Closed" ? "ok" : "warn"}`}>
+                  <span className={`m-pill ${toneOf(record.status)}`}>
                     {record.status === "Closed" ? "Accepted" : record.status}
                   </span>
                 </header>

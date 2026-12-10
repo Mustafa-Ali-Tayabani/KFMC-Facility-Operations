@@ -1,3 +1,4 @@
+import { PendingBadge } from "./ui"
 /**
  * Package 8 — the cross-department layer of the app: global search in every top bar, a calendar,
  * the executive dashboard where every number opens its records, contractor profiles with monthly
@@ -297,7 +298,7 @@ export function ContractorsView(ctx: Ctx) {
     <div className="hs-dash">
       <div className="forms-toolbar">
         <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label={tr("Month")} />
-        <span className="ops-muted">{tr("Scorecards from the month's records. KPI definitions, targets and SLAs")}: <b className="ct-pending">{tr("Pending KFMC confirmation")}</b></span>
+        <span className="ops-muted">{tr("Scorecards from the month's records. KPI definitions, targets and SLAs")}: <PendingBadge /></span>
       </div>
       <div className="ct-recipes">
         {CONTRACTORS.map((x) => {
@@ -397,7 +398,7 @@ export function ComplianceView(ctx: Ctx) {
             })}
           </tbody>
         </table></div>
-        <p className="ops-muted">{tr("Tasks this month")}: {verifiedTasks.length} · {verifiedTasks.filter(taskClosed).length} {tr("closed")}. {tr("Retention and electronic-signature policy")}: <b className="ct-pending">{tr("Pending KFMC confirmation")}</b></p>
+        <p className="ops-muted">{tr("Tasks this month")}: {verifiedTasks.length} · {verifiedTasks.filter(taskClosed).length} {tr("closed")}. {tr("Retention and electronic-signature policy")}: <PendingBadge /></p>
       </article>
       {drill && <Drill title={drill.title} rows={drill.rows} onClose={() => setDrill(null)} />}
     </div>

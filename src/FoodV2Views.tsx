@@ -127,6 +127,9 @@ function StaffList() {
 }
 
 /* ───────────── Cross-department event log ───────────── */
+/** "step.overdue" → "Step overdue": event keys are never shown raw (A6). */
+const eventLabel = (key: string) => { const w = key.replace(/[._]+/g, " ").trim(); return w.charAt(0).toUpperCase() + w.slice(1) }
+
 export function EventLog({ limit = 30 }: { limit?: number }) {
   const [list, setList] = useState<BusEvent[]>(loadEvents)
   useEffect(() => {
@@ -142,7 +145,7 @@ export function EventLog({ limit = 30 }: { limit?: number }) {
         {list.slice(0, limit).map((e) => (
           <div key={e.id} className="forms-row">
             <span className="forms-row-icon"><Icon name="link" size={16} /></span>
-            <div><strong>{e.type} · {e.summary}</strong><small>{e.effects.join(" · ")}</small><small>{e.by} ({e.role}) · {stamp(e.at)}{e.source ? ` · ${e.source.ref}` : ""}</small></div>
+            <div><strong>{tr(eventLabel(e.type))}</strong><small>{e.summary}</small>{e.effects.length > 0 && <small>{e.effects.join(" · ")}</small>}<small>{!e.by || e.by === e.role ? tr(e.role || "System") : `${e.by} (${tr(e.role)})`} · {stamp(e.at)}{e.source ? ` · ${e.source.ref}` : ""}</small></div>
           </div>
         ))}
         {!list.length && <p className="ops-muted">{tr("No cross-department events yet. Discharging a patient, flagging isolation, a ward-inspection finding or a Housing move-in creates one.")}</p>}

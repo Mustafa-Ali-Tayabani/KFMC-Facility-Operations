@@ -1,3 +1,4 @@
+import { toneOf } from "./ui/status"
 import Icon from "./Icon"
 import type { Database, RecordItem } from "./operations-data"
 
@@ -52,7 +53,7 @@ export default function StorekeeperHome({
         </header>
         {pending.slice(0, 4).map((request) => (
           <button key={request.id} onClick={() => onOpenRequest(request)}>
-            <span className={`m-pill ${request.status === "Submitted" ? "warn" : "ok"}`}>{request.status}</span>
+            <span className={`m-pill ${toneOf(request.status)}`}>{request.status}</span>
             <div>
               <strong>{request.title} ×{request.quantity}</strong>
               <small>{request.assignee} · {request.location}</small>

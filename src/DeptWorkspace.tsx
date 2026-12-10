@@ -1,3 +1,5 @@
+import { useHashPage } from "./ui/useHashPage"
+import { NoAccess } from "./ui"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import Icon, { type IconName } from "./Icon"
 import { accountFor, deptOf, rememberOpen, roleGroups, rolesOf, type DeptId } from "./departments"
@@ -31,11 +33,11 @@ import { isAr, t as tr, tf } from "./i18n"
 import { DeptActionBar, SUPPORT_ALIAS, supportNav } from "./SSOpsViews"
 import { ContractorsScreen, ContractsScreen, DocumentsScreen, MasterDataScreen } from "./SSMasterViews"
 import { Crumbs, DemoChip, SideNav, UserMenu, useRail } from "./ui/Shell"
-import { KpiCard, homeSentence } from "./ui"
+import { KpiCard, NeedsYouNow, homeSentence, needsOverdue, needsTotal, type Need } from "./ui"
 import HousingMasterView from "./HousingMaster"
-import { myInbox } from "./SupportViews"
+import { directorNeeds, myInbox } from "./SupportViews"
 import { redList } from "./ss-data"
-import { resetDemo, AuditLogView, CorrectiveActionsView, DemoBanner, EngineBell, RoleNeeds, MyApprovalsView, MyTasksView, ServiceDeskView, collectApprovals, hasApprovals, hasTasks, type Ctx } from "./SharedViews"
+import { resetDemo, AuditLogView, CorrectiveActionsView, DemoBanner, EngineBell, useRoleNeeds, MyApprovalsView, MyTasksView, ServiceDeskView, collectApprovals, hasApprovals, hasTasks, type Ctx } from "./SharedViews"
 import { OPEN_EVENT, OPEN_KEY, isOverdue, ncrOpen, taskDone, useEngine, type EngineDept, type OpenTarget } from "./engine"
 import { templateById } from "./forms-data"
 import { CalendarView, ComplianceView, ContractorsView, ExecutiveDashboard, GlobalSearch } from "./GlobalViews"
@@ -176,12 +178,11 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
   const groups = navFor(dept, role)
   const items = groups.flatMap((g) => g.items)
   const viaRecord = useRef(false)
-  const [active, setActive] = useState(() => {
-    const hash = decodeURIComponent(window.location.hash.slice(1))
+  const [active, setActive, denied, clearDenied] = useHashPage((p) => items.includes(p), () => home(items), (p) => p, () => {
     // A record waiting to be opened (from a notification or link) opens Food Safety Records even when it is off the menu.
     const pending = (() => { try { return JSON.parse(sessionStorage.getItem(OPEN_KEY) || "null") as OpenTarget | null } catch { return null } })()
     if (dept === "food" && pending && (pending.type === "form" || pending.type === "start") && !items.includes("Forms")) { viaRecord.current = true; return "Forms" }
-    return items.includes(hash) ? hash : home(items)
+    return undefined
   })
   const [toast, setToast] = useState("")
   const [rail, toggleRail] = useRail()
@@ -222,7 +223,6 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
   }, [role, active])
   useEffect(() => {
     if (active !== "Requests") { setIntent(undefined); setReqFilter(undefined) }
-    window.history.replaceState(null, "", `#${encodeURIComponent(active)}`)
   }, [active])
   useEffect(() => {
     if (!toast) return
@@ -278,7 +278,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     : active === "My Approvals" ? <MyApprovalsView key={role} {...ctx} />
     : active === "Corrective Actions" ? <CorrectiveActionsView key={role} {...ctx} />
     : active === "Service Desk" ? <ServiceDeskView key={role} {...ctx} />
-    : active === "Audit Log" ? <AuditLogView />
+    : active === "Audit Log" ? <div className="ui-dash"><AuditLogView /><EventLog limit={30} /></div>
     : active === "Calendar" ? <CalendarView key={role} {...ctx} />
     : active === "Contractors" ? (dept === "executive" ? <ContractorsScreen ctx={ctx} /> : <ContractorsView key={role} {...ctx} />)
     : active === "Compliance" ? <ComplianceView key={role} {...ctx} />
@@ -324,14 +324,14 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
     else if (active === "Staff Register") content = <StaffRegisterView />
     else if (active === "Food Settings") content = <FoodSettings actor={actor} />
   } else {
-    if (active === "Dashboard") content = role === "Support Services Director" ? <div className="ui-dash"><CommandDashboard ctx={ctx} /><ContractorStrip ctx={ctx} /><OverdueSignoffs /><EventLog limit={8} /></div> : role === "Executive Director of Operations" ? <ExecutiveSummary ctx={ctx} /> : role === "Support Services Accountant" ? <FinanceDashboard ctx={ctx} /> : role === "Quality / Infection Control Officer" ? <ComplianceNCView ctx={ctx} /> : role === "Contract Administrator" ? <ContractsView ctx={ctx} /> : <div className="dash-stack"><ExecutiveDashboard ctx={ctx} /><OverdueSignoffs /><EventLog limit={12} /><ExecutiveOverview housing={housing} forms={forms} onNavigate={setActive} /></div>
+    if (active === "Dashboard") content = role === "Support Services Director" ? <div className="ui-dash"><CommandDashboard ctx={ctx} /></div> : role === "Executive Director of Operations" ? <ExecutiveSummary ctx={ctx} /> : role === "Support Services Accountant" ? <FinanceDashboard ctx={ctx} /> : role === "Quality / Infection Control Officer" ? <ComplianceNCView ctx={ctx} /> : role === "Contract Administrator" ? <ContractsView ctx={ctx} /> : <div className="dash-stack"><ExecutiveDashboard ctx={ctx} /><OverdueSignoffs /><EventLog limit={12} /><ExecutiveOverview housing={housing} forms={forms} onNavigate={setActive} /></div>
     else if (active === "Approvals Inbox") content = <SSApprovalsInbox ctx={ctx} />
     else if (active === "My Work") content = <MyWorkView ctx={ctx} />
     else if (active === "Findings") content = <ComplianceNCView ctx={ctx} />
     else if (active === "Documents & Expiry") content = <DocumentsScreen ctx={ctx} />
     else if (active === "Master Data") content = <MasterDataScreen ctx={ctx} />
     else if (active === "Compliance & NCs") content = <ComplianceNCView ctx={ctx} />
-    else if (active === "Escalations") content = <EscalationsView ctx={ctx} />
+    else if (active === "Escalations") content = <div className="ui-dash"><EscalationsView ctx={ctx} /><OverdueSignoffs /></div>
     else if (active === "Scorecards") content = <ScorecardsView />
     else if (active === "Contracts") content = <ContractsScreen ctx={ctx} />
     else if (active === "Extracts") content = <ExtractsHub ctx={ctx} />
@@ -353,11 +353,13 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
 
   // Top bar (KFMC theme §3): the page title and one line under it; on the home screen a greeting and what is waiting.
   const atHome = active === home(items)
-  const overdueTasks = engine.tasks.filter((x) => x.role === role && (!x.assignee || x.assignee === person) && isOverdue(x.due, taskDone(x.status))).length
-  // Items in "Needs you now": approvals and sign-offs, plus the Director's critical and unassigned red-list items.
-  const listWaiting = ["Requests", "Unit Work", "HR Inbox", "Maintenance"].filter((k) => items.includes(k)).reduce((n, k) => n + badge(k), 0)
-  const waiting = approvals + myInbox(role).length + listWaiting + (role === "Support Services Director" ? redList().filter((x) => x.critical || x.kind === "Unassigned past response target").length : 0)
-  const homeLine = homeSentence(waiting, overdueTasks)
+  // "Needs you now" and the greeting come from one list, so the counts always match (polish A9).
+  const listNeeds: Need[] = ["Requests", "Unit Work", "HR Inbox", "Maintenance"].filter((k) => items.includes(k) && badge(k) > 0).map((k) => ({ key: k, title: `${badge(k)} × ${tr(labelOf(k))}`, text: tr("Waiting for your action"), tone: "warn" as const, action: tr("Open list"), onClick: () => setActive(k), count: badge(k) }))
+  const roleNeeds = useRoleNeeds(role, person, items, setActive, listNeeds)
+  const needs = role === "Support Services Director" ? directorNeeds(role, setActive) : roleNeeds
+  const waiting = needsTotal(needs) - needsOverdue(needs)
+  const overdueTasks = needsOverdue(needs)
+  const homeLine = homeSentence(waiting + overdueTasks, overdueTasks)
   const today = new Date().toLocaleDateString(isAr() ? "ar-SA-u-ca-gregory" : "en-GB", { weekday: "long", day: "numeric", month: "long" })
   const inboxKey = ["My Approvals", "My Work", "Approvals Inbox", "Notifications"].find((k) => items.includes(k))
   const title = active === "Dashboard" ? (role === "Resident" ? "My housing" : dept === "executive" ? "Executive Dashboard" : `${info.name} overview`) : nav.label
@@ -394,7 +396,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
               <button type="button" className="ui-icon-btn ui-burger" aria-label={tr("Menu")} onClick={() => setNavOpen(!navOpen)}><Icon name="menu" size={18} /></button>
               <div>
                 <h1>{atHome ? `${tr("Welcome back")}, ${person.split(" ").slice(0, 2).join(" ")}` : nav.label}</h1>
-                <p>{atHome ? `${homeLine} · ${today}` : nav.intro}</p>
+                <p title={atHome ? undefined : tr(nav.intro)}>{atHome ? `${homeLine} · ${today}` : tr(nav.intro)}</p>
               </div>
             </div>
             <div>
@@ -406,8 +408,9 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
           </header>
         )}
         <main className="ops-content">
+          {denied && <NoAccess page={denied} onClose={clearDenied} />}
           {dept === "executive" && <DeptActionBar ctx={ctx} screen={active} />}
-          {active === home(items) && active !== "Today" && role !== "Support Services Director" && role !== R_RESIDENT && <div className="ui-dash-needs"><RoleNeeds role={role} person={person} items={items} onNavigate={setActive} extra={["Requests", "Unit Work", "HR Inbox", "Maintenance"].filter((k) => items.includes(k) && badge(k) > 0).map((k) => ({ key: k, title: `${badge(k)} × ${tr(labelOf(k))}`, text: tr("Waiting for your action"), tone: "warn" as const, action: tr("Open list"), onClick: () => setActive(k) }))} /></div>}
+          {active === home(items) && active !== "Today" && role !== "Support Services Director" && role !== R_RESIDENT && <div className="ui-dash-needs"><NeedsYouNow items={needs} /></div>}
           {content}
         </main>
         {mobile && (

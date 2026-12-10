@@ -3,8 +3,8 @@
  * Actions (NCR register), Service Desk (service requests and work orders), Audit Log, the
  * notification bell and the record page that shows a record with everything linked to it.
  */
-import { toneOf } from "./ui/status"
-import { NeedsYouNow, type Need } from "./ui"
+import { slaOf, toneOf } from "./ui/status"
+import { KpiCard, NeedsYouNow, PendingBadge, RowMenu, StatusBadge, needsTotal, needsOverdue, type Need } from "./ui"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import Icon from "./Icon"
 import Select from "./Select"
@@ -25,7 +25,6 @@ import { syncRoomTasks, UV_TECH } from "./rooms-data"
 import {
   type OpenTarget,
   OPEN_EVENT,
-  PENDING,
   deskOwner,
   SYSTEM,
   deptLabel,
@@ -81,7 +80,7 @@ export function dueText(due: string, done: boolean) {
   return min < 0 ? `${duration(-min)} overdue` : `due in ${duration(min)}`
 }
 /** Work-order tone: a closed job is done (ok); everything else follows the app-wide status map. */
-export const tone = (status: string, overdue = false) => (status === "Closed" && !overdue ? "ok" : toneOf(status, overdue))
+export const tone = (status: string, overdue = false) => toneOf(status, overdue)
 /** Parses "≤ 5°C", "≥ 75°C", "60–65°C" and tells whether a value is inside. */
 export function withinLimit(limit: string | undefined, raw: string): boolean {
   const n = Number(raw.replace(",", "."))
@@ -117,22 +116,19 @@ export function Panel({ title, eyebrow, onClose, children, wide }: { title: stri
     </div>
   )
 }
+/** KPI tile that filters the list below it: the theme KpiCard (polish A2), blue ring when it is the active filter. */
 export function Metric({ label, value, note, icon, active, onClick }: { label: string; value: number; note: string; icon: "alert" | "clock" | "check" | "shield" | "tasks" | "wrench" | "inbox" | "box" | "people" | "trend" | "report" | "clipboard" | "activity"; active?: boolean; onClick: () => void }) {
-  return (
-    <button className={`ops-panel ${active ? "eng-metric-on" : ""}`} onClick={onClick} title={tr("Show these records")}>
-      <span><Icon name={icon} size={17} /></span>
-      <small>{label}</small>
-      <strong>{value}</strong>
-      <b>{note}</b>
-    </button>
-  )
+  const tile = icon === "alert" || icon === "clock" ? (value ? "red" : "grey") : icon === "check" ? "green" : icon === "shield" ? "gold" : "blue"
+  return <KpiCard label={label} value={value} note={note} icon={icon} tile={tile} selected={!!active} onClick={onClick} />
 }
-export function Empty({ title, text }: { title: string; text: string }) {
+/** Empty state: neutral icon (never a ✓, which reads as "done"), one title, one line, optional action inside it. */
+export function Empty({ title, text, icon = "inbox", action }: { title: string; text: string; icon?: "inbox" | "calendar" | "search" | "box" | "clipboard" | "check"; action?: React.ReactNode }) {
   return (
     <div className="forms-empty">
-      <Icon name="check" size={22} />
+      <Icon name={icon} size={22} />
       <strong>{title}</strong>
       <p>{text}</p>
+      {action}
     </div>
   )
 }
@@ -210,7 +206,7 @@ export function MyTasksView(ctx: Ctx) {
   const openCount = mine.filter((t) => !taskDone(t.status)).length
   return (
     <div className="hs-dash">
-      <div className="ops-metrics">
+      <div className="ui-kpis">
         <Metric label={tr("Open tasks")} value={openCount} note={tr("Scheduled forms, corrections and follow-ups")} icon="tasks" active={view === "open"} onClick={() => setView("open")} />
         <Metric label={tr("Overdue")} value={mine.filter(overdue).length} note={tr("Past the due time")} icon="clock" active={view === "overdue"} onClick={() => setView("overdue")} />
         <Metric label={tr("Corrective actions")} value={myNcrs.length} note={tr("NCRs you must correct")} icon="alert" onClick={() => ctx.onNavigate("Corrective Actions")} />
@@ -410,7 +406,7 @@ export function CorrectiveActionsView(ctx: Ctx) {
     .sort((a, b) => Number(ncrOpen(b)) - Number(ncrOpen(a)) || b.createdAt.localeCompare(a.createdAt))
   return (
     <div className="hs-dash">
-      <div className="ops-metrics">
+      <div className="ui-kpis">
         <Metric label={tr("Open NCRs")} value={scope.filter(ncrOpen).length} note={tr("{n} critical", { n: scope.filter((n) => ncrOpen(n) && n.severity === "Critical").length })} icon="alert" active={filter === "open"} onClick={() => setFilter("open")} />
         <Metric label={tr("Overdue")} value={scope.filter(overdue).length} note={tr("Past the correction time")} icon="clock" active={filter === "overdue"} onClick={() => setFilter("overdue")} />
         <Metric label={tr("Pending verification")} value={scope.filter((n) => n.status === "Pending Verification").length} note={tr("Waiting for the KFMC verifier")} icon="shield" active={filter === "verify"} onClick={() => setFilter("verify")} />
@@ -430,7 +426,7 @@ export function CorrectiveActionsView(ctx: Ctx) {
         <Select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} aria-label="Status">
           <option value="open">{tr("Open")}</option><option value="overdue">{tr("Overdue")}</option><option value="verify">{tr("Pending verification")}</option><option value="closed">{tr("Closed")}</option><option value="all">{tr("All")}</option>
         </Select>
-        <span className="ops-muted">{tr("Severity scale and correction times")}: <b>{PENDING}</b></span>
+        <span className="ops-muted">{tr("Severity scale and correction times")} <PendingBadge what={tr("Severity scale and correction times")} /></span>
       </div>
       <article className="ops-panel">
         {list.length > 0 && (
@@ -479,7 +475,7 @@ export function ServiceDeskView(ctx: Ctx) {
   const breached = (r: ServiceRequest) => ["New", "Assigned", "In Progress", "Reopened"].includes(r.status) && isOverdue(r.slaDue, false)
   return (
     <div className="hs-dash">
-      <div className="ops-metrics">
+      <div className="ui-kpis">
         <Metric label={tr("Open")} value={base.filter(srOpen).length} note={tr("Not yet closed")} icon="inbox" active={status === "Open"} onClick={() => setStatus("Open")} />
         <Metric label={tr("SLA breached")} value={base.filter(breached).length} note={tr("Past the response target")} icon="clock" onClick={() => setStatus("Open")} />
         <Metric label={tr("Awaiting verification")} value={base.filter((r) => r.status === "Completed").length} note={tr("Work done, not yet verified")} icon="shield" active={status === "Completed"} onClick={() => setStatus("Completed")} />
@@ -494,24 +490,33 @@ export function ServiceDeskView(ctx: Ctx) {
         <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
           {["Open", "New", "Assigned", "In Progress", "Completed", "Verified", "Closed", "Reopened", "All"].map((s) => <option key={s} value={s}>{tr(s)}</option>)}
         </Select>
-        <span className="ops-muted">{tr("Response targets")}: <b>{PENDING}</b></span>
+        <span className="ops-muted">{tr("Response targets")} <PendingBadge what={tr("Response targets")} /></span>
         <button className="ops-primary" onClick={() => setCreating(true)}><Icon name="plus" size={14} /> {tr("New request")}</button>
       </div>
       <article className="ops-panel">
         {list.length > 0 && (
-          <div className="forms-table-wrap"><table className="hs-table">
-            <thead><tr><th>{tr("Request")}</th><th>{tr("From → To")}</th><th>{tr("Location")}</th><th>{tr("Assigned to")}</th><th>SLA</th><th>{tr("Status")}</th></tr></thead>
+          <div className="forms-table-wrap"><table className="hs-table sd-table">
+            <thead><tr><th>{tr("Request")}</th><th>{tr("From → To")}</th><th>{tr("Location")}</th><th>{tr("Assigned to")}</th><th>SLA</th><th>{tr("Status")}</th><th aria-label={tr("Actions")} /></tr></thead>
             <tbody>
-              {list.map((r) => (
+              {list.map((r) => {
+                const open = ["New", "Assigned", "In Progress", "Reopened"].includes(r.status)
+                const sla = slaOf(r.slaDue, !open)
+                const act = (r.status === "New" || r.status === "Reopened") && r.ownerRole === ctx.role ? tr("Assign") : r.status === "Assigned" && (r.assignee === ctx.role || (Boolean(r.external) && r.ownerRole === ctx.role)) ? tr("Start") : ""
+                return (
                 <tr className="clickable" key={r.id} onClick={() => setOpenId(r.id)}>
                   <td><strong>{r.ref} · {r.title}</strong><small>{r.kind} · {r.category} · {r.priority}</small></td>
-                  <td>{deptLabel[r.fromDept]}<small>→ {deptLabel[r.toDept]}</small></td>
-                  <td>{r.location}</td>
-                  <td>{r.external || (r.assignee ? personOf(r.assignee) : "—")}<small>{r.external ? tr("External provider") : r.assignee || tr("Not assigned")}</small></td>
-                  <td className={breached(r) ? "eng-late" : ""}>{dueText(r.slaDue, !["New", "Assigned", "In Progress", "Reopened"].includes(r.status))}</td>
-                  <td><b className={`m-pill ${tone(r.status, breached(r))}`}>{r.status}</b></td>
+                  <td className="nowrap">{deptLabel[r.fromDept]} → {deptLabel[r.toDept]}</td>
+                  <td><span className="ui-clamp2" title={r.location}>{r.location}</span></td>
+                  <td>{r.external ? <>{r.external}<small>{tr("External provider")}</small></> : r.assignee ? <>{personOf(r.assignee)}<small>{r.assignee}</small></> : <span className="ui-badge mute">{tr("Unassigned")}</span>}</td>
+                  <td className="nowrap">{open && sla ? <span className={`ui-badge ${sla.tone}`}>{tr(sla.text.replace(/ \d.*$/, ""))} {sla.text.replace(/^\D+/, "")}</span> : <span className="ops-muted">{dueText(r.slaDue, true)}</span>}</td>
+                  <td><StatusBadge status={r.status} /></td>
+                  <td className="ui-row-actions" onClick={(e) => e.stopPropagation()}>
+                    {act && <button className="ops-secondary sm" onClick={() => setOpenId(r.id)}>{act}</button>}
+                    <RowMenu items={[{ label: tr("Open"), onClick: () => setOpenId(r.id) }]} />
+                  </td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table></div>
         )}
@@ -875,7 +880,7 @@ function NcrSummary({ ncr, ctx, orders }: { ncr: Ncr; ctx: Ctx; orders: ServiceR
     <>
       <KV rows={[
         ["Status", <b className={`m-pill ${tone(ncr.status, isOverdue(ncr.due, !ncrOpen(ncr)))}`}>{ncr.status}</b>],
-        ["Severity", <span>{ncr.severity} <small className="ops-muted">· {PENDING}</small></span>],
+        ["Severity", <span>{ncr.severity} <PendingBadge what={tr("Severity scale")} /></span>],
         ["Source", `${ncr.source.ref} · ${ncr.source.label || ""}`],
         ["Original reading", ncr.source.reading && <span><b className="eng-bad">{ncr.source.reading}</b> · {tr("limit")} {ncr.source.limit} · {tr("kept on the form, never overwritten")}</span>],
         ["Location", ncr.location],
@@ -987,7 +992,7 @@ function RequestSummary({ sr, ctx }: { sr: ServiceRequest; ctx: Ctx }) {
         ["Category", `${sr.category} · ${sr.priority}`],
         ["Location", sr.location],
         ["Assigned to", sr.external ? `${sr.external} (${tr("external — Support coordinates")})` : sr.assignee && `${sr.assignee} · ${personOf(sr.assignee)}`],
-        ["SLA", `${dueText(sr.slaDue, !["New", "Assigned", "In Progress", "Reopened"].includes(sr.status))} · ${PENDING}`],
+        ["SLA", <span>{dueText(sr.slaDue, !["New", "Assigned", "In Progress", "Reopened"].includes(sr.status))} <PendingBadge what={tr("Response targets")} /></span>],
         ["Description", sr.description],
         ["Completion", sr.completion && `${sr.completion.note} · ${sr.completion.by} · ${when(sr.completion.at)}`],
         ["Cost", x.cost ? `SAR ${x.cost.toLocaleString()}${costApproval ? ` · ${costApproval.ref} ${costApproval.status}` : ""}` : undefined],
@@ -1055,7 +1060,8 @@ function RequestSummary({ sr, ctx }: { sr: ServiceRequest; ctx: Ctx }) {
  * "Needs you now" for any role (UI redesign §6): the role's own open tasks, corrective actions,
  * work orders and sign-offs, grouped by kind, overdue first. Each card opens the list it lives in.
  */
-export function RoleNeeds({ role, person, items, onNavigate, extra = [] }: { role: string; person: string; items: string[]; onNavigate: (screen: string) => void; extra?: Need[] }) {
+/** The user's own waiting work as "Needs you now" cards. The greeting count is needsTotal() of this same list. */
+export function useRoleNeeds(role: string, person: string, items: string[], onNavigate: (screen: string) => void, extra: Need[] = []): Need[] {
   const db = useEngine()
   const [forms] = useForms()
   const go = (...prefs: string[]) => () => onNavigate(prefs.find((p) => items.includes(p)) || items[0])
@@ -1066,8 +1072,8 @@ export function RoleNeeds({ role, person, items, onNavigate, extra = [] }: { rol
   const approvals = myInbox(role)
   const late = <T,>(list: T[], due: (x: T) => string) => list.filter((x) => isOverdue(due(x), false)).length
   const card = (key: string, n: number, label: string, overdue: number, refs: string[], action: string, onClick: () => void): Need[] =>
-    n ? [{ key, title: `${n} × ${tr(label)}`, text: [overdue ? `${overdue} ${tr("overdue")}` : "", refs.slice(0, 2).join(" · ")].filter(Boolean).join(" · "), tone: overdue ? "bad" : "warn", action: tr(action), onClick }] : []
-  const needs: Need[] = [
+    n ? [{ key, title: `${n} × ${tr(label)}`, text: [overdue ? `${overdue} ${tr("overdue")}` : "", refs.slice(0, 2).join(" · ")].filter(Boolean).join(" · "), tone: overdue ? "bad" : "warn", action: tr(action), onClick, count: n, overdue }] : []
+  return [
     ...card("tasks", mineT.length, "Tasks", late(mineT, (x) => x.due), mineT.map((x) => x.ref), "Open tasks", go("My Tasks", "Task Board", "Today", "Daily Operation")),
     ...card("ncr", mineN.length, "Corrective actions", late(mineN, (x) => x.due), mineN.map((x) => x.ref), "Open corrective actions", go("Corrective Actions", "Compliance & NCs", "Inspections & Findings")),
     ...card("sr", mineS.length, "Work orders", late(mineS, (x) => x.slaDue), mineS.map((x) => x.ref), "Open work orders", go("Service Desk", "Maintenance", "Requests")),
@@ -1075,5 +1081,9 @@ export function RoleNeeds({ role, person, items, onNavigate, extra = [] }: { rol
     ...card("appr", approvals.length, "Approvals", 0, approvals.map((x) => x.ref), "Review", go("My Work", "My Approvals", "Approvals Inbox")),
     ...extra,
   ].sort((a, b) => (a.tone === "bad" ? 0 : 1) - (b.tone === "bad" ? 0 : 1))
-  return <NeedsYouNow items={needs} />
 }
+export function RoleNeeds({ role, person, items, onNavigate, extra = [], showEmpty = true }: { role: string; person: string; items: string[]; onNavigate: (screen: string) => void; extra?: Need[]; showEmpty?: boolean }) {
+  const needs = useRoleNeeds(role, person, items, onNavigate, extra)
+  return <NeedsYouNow items={needs} showEmpty={showEmpty} />
+}
+export { needsTotal, needsOverdue }

@@ -1,3 +1,4 @@
+import { PendingBadge } from "./ui"
 /**
  * Screens for catering improvement pass 2 (sections B–D): formula feeds, admission / transfer, reorder and
  * purchase suggestions, food-handler roster with certificate and training expiry, and the cold-room sensor feed.
@@ -44,7 +45,7 @@ import { Empty, NotifyRole, Panel, type Ctx } from "./SharedViews"
 import { t as tr } from "./i18n"
 
 const actorOf = (ctx: Ctx) => ({ role: ctx.role, person: ctx.person })
-const Pending = () => <b className="ct-pending">{tr("Pending KFMC confirmation")}</b>
+const Pending = () => <PendingBadge />
 
 /* ───────────── B.9 Formula feeds ───────────── */
 export function useFeeds(date: string) {

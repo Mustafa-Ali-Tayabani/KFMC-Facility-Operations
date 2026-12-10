@@ -1142,7 +1142,7 @@ function formPrintDoc(t: FormTemplate, rec: FormRecord): PrintDoc {
 /** Paper-style monthly sheet: one row per room / unit / area, one column per day, one tile per record. */
 const statusMeta: Record<FormRecord["status"], { icon: string; label: string; tone: string }> = {
   Approved: { icon: "✓", label: "Approved — full chain signed", tone: "ok" },
-  "In review": { icon: "…", label: "In review — waiting for a signature", tone: "warn" },
+  "In review": { icon: "…", label: "In review — waiting for a signature", tone: "info" },
   Returned: { icon: "↩", label: "Returned for correction", tone: "bad" },
   Rejected: { icon: "✕", label: "Rejected at the final step", tone: "bad" },
   Draft: { icon: "✎", label: "Draft — not submitted", tone: "draft" },

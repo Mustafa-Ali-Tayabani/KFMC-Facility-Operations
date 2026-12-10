@@ -100,7 +100,7 @@ export default function Deployment({ db, mode, onAssign, onRemove, onOpenZone }:
           <span className="deploy-chip-text">
             <strong>{person}</strong>
             <small>
-              {presenceLabel[presence]} · {openTasks(person)} tasks
+              {presenceLabel[presence]} · {openTasks(person)} {openTasks(person) === 1 ? "task" : "tasks"}
             </small>
           </span>
         )}

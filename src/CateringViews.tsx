@@ -1,3 +1,5 @@
+import { toneOf } from "./ui/status"
+import { PendingBadge } from "./ui"
 /**
  * Catering daily operation screens (package 2): Daily Operation planner, Production Board,
  * Trays & Distribution, Patients & Diets (diet orders, selective menu, diet manual), Menus &
@@ -157,7 +159,7 @@ function releaseBatches(ctx: Ctx, ids: string[]) {
   db.batches.filter((b) => ids.includes(b.id)).forEach((b) => updateEngine((e) => audit(e, actorOf(ctx), "batch", b.id, b.ref, "Released for service", { to: "Released" })))
 }
 function Pending({ text = "Pending KFMC confirmation" }: { text?: string }) {
-  return <b className="ct-pending">{tr(text)}</b>
+  return <PendingBadge what={text === "Pending KFMC confirmation" ? undefined : tr(text)} />
 }
 function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [T, string, number?][] }) {
   return (
@@ -173,7 +175,7 @@ function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange
 function NoOperation({ ctx }: { ctx: Ctx }) {
   return (
     <article className="ops-panel">
-      <Empty title={tr("No Daily Catering Operation for today")} text={tr("The Kitchen Supervisor creates it on the Daily Operation screen; batches, trays and tasks follow when the plan is released.")} />
+      <Empty title={tr("No Daily Catering Operation for today")} text={tr("The Head Chef creates it on the Daily Operation screen; batches, trays and tasks follow when the plan is released.")} />
       <div className="eng-actions"><button className="ops-primary" onClick={() => ctx.onNavigate("Daily Operation")}>{tr("Open Daily Operation")}</button></div>
     </article>
   )
@@ -289,7 +291,7 @@ export function DailyOperationView(ctx: Ctx) {
           <h2>{tr("Daily Catering Operation")} · {op.date}{op.ramadan ? ` · ${tr("Ramadan")}` : ""}</h2>
           <small className="ops-muted">{op.contractor} · {tr("Menu cycle day")} {cycleDay(op.date) + 1}/{CYCLE.length} · <Pending text={SAMPLE} /></small>
         </div>
-        <b className={`m-pill ${op.status === "Released" ? "ok" : "warn"}`}>{tr(op.status)}</b>
+        <b className={`m-pill ${toneOf(op.status)}`}>{tr(op.status)}</b>
       </article>
       <DayTracker ctx={ctx} cat={cat} date={date} />
       <div className="ct-sessions">
@@ -386,7 +388,7 @@ export function DailyOperationView(ctx: Ctx) {
       <article className="ops-panel">
         <div className="eng-head">
           <div><h2>{tr("Release plan")}</h2><small className="ops-muted">{tr("Creates every task of the day for each role once, with the batches, trays and trolleys. Releasing again creates nothing new.")}</small></div>
-          {can(ctx, R.release) ? <button className="ops-primary" disabled={!op.sessions.every((s) => s.final)} title={op.sessions.every((s) => s.final) ? "" : tr("Finalize the diet demand first")} onClick={release}><Icon name="tasks" size={14} /> {tr("Release plan")}</button> : <span className="ops-muted">{tr("Released by the Kitchen Supervisor")}</span>}
+          {can(ctx, R.release) ? <button className="ops-primary" disabled={!op.sessions.every((s) => s.final)} title={op.sessions.every((s) => s.final) ? "" : tr("Finalize the diet demand first")} onClick={release}><Icon name="tasks" size={14} /> {tr("Release plan")}</button> : <span className="ops-muted">{tr("Released by the Head Chef")}</span>}
         </div>
         {op.released && <KV rows={[["Released", `${when(op.released.at)} · ${op.released.by}`], ["Tasks", `${planTasks.length} · ${planTasks.filter((t) => taskDone(t.status)).length} ${tr("done")}`], ["Batches", String(batches.length)], ["Trays", `${eligible.length} ${tr("oral")} · ${trays.length - eligible.length} ${tr("not eligible")}`]]} />}
       </article>
@@ -1076,7 +1078,7 @@ export function StoresView(ctx: Ctx) {
   const locations = [...new Set(live.map((l) => l.location))]
   return (
     <div className="hs-dash">
-      <div className="ops-metrics">
+      <div className="ui-kpis">
         <Metric label={tr("Usable lots")} value={live.filter((l) => usable(l, date)).length} note={tr("Accepted and in date")} icon="box" active={tab === "stock"} onClick={() => setTab("stock")} />
         <Metric label={tr("On hold / rejected")} value={exceptions.length} note={tr("Quarantined, rejected or expired")} icon="alert" active={tab === "exceptions"} onClick={() => setTab("exceptions")} />
         <Metric label={tr("Expiring in 3 days")} value={live.filter((l) => l.status === "Accepted" && l.expiry >= date && l.expiry <= new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10)).length} note={tr("Issue these first (FEFO)")} icon="clock" onClick={() => setTab("stock")} />
@@ -1229,7 +1231,7 @@ export function MonitoringCentre(ctx: Ctx) {
                     <td>{r.header.ward}</td>
                     <td>{r.createdBy}</td>
                     <td>{x.total ? <><b className={`m-pill ${x.closed === x.total ? "ok" : "warn"}`}>{x.closed}/{x.total} {tr("closed")}</b><small>{[x.tasks.length && `${x.tasks.length} ${tr("tasks")}`, x.ncrs.length && `${x.ncrs.length} NCR`, x.requests.length && `${x.requests.length} ${tr("requests")}`].filter(Boolean).join(" · ")}</small></> : <small>{tr("No findings")}</small>}</td>
-                    <td><b className={`m-pill ${r.status === "Approved" ? "ok" : "warn"}`}>{tr(r.status)}</b></td>
+                    <td><b className={`m-pill ${toneOf(r.status)}`}>{tr(r.status)}</b></td>
                   </tr>
                 )
               })}
@@ -1253,7 +1255,7 @@ export function MonitoringCentre(ctx: Ctx) {
                     <td>{t.code}<small>{t.title}</small></td>
                     <td><small>{t.header.map((h) => r.header[h.key]).filter(Boolean).join(" · ")}</small></td>
                     <td>{issues.length ? <b className="m-pill bad">{issues.length} {tr("out of limit")}</b> : <b className="m-pill ok">{tr("Within limit")}</b>}</td>
-                    <td><b className={`m-pill ${r.status === "Approved" ? "ok" : r.status === "Returned" ? "bad" : "warn"}`}>{tr(r.status)}</b><small>{r.status === "In review" ? t.chain[r.step]?.title : ""}</small></td>
+                    <td><b className={`m-pill ${toneOf(r.status)}`}>{tr(r.status)}</b><small>{r.status === "In review" ? t.chain[r.step]?.title : ""}</small></td>
                   </tr>
                 )
               })}

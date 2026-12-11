@@ -1,189 +1,19 @@
 import { PatientMenuPage } from "./MenuSelectionViews"
 import { migrateRoleNames } from "./food-config"
 migrateRoleNames()
-import { officialTitle } from "./housing-data"
-import { FormEvent, Suspense, lazy, useEffect, useState } from "react"
-import { LangSwitch } from "./TopbarTools"
-import { isAr } from "./i18n"
+import { Suspense, lazy, useEffect, useState } from "react"
+import { Landing, SignIn } from "./Login"
 import Operations from "./Operations"
 import DeptWorkspace from "./DeptWorkspace"
-import Icon, { type IconName } from "./Icon"
 import DeviceFrame from "./DeviceFrame"
 import { bootEngine } from "./form-links"
 import { demoMode } from "./ss-config"
 const StyleGuide = lazy(() => import("./ui/StyleGuide"))
 import { escalationSweep, syncMaintenanceApprovals } from "./ss-data"
-import { accountFor, accounts, departments, deptOf, roleGroups, stageNotes, type Account, type AppKind, type DeptId } from "./departments"
+import { accountFor, accounts, type Account, type AppKind, type DeptId } from "./departments"
 
 type AppMode = "entry" | "login" | "web" | "mobile"
 type Session = { role: string; mode: AppMode; dept: DeptId; kind?: AppKind }
-const deptIcons: Record<DeptId, IconName> = { housekeeping: "sparkles", housing: "building", food: "clipboard", executive: "trend" }
-
-function Logo({ compact = false }: { compact?: boolean }) {
-  return (
-    <div className="logo">
-      <img className="kfmc-mark" src="/kfmc-logo.png" alt="King Fahad Medical City" />
-      {!compact && (
-        <div>
-          <strong>KFMC</strong>
-          <small>Facility Support Services · QBS</small>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function Entry({ onOpen }: { onOpen: (dept: DeptId) => void }) {
-  return (
-    <main className="entry page-enter">
-      <div className="watermark" aria-hidden="true">QBS</div>
-      <div className="corner-tools"><LangSwitch /></div>
-      <section className="entry-inner">
-        <Logo />
-        <div className="entry-copy">
-          <span className="eyebrow">Executive Management System for Facility Support Services</span>
-          <h1>
-            One operation.
-            <br />
-            Every department in view.
-          </h1>
-          {isAr() && <p dir="rtl" className="entry-ar">نظام الإدارة التنفيذية للخدمات المساندة للمرافق</p>}
-          <p>Choose your department to sign in. Each department has its own accounts, forms and approval chain.</p>
-        </div>
-        <div className="dept-cards">
-          {departments.map((d) => (
-            <button key={d.id} className="app-card dept-card" style={{ ["--dept" as string]: d.color }} onClick={() => onOpen(d.id)}>
-              <span className="app-card-icon"><Icon name={deptIcons[d.id]} size={24} /></span>
-              <span className="app-card-copy">
-                <strong>{isAr() ? d.nameAr : d.name}</strong>
-                <small>{d.tagline}</small>
-                <small className="dept-card-meta">{accounts.filter((a) => a.dept === d.id).length} roles · {[...new Set(accounts.filter((a) => a.dept === d.id).flatMap((a) => a.apps))].map((k) => (k === "web" ? "Web" : "Mobile")).join(" & ")}</small>
-              </span>
-              <span className="open-link">Sign in <Icon name="arrow" size={18} /></span>
-            </button>
-          ))}
-        </div>
-        <footer>Developed by QBS <span /> v4.0</footer>
-      </section>
-    </main>
-  )
-}
-
-function Login({ dept, kind, onKind, onDept, onBack, onSuccess }: { dept: DeptId; kind: AppKind; onKind: (k: AppKind) => void; onDept: (d: DeptId) => void; onBack: () => void; onSuccess: (account: Account) => void }) {
-  const info = deptOf(dept)
-  const available = accounts.filter((a) => a.dept === dept && a.apps.includes(kind))
-  const [username, setUsername] = useState(available[0]?.username || "")
-  const [password, setPassword] = useState(available[0]?.password || "")
-  const [showPassword, setShowPassword] = useState(false)
-  const [error, setError] = useState("")
-  const [loading, setLoading] = useState(false)
-  useEffect(() => {
-    const keep = accounts.find((a) => a.username === username && a.dept === dept && a.apps.includes(kind))
-    setUsername(keep?.username || available[0]?.username || "")
-    setPassword(keep?.password || available[0]?.password || "")
-    setError("")
-  }, [dept, kind])
-
-  function signIn(event: FormEvent) {
-    event.preventDefault()
-    const account = accounts.find((a) => a.username === username && a.password === password)
-    if (!account) return setError("That username or password doesn’t look right. Try a demo account below.")
-    if (account.dept !== dept) return setError(`${account.username} is a ${deptOf(account.dept).name} account. Choose that department to sign in.`)
-    if (!account.apps.includes(kind)) return setError(`${account.role} uses the ${account.apps[0] === "web" ? "Web" : "Mobile"} App.`)
-    setError("")
-    setLoading(true)
-    window.setTimeout(() => onSuccess(account), 550)
-  }
-
-  return (
-    <main className={`login-page ${kind} page-enter`} style={{ ["--dept" as string]: info.color }}>
-      <button className="back-button" onClick={onBack}><span>←</span> Back</button>
-      <div className="corner-tools"><LangSwitch /></div>
-      {kind === "web" && (
-        <section className="login-brand">
-          <div className="brand-pattern" />
-          <Logo />
-          <div className="brand-message">
-            <span className="brand-kicker"><i /> {info.unit}</span>
-            <h1>{info.name}</h1>
-            {isAr() && <p dir="rtl">{info.nameAr}</p>}
-            <p>{info.tagline}</p>
-          </div>
-          <div className="brand-proof"><Icon name="shield" size={19} /> {info.contractor}</div>
-        </section>
-      )}
-      <section className="login-form-wrap">
-        <form className="login-form" onSubmit={signIn}>
-          {kind === "mobile" && <Logo />}
-          <div className="login-dept-switch" role="tablist" aria-label="Department">
-            {departments.map((d) => (
-              <button type="button" key={d.id} role="tab" aria-selected={d.id === dept} className={d.id === dept ? "active" : ""} onClick={() => onDept(d.id)}>
-                {d.name.split(" ")[0]}
-              </button>
-            ))}
-          </div>
-          <div className="form-title">
-            <span className="eyebrow">{info.name} · {kind === "web" ? "Web workspace" : "Mobile app"}</span>
-            <h2>Welcome back</h2>
-            <p>Sign in with your {info.name.toLowerCase()} account.</p>
-          </div>
-          <div className="app-switch login-kind" aria-label="Application">
-            {(["web", "mobile"] as AppKind[]).map((k) => (
-              <button type="button" key={k} className={kind === k ? "active" : ""} disabled={!accounts.some((a) => a.dept === dept && a.apps.includes(k))} onClick={() => onKind(k)}>
-                <Icon name={k === "web" ? "monitor" : "phone"} size={15} /> {k === "web" ? "Web" : "Mobile"}
-              </button>
-            ))}
-          </div>
-          <label>
-            Username
-            <span className="input-wrap">
-              <Icon name="people" size={18} />
-              <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
-            </span>
-          </label>
-          <label>
-            Password
-            <span className="input-wrap">
-              <Icon name="shield" size={18} />
-              <input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
-              <button type="button" onClick={() => setShowPassword(!showPassword)}>{showPassword ? "Hide" : "Show"}</button>
-            </span>
-          </label>
-          <div className="form-row">
-            <span className="remember">Demo access · browser-local data</span>
-          </div>
-          {error && <div className="form-error"><Icon name="alert" size={17} /> {error}</div>}
-          <button className="primary-button" type="submit" disabled={loading}>
-            {loading ? <span className="loader" /> : <>Sign in <Icon name="arrow" size={18} /></>}
-          </button>
-          <div className="demo-section">
-            <div><span>Demo accounts · {info.name}</span><i /></div>
-            <p>Choose a role to fill the details</p>
-            <div className="demo-chips">
-              {/* Every role of the department, so the chip count matches the landing card; roles on the other app carry a tag and switch to it. */}
-              {roleGroups(dept).map((g, i) => (
-                <div className="demo-stage" key={g.stage}>
-                  <span className="demo-stage-head"><b>{i + 1}</b>{g.stage}{stageNotes[g.stage] && <small>{stageNotes[g.stage]}</small>}</span>
-                  <div className="demo-stage-chips">
-                  {g.accounts.map((a) => {
-                  const other = !a.apps.includes(kind)
-                  return (
-                    <button type="button" key={a.username} title={officialTitle(a.role)} className={`${a.username === username ? "active" : ""} ${other ? "other-app" : ""}`} onClick={() => { if (other) onKind(a.apps[0]); setUsername(a.username); setPassword(a.password); setError("") }}>
-                      {a.role}
-                      {other && <em className="chip-tag">{a.apps[0] === "mobile" ? "Mobile app" : "Web"}</em>}
-                    </button>
-                  )
-                })}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </form>
-      </section>
-    </main>
-  )
-}
 
 export default function App() {
   const [mode, setMode] = useState<AppMode>("entry")
@@ -242,11 +72,11 @@ export default function App() {
     setMode("login")
     persist({ role, mode: "login", dept: nextDept, kind: k })
   }
-  function completeLogin(a: Account) {
+  function completeLogin(a: Account, kind: AppKind = loginKind) {
     setRole(a.role)
     setDept(a.dept)
-    setMode(loginKind)
-    persist({ role: a.role, mode: loginKind, dept: a.dept })
+    setMode(kind)
+    persist({ role: a.role, mode: kind, dept: a.dept })
   }
   function switchApp(kind: AppKind) {
     if (!account?.apps.includes(kind)) {
@@ -276,11 +106,9 @@ export default function App() {
   if (window.location.hash.startsWith("#patient-menu")) return <PatientMenuPage />
   // UI style page (redesign §12): demo builds only.
   if (window.location.hash === "#UI" && demoMode()) return <Suspense fallback={null}><StyleGuide /></Suspense>
-  if (mode === "entry") return <Entry onOpen={(d) => openLogin(d)} />
-  if (mode === "login") {
-    const login = <Login dept={dept} kind={loginKind} onKind={setLoginKind} onDept={(d) => openLogin(d, loginKind)} onBack={() => setMode("entry")} onSuccess={completeLogin} />
-    return loginKind === "mobile" ? <DeviceFrame>{login}</DeviceFrame> : login
-  }
+  if (mode === "entry") return <Landing onOpen={(d) => openLogin(d)} />
+  // The sign-in page is full screen for both apps; Mobile roles land in the phone frame after signing in.
+  if (mode === "login") return <SignIn key={dept} dept={dept} kind={loginKind} onKind={(k) => { setLoginKind(k); persist({ role, mode: "login", dept, kind: k }) }} onDept={(d) => openLogin(d, loginKind)} onBack={() => { window.sessionStorage.removeItem("qbs-session"); setMode("entry") }} onSuccess={completeLogin} />
   const workspace =
     dept === "housekeeping" ? (
       <Operations role={role} person={person} mobile={mode === "mobile"} onSwitch={switchApp} onSignOut={signOut} onRoleChange={changeDemoRole} />

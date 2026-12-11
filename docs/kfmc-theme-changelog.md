@@ -191,3 +191,14 @@ This is a visual change only. Routes, roles, menu items, workflows, data rules a
   - no focus ring after a mouse click;
   - the last section label and item sit fully above the 16px fade.
 - **Not built yet:** Ramadan mode, shift and leave overlay, swap requests, a recurring-series editor, coverage check, supervisor resource lanes and reminders. They need shift and leave data; they will be added with the Round 3 demo data.
+
+## Round 3 (part 4): landing and sign-in pages
+
+- New `src/Login.tsx` (`Landing`, `SignIn`) replaces the old Entry/Login in `App.tsx`.
+- **Landing:** header with the KFMC logo (48px) and "King Fahad Medical City", language switch; hero with eyebrow, title, one line and three live stat chips (departments, roles, housing units from the housing data); soft blue-050 → white gradient with a faint line pattern (QBS watermark removed); 2×2 department cards (≥ 320×180) with accent icon tile, one-line description, role and app chips, full-card "Sign in", hover lift and focus ring; footer "Developed by QBS · v4.0" and, in demo mode, "Demo · data stored in this browser only". One column below 1080px.
+- **Sign-in (split 40 / 60):** left panel KFMC blue → deep green with a 4% department tint and line pattern, logo on a white tile, "Back to departments", department name (36px), description and three "what you can do here" bullets; it stays put while the right side scrolls. Right: centred card (max 440px) with the department switcher and Web · Mobile as segmented tabs, "Welcome back", 48px inputs with icons, masked password with an eye toggle, Remember me (keeps the username in this browser), full-width 48px KFMC-blue button.
+- **Errors** sit under the field they belong to; an account from another department or app gets a one-click fix ("Go to Housekeeping", "Switch to Mobile").
+- **Demo accounts** (demo mode only): collapsed card "Demo accounts · N roles"; opened, a search field and roles grouped by numbered flow stage, each row with initials, role, a one-line duty and a "Mobile app" chip. Clicking a role signs in straight away (switching to the Mobile app when the role has no web access).
+- The sign-in page is full screen for both apps; Mobile roles land in the phone frame after signing in. Below 768px the frame is dropped (was 560px) and the left panel becomes a compact header.
+- Fits above the fold at 1366×768 (Sign in button bottom at 584px). RTL mirrors the whole page; all new text is in `i18n-ui-ar.ts`.
+- Not yet: the "How to demo" header button — it arrives with the guide panel (Part 2).

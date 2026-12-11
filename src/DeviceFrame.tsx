@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 
-const query = "(max-width: 560px)"
+// Below 768px (a real phone or a narrow window) drop the frame and use the full screen.
+const query = "(max-width: 767px)"
 
 export default function DeviceFrame({ children }: { children: ReactNode }) {
   const [native, setNative] = useState(

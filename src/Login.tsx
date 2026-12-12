@@ -4,6 +4,7 @@ import Tabs from "./ui/Tabs"
 import { LangSwitch } from "./TopbarTools"
 import { isAr, t } from "./i18n"
 import { demoMode } from "./ss-config"
+import { openGuide } from "./Guide"
 import { loadHousing } from "./housing-data"
 import { accounts, departments, deptOf, roleGroups, stageNotes, type Account, type AppKind, type DeptId } from "./departments"
 
@@ -103,7 +104,7 @@ export function Landing({ onOpen }: { onOpen: (dept: DeptId) => void }) {
     <main className="lp page-enter">
       <header className="lp-head">
         <Brand />
-        <div className="lp-head-tools"><LangSwitch /></div>
+        <div className="lp-head-tools">{demoMode() && <button type="button" className="lp-guide" onClick={() => openGuide("food")}><Icon name="book" size={16} /> How to demo</button>}<LangSwitch /></div>
       </header>
       <section className="lp-main">
         <div className="lp-hero">

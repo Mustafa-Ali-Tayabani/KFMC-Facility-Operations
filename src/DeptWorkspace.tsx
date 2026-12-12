@@ -29,6 +29,7 @@ import { CommandDashboard, ComplianceNCView, ContractorStrip, ContractsView, MyW
 import { CafeteriaView, EventLog, FoodSettings, OverdueSignoffs, StaffRegisterView } from "./FoodV2Views"
 import Select from "./Select"
 import { LangSwitch, NetSwitch } from "./TopbarTools"
+import { GuideButton, announce } from "./Guide"
 import { isAr, t as tr, tf } from "./i18n"
 import { DeptActionBar, SUPPORT_ALIAS, supportNav } from "./SSOpsViews"
 import { ContractorsScreen, ContractsScreen, DocumentsScreen, MasterDataScreen } from "./SSMasterViews"
@@ -228,6 +229,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
   }, [active])
   useEffect(() => {
     if (!toast) return
+    announce(toast)
     const t = setTimeout(() => setToast(""), 3500)
     return () => clearTimeout(t)
   }, [toast])
@@ -388,6 +390,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
               <small>{info.name} · {role}</small>
               <strong>{title}</strong>
             </div>
+            <GuideButton dept={dept} compact />
             <EngineBell role={role} person={person} />
             <LangSwitch compact />
             <UserMenu person={person} role={role} dept={info.name} roleGroups={roleGroups(dept)} onRoleChange={onRoleChange} onSignOut={onSignOut} extra={accounts.find((a) => a.role === role)?.apps.includes("web") ? [{ label: "Web view", icon: "monitor", onClick: () => onSwitch("web") }] : []} />
@@ -404,6 +407,7 @@ export default function DeptWorkspace({ dept, role, person, mobile, onSwitch, on
             <div>
               {role !== "Resident" && <GlobalSearch role={role} dept={engineDept} onNavigate={setActive} />}
               {inboxKey && <button type="button" className="ui-icon-btn ui-round" aria-label={tr(labelOf(inboxKey))} title={tr(labelOf(inboxKey))} onClick={() => setActive(inboxKey)}><Icon name="inbox" size={18} />{badge(inboxKey) > 0 && <i className="ui-dot" />}</button>}
+              <GuideButton dept={dept} />
               <EngineBell role={role} person={person} />
               <LangSwitch />
             </div>

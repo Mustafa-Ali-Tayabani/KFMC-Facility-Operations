@@ -3,6 +3,7 @@ import { migrateRoleNames } from "./food-config"
 migrateRoleNames()
 import { Suspense, lazy, useEffect, useState } from "react"
 import { Landing, SignIn } from "./Login"
+import GuideHost from "./Guide"
 import Operations from "./Operations"
 import DeptWorkspace from "./DeptWorkspace"
 import DeviceFrame from "./DeviceFrame"
@@ -106,14 +107,15 @@ export default function App() {
   if (window.location.hash.startsWith("#patient-menu")) return <PatientMenuPage />
   // UI style page (redesign §12): demo builds only.
   if (window.location.hash === "#UI" && demoMode()) return <Suspense fallback={null}><StyleGuide /></Suspense>
-  if (mode === "entry") return <Landing onOpen={(d) => openLogin(d)} />
+  const guide = demoMode() ? <GuideHost dept={mode === "entry" || mode === "login" ? undefined : dept} role={mode === "entry" || mode === "login" ? undefined : role} mobile={mode === "mobile"} /> : null
+  if (mode === "entry") return <><Landing onOpen={(d) => openLogin(d)} />{guide}</>
   // The sign-in page is full screen for both apps; Mobile roles land in the phone frame after signing in.
-  if (mode === "login") return <SignIn key={dept} dept={dept} kind={loginKind} onKind={(k) => { setLoginKind(k); persist({ role, mode: "login", dept, kind: k }) }} onDept={(d) => openLogin(d, loginKind)} onBack={() => { window.sessionStorage.removeItem("qbs-session"); setMode("entry") }} onSuccess={completeLogin} />
+  if (mode === "login") return <><SignIn key={dept} dept={dept} kind={loginKind} onKind={(k) => { setLoginKind(k); persist({ role, mode: "login", dept, kind: k }) }} onDept={(d) => openLogin(d, loginKind)} onBack={() => { window.sessionStorage.removeItem("qbs-session"); setMode("entry") }} onSuccess={completeLogin} />{guide}</>
   const workspace =
     dept === "housekeeping" ? (
       <Operations role={role} person={person} mobile={mode === "mobile"} onSwitch={switchApp} onSignOut={signOut} onRoleChange={changeDemoRole} />
     ) : (
       <DeptWorkspace key={dept} dept={dept} role={role} person={person} mobile={mode === "mobile"} onSwitch={switchApp} onSignOut={signOut} onRoleChange={changeDemoRole} />
     )
-  return mode === "mobile" ? <DeviceFrame>{workspace}</DeviceFrame> : workspace
+  return <>{mode === "mobile" ? <DeviceFrame>{workspace}</DeviceFrame> : workspace}{guide}</>
 }

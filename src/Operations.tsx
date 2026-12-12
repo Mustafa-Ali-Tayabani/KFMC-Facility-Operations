@@ -47,6 +47,7 @@ import { roleGroups } from "./departments"
 /** Roles that run in this housekeeping shell (the discharge roles open the department workspace). */
 const HK_SWITCH_ROLES = ["Cleaner", "Team Leader", "Supervisor", "General Supervisor", "Housekeeping Section Head", "Operations Manager", "Storekeeper", "Guard", "QBS Admin"]
 import { LangSwitch, NetSwitch } from "./TopbarTools"
+import { GuideButton, announce } from "./Guide"
 import { setSimulatedOffline } from "./net"
 import { CorrectiveActionsView, DemoBanner, EngineNotices, useRoleNeeds, collectApprovals, MyApprovalsView, MyTasksView, ServiceDeskView, hasApprovals, hasTasks, unreadCount, type Ctx } from "./SharedViews"
 import { OPEN_EVENT, isOverdue, loadEngine, taskDone, useEngine, type OpenTarget } from "./engine"
@@ -427,6 +428,7 @@ export default function Operations({
   }, [])
   useEffect(() => {
     if (!toast) return
+    announce(toast)
     const timeout = setTimeout(() => setToast(""), 3500)
     return () => clearTimeout(timeout)
   }, [toast])
@@ -1282,6 +1284,7 @@ export default function Operations({
               </small>
               <strong>{mobileMenu || profileOpen ? "More" : active === "Dashboard" ? (role === "Storekeeper" ? "Inventory" : worker ? "My shift" : "Overview") : moduleLabels[active] || active}</strong>
             </div>
+            <GuideButton dept="housekeeping" compact />
             <LangSwitch compact />
             <span className="ops-bell-wrap">
               <button
@@ -1365,6 +1368,7 @@ export default function Operations({
                 </div>
               )}
             </span>
+            <GuideButton dept="housekeeping" />
             <LangSwitch />
           </div>
         </header>

@@ -202,3 +202,19 @@ This is a visual change only. Routes, roles, menu items, workflows, data rules a
 - The sign-in page is full screen for both apps; Mobile roles land in the phone frame after signing in. Below 768px the frame is dropped (was 560px) and the left panel becomes a compact header.
 - Fits above the fold at 1366×768 (Sign in button bottom at 584px). RTL mirrors the whole page; all new text is in `i18n-ui-ar.ts`.
 - Not yet: the "How to demo" header button — it arrives with the guide panel (Part 2).
+
+## Round 3 (part 2): in-app flow guide
+
+- Flows are written once as data in `src/guide-data.ts` (`GuideStep`, `GuideScenario`): 14 scenarios — Housekeeping 3, Catering 4, Housing 4, Support 3 — each with goal, roles, minutes, "what to notice" and steps in English and Arabic. Button names are the real labels in the build.
+- `src/Guide.tsx`: `GuideHost` (mounted once in `App`, demo mode), `GuideButton` (book icon) in every top bar and mobile app bar, and "How to demo" on the landing page. Right-side 420px panel (left in RTL); bottom sheet on phones and in the Mobile app; Esc closes.
+- Scenario view: intro, role chips (yours highlighted), numbered stepper with role, screen, What to do (bold button names), What you'll see; "Step n of N" with Back / Next.
+- "Go there" (demo): signs in as the step's role in the right app, opens the screen (and tab), and reopens the guide on the same scenario.
+- Auto-tick: `doneWhen` matches a bus event (`event:housing.movement_completed`) or the screen's confirmation toast (`toast:marked paid`). Both shells broadcast their toasts with `announce()`. Steps can be ticked by hand. Progress is kept in this browser (`kfmc-guide-progress`).
+- "Start this scenario": for the two long flows it first clears the demo data (keeps language and UI choices) so the walkthrough starts clean; then opens step 1. Becomes the Part 1 "Load scenario" hook once seeded scenario states exist.
+- "Export guide (PDF)": prints all of a department's scenarios in English or Arabic (RTL) through the browser's print dialog.
+- Where the code differs from the brief, the guide follows the code: accommodation requests are created by the Housing Coordinator; cleaner tasks are accepted by the Supervisor and the official checklist has its own four-signature chain; UV is requested before the clean for isolation rooms; Catering is told at discharge; findings are raised directly by the Quality Officer (no inspection screen).
+
+## Calendar fixes (12 Dec)
+- Checklist titles read code · place · shift; scheduled slots no longer store the shift as the location.
+- Day / Week cover 00:00–24:00; the grid opens on the first open item or an hour before now, on an hour line.
+- Mini month cells centred under their weekday; today ringed.

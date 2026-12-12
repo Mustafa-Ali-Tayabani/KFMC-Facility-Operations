@@ -36,7 +36,8 @@ const KINDS: { key: CalKind; label: string }[] = [
 type View = "day" | "week" | "month" | "agenda"
 type Scope = "mine" | "team" | "all"
 type StatusFilter = "all" | "overdue" | "open" | "done"
-const H0 = 5, H1 = 24, HOUR = 48
+// Full day: night-shift and early items (e.g. 04:12) sit at their real time instead of being pinned to the top.
+const H0 = 0, H1 = 24, HOUR = 48
 
 /* ───────────── Dates ───────────── */
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
@@ -52,6 +53,17 @@ const isWeekend = (d: Date) => d.getDay() === 5 || d.getDay() === 6
 const shortArea = (s = "") => s.split(/ [–—-] | · |, /)[0].trim()
 
 /* ───────────── Collect events (same sources as before) ───────────── */
+/** Checklist card title: code · where · shift/meal. Shift and meal never double as the place
+ * (scheduled slots used to store "1st" as the location, giving "HK-DC-02 · 1st · 1st"). */
+const SLOT_KEYS = ["shift", "Shift", "meal", "Meal", "date", "pattern"]
+function checklistTitle(code: string, tplTitle: string, header: Record<string, string> = {}, location = "") {
+  const slot = header.meal || header.Meal || header.shift || header.Shift || ""
+  const placeFromHeader = Object.entries(header).filter(([k, v]) => v && !SLOT_KEYS.includes(k)).map(([, v]) => v)
+  const loc = shortArea(location)
+  const place = placeFromHeader.length ? shortArea(placeFromHeader[placeFromHeader.length - 1]) : loc && loc !== slot && !Object.values(header).includes(loc) ? loc : shortArea((tplTitle.split(" · ")[1] || tplTitle).split(",")[0])
+  const when = !slot ? "" : /^\d(st|nd|rd|th)$/i.test(slot) ? tr(`${slot.toLowerCase()} shift`) : tr(slot)
+  return [code, place, when].filter(Boolean).join(" · ")
+}
 function taskStatus(t: Task, now: number): CalStatus {
   if (taskDone(t.status)) return "done"
   if (/return/i.test(t.note || "")) return "returned"
@@ -68,8 +80,7 @@ function collect(ctx: Ctx, tasks: Task[], from: Date, to: Date, now: number): Ca
   tasks.filter((t) => t.due && t.status !== "Cancelled").forEach((t) => {
     const start = new Date(t.due)
     const tpl = t.formId ? templateById(t.formId) : undefined
-    const meal = t.formHeader?.Meal || t.formHeader?.meal || t.formHeader?.Shift || t.formHeader?.shift
-    const title = tpl ? [tpl.code, shortArea(t.location), meal].filter(Boolean).join(" · ") : t.title
+    const title = tpl ? checklistTitle(tpl.code, tpl.title, t.formHeader, t.location) : t.title
     const mine = t.role === ctx.role && (!t.assignee || t.assignee === ctx.person)
     out.push({
       id: `task:${t.id}`, kind: t.formId ? "checklist" : "task", start, end: new Date(start.getTime() + 30 * 60000), allDay: false,
@@ -207,7 +218,15 @@ function TimeGrid({ days, events, now, hijriOn, onOpen, onSlot, onDrop, onMore }
   onSlot: (at: Date) => void; onDrop: (id: string, at: Date) => void; onMore: (d: Date) => void
 }) {
   const scroller = useRef<HTMLDivElement>(null)
-  useEffect(() => { const el = scroller.current; if (el) el.scrollTop = Math.max(0, (now.getHours() + now.getMinutes() / 60 - H0 - 1.5) * HOUR) }, [days.length, iso(days[0])])
+  // Open on the first open item of the visible days, or an hour before now on today, whichever is earlier (07:00 when empty).
+  // Land on an hour line with a little room so the top hour label is never cut in half.
+  useEffect(() => {
+    const el = scroller.current; if (!el) return
+    const timed = events.filter((e) => !e.allDay && e.status !== "done" && days.some((d) => sameDay(d, e.start))).map((e) => e.start.getHours())
+    const candidates = [...timed, ...(days.some((d) => sameDay(d, now)) ? [now.getHours() - 1] : [])]
+    const hour = Math.max(H0, Math.min(...(candidates.length ? candidates : [7])))
+    el.scrollTop = Math.max(0, (hour - H0) * HOUR - 12)
+  }, [days.length, iso(days[0])])
   const at = (d: Date, y: number) => { const m = Math.round((y / HOUR) * 4) * 15; const x = new Date(d); x.setHours(H0, 0, 0, 0); x.setMinutes(x.getMinutes() + m); return x }
   const allDay = (d: Date) => events.filter((e) => e.allDay && sameDay(e.start, d))
   const maxAll = Math.max(0, ...days.map((d) => allDay(d).length))

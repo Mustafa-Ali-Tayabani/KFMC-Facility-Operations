@@ -4765,4 +4765,7 @@ export const UI_AR: Record<string, string> = {
   "{role} uses the Mobile app.": "يستخدم {role} تطبيق الجوال.",
   "Switch to Web": "التبديل إلى الويب",
   "Switch to Mobile": "التبديل إلى الجوال",
+  "1st shift": "الوردية الأولى",
+  "2nd shift": "الوردية الثانية",
+  "3rd shift": "الوردية الثالثة",
 }

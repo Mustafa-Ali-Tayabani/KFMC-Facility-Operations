@@ -175,7 +175,7 @@ export function useScheduledTasks(role: string, dept: EngineDept) {
         const [h, m] = slot.time.split(":").map(Number)
         const due = new Date(new Date().setHours(h, m, 0, 0)).toISOString()
         let task: Task
-        ;[task, next] = ensureTask(next, { key, title: `${slot.t.title}${slot.label ? ` · ${slot.label}` : ""}`, dept: slot.t.dept, location: Object.values(slot.header).join(" · ") || (slot.t.dept === "food" ? "Main Kitchen" : "—"), source: { kind: "schedule", id: `sched:${slot.t.id}:${day}`, ref: slot.t.code, label: `Daily schedule · ${slot.t.frequency}` }, formId: slot.t.id, formHeader: slot.header, role, due, priority: slot.t.category === "CCP records" ? "High" : "Normal", status: "Assigned" }, SYSTEM, true)
+        ;[task, next] = ensureTask(next, { key, title: `${slot.t.title}${slot.label ? ` · ${slot.label}` : ""}`, dept: slot.t.dept, location: Object.entries(slot.header).filter(([k]) => !["shift", "meal", "date", "pattern"].includes(k)).map(([, v]) => v).join(" · ") || (slot.t.dept === "food" ? "Main Kitchen" : "—"), source: { kind: "schedule", id: `sched:${slot.t.id}:${day}`, ref: slot.t.code, label: `Daily schedule · ${slot.t.frequency}` }, formId: slot.t.id, formHeader: slot.header, role, due, priority: slot.t.category === "CCP records" ? "High" : "Normal", status: "Assigned" }, SYSTEM, true)
         const status = slot.state === "Submitted" ? (slot.rec?.status === "Approved" ? "Verified" : "Completed") : slot.state === "Draft" || slot.state === "Returned" || slot.rec?.status === "Draft" ? "In Progress" : "Assigned"
         if (task.status !== status || task.recordId !== slot.rec?.id) {
           next = { ...next, tasks: next.tasks.map((x) => (x.id === task.id ? { ...x, recordId: slot.rec?.id } : x)) }

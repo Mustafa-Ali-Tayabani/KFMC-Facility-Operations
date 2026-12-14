@@ -1,0 +1,4111 @@
+[
+ {
+  "role": "Cleaner",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Cleaner",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Tasks",
+  "label": "Task Board"
+ },
+ {
+  "role": "Cleaner",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Inventory",
+  "label": "Inventory Overview"
+ },
+ {
+  "role": "Cleaner",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Supply Requests",
+  "label": "Supply Requests"
+ },
+ {
+  "role": "Cleaner",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Service Requests",
+  "label": "Service Requests"
+ },
+ {
+  "role": "Cleaner",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Handover",
+  "label": "Shift Handover"
+ },
+ {
+  "role": "Cleaner",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Announcements",
+  "label": "Notifications"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Official Checklists",
+  "label": "Official Checklists"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "My Tasks",
+  "label": "My Tasks"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Room Readiness",
+  "label": "Room Readiness"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Tasks",
+  "label": "Task Board"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Inventory",
+  "label": "Inventory Overview"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Supply Requests",
+  "label": "Supply Requests"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Service Requests",
+  "label": "Service Requests"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Handover",
+  "label": "Shift Handover"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Announcements",
+  "label": "Notifications"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Announcements",
+  "label": "Notifications"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "My Tasks",
+  "label": "My Tasks"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Handover",
+  "label": "Shift Handover"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Official Checklists",
+  "label": "Official Checklists"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Tasks",
+  "label": "Task Board"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Room Readiness",
+  "label": "Room Readiness"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Service Requests",
+  "label": "Service Requests"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Inventory",
+  "label": "Inventory Overview"
+ },
+ {
+  "role": "Team Leader",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Supply Requests",
+  "label": "Supply Requests"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Announcements",
+  "label": "Notifications"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "My Tasks",
+  "label": "My Tasks"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "My Approvals",
+  "label": "My Approvals"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Shift Planning",
+  "label": "Shift Planning"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Shifts",
+  "label": "Shift Management"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Shift Assignment",
+  "label": "Shift Assignment"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Staff Workload",
+  "label": "Staff Workload"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Handover",
+  "label": "Shift Handover"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Official Checklists",
+  "label": "Official Checklists"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Tasks",
+  "label": "Task Board"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Checklists",
+  "label": "Checklist Library"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Checklist Assignment",
+  "label": "Checklist Assignment"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Photo Review",
+  "label": "Photo Review"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Room Readiness",
+  "label": "Room Readiness"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Service Requests",
+  "label": "Service Requests"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Corrective Actions",
+  "label": "Corrective Actions"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Inventory",
+  "label": "Inventory Overview"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Stock Transactions",
+  "label": "Stock Transactions"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Supply Requests",
+  "label": "Supply Requests"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Locations",
+  "label": "Location Hierarchy"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Staff & Roster",
+  "label": "People Master Data"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Reports",
+  "label": "Reports & Analytics"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Settings",
+  "label": "Configuration & Settings"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Activity Log",
+  "label": "Activity Log"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Announcements",
+  "label": "Notifications"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "My Tasks",
+  "label": "My Tasks"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "My Approvals",
+  "label": "My Approvals"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Shift Planning",
+  "label": "Shift Planning"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Shifts",
+  "label": "Shift Management"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Shift Assignment",
+  "label": "Shift Assignment"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Staff Workload",
+  "label": "Staff Workload"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Handover",
+  "label": "Shift Handover"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Official Checklists",
+  "label": "Official Checklists"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Tasks",
+  "label": "Task Board"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Checklists",
+  "label": "Checklist Library"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Checklist Assignment",
+  "label": "Checklist Assignment"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Photo Review",
+  "label": "Photo Review"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Room Readiness",
+  "label": "Room Readiness"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Service Requests",
+  "label": "Service Requests"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Corrective Actions",
+  "label": "Corrective Actions"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Inventory",
+  "label": "Inventory Overview"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Stock Transactions",
+  "label": "Stock Transactions"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Supply Requests",
+  "label": "Supply Requests"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Locations",
+  "label": "Location Hierarchy"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Staff & Roster",
+  "label": "People Master Data"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Reports",
+  "label": "Reports & Analytics"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Settings",
+  "label": "Configuration & Settings"
+ },
+ {
+  "role": "Supervisor",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Activity Log",
+  "label": "Activity Log"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Announcements",
+  "label": "Notifications"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "My Approvals",
+  "label": "My Approvals"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Shift Planning",
+  "label": "Shift Planning"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Shifts",
+  "label": "Shift Management"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Shift Assignment",
+  "label": "Shift Assignment"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Staff Workload",
+  "label": "Staff Workload"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Handover",
+  "label": "Shift Handover"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Official Checklists",
+  "label": "Official Checklists"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Tasks",
+  "label": "Task Board"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Checklists",
+  "label": "Checklist Library"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Checklist Assignment",
+  "label": "Checklist Assignment"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Photo Review",
+  "label": "Photo Review"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Room Readiness",
+  "label": "Room Readiness"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Service Requests",
+  "label": "Service Requests"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Corrective Actions",
+  "label": "Corrective Actions"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Inventory",
+  "label": "Inventory Overview"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Stock Transactions",
+  "label": "Stock Transactions"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Supply Requests",
+  "label": "Supply Requests"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Locations",
+  "label": "Location Hierarchy"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Staff & Roster",
+  "label": "People Master Data"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Reports",
+  "label": "Reports & Analytics"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Compliance",
+  "label": "Compliance & Audits"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Settings",
+  "label": "Configuration & Settings"
+ },
+ {
+  "role": "General Supervisor",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Activity Log",
+  "label": "Activity Log"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Announcements",
+  "label": "Notifications"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "My Approvals",
+  "label": "My Approvals"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Shift Planning",
+  "label": "Shift Planning"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Shifts",
+  "label": "Shift Management"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Shift Assignment",
+  "label": "Shift Assignment"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Staff Workload",
+  "label": "Staff Workload"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Handover",
+  "label": "Shift Handover"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Official Checklists",
+  "label": "Official Checklists"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Tasks",
+  "label": "Task Board"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Checklists",
+  "label": "Checklist Library"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Checklist Assignment",
+  "label": "Checklist Assignment"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Photo Review",
+  "label": "Photo Review"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Room Readiness",
+  "label": "Room Readiness"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Contract Extract",
+  "label": "Contract Extract"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Service Requests",
+  "label": "Service Requests"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Corrective Actions",
+  "label": "Corrective Actions"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Inventory",
+  "label": "Inventory Overview"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Stock Transactions",
+  "label": "Stock Transactions"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Supply Requests",
+  "label": "Supply Requests"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Locations",
+  "label": "Location Hierarchy"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Staff & Roster",
+  "label": "People Master Data"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Reports",
+  "label": "Reports & Analytics"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Compliance",
+  "label": "Compliance & Audits"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Settings",
+  "label": "Configuration & Settings"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Form Settings",
+  "label": "Form Settings"
+ },
+ {
+  "role": "Housekeeping Section Head",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Activity Log",
+  "label": "Activity Log"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Announcements",
+  "label": "Notifications"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Shift Planning",
+  "label": "Shift Planning"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Shifts",
+  "label": "Shift Management"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Shift Assignment",
+  "label": "Shift Assignment"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Staff Workload",
+  "label": "Staff Workload"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Handover",
+  "label": "Shift Handover"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Official Checklists",
+  "label": "Official Checklists"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Tasks",
+  "label": "Task Board"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Checklists",
+  "label": "Checklist Library"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Checklist Assignment",
+  "label": "Checklist Assignment"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Photo Review",
+  "label": "Photo Review"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Room Readiness",
+  "label": "Room Readiness"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Service Requests",
+  "label": "Service Requests"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Corrective Actions",
+  "label": "Corrective Actions"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Inventory",
+  "label": "Inventory Overview"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Stock Transactions",
+  "label": "Stock Transactions"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Supply Requests",
+  "label": "Supply Requests"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Locations",
+  "label": "Location Hierarchy"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Staff & Roster",
+  "label": "People Master Data"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Reports",
+  "label": "Reports & Analytics"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Compliance",
+  "label": "Compliance & Audits"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Settings",
+  "label": "Configuration & Settings"
+ },
+ {
+  "role": "Operations Manager",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Activity Log",
+  "label": "Activity Log"
+ },
+ {
+  "role": "Charge Nurse",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Charge Nurse",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Room Readiness",
+  "label": "Room Readiness"
+ },
+ {
+  "role": "Disinfection Technician",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Disinfection Technician",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "My Tasks",
+  "label": "My Tasks"
+ },
+ {
+  "role": "Disinfection Technician",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Official Checklists",
+  "label": "Official Checklists"
+ },
+ {
+  "role": "Disinfection Technician",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Room Readiness",
+  "label": "Room Readiness"
+ },
+ {
+  "role": "Infection Control Practitioner",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Infection Control Practitioner",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Room Readiness",
+  "label": "Room Readiness"
+ },
+ {
+  "role": "Storekeeper",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Storekeeper",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Inventory",
+  "label": "Inventory Overview"
+ },
+ {
+  "role": "Storekeeper",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Stock Transactions",
+  "label": "Stock Transactions"
+ },
+ {
+  "role": "Storekeeper",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Supply Requests",
+  "label": "Supply Requests"
+ },
+ {
+  "role": "Guard",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Guard",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Tasks",
+  "label": "Task Board"
+ },
+ {
+  "role": "Guard",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Patrols",
+  "label": "Patrols"
+ },
+ {
+  "role": "Guard",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Incidents",
+  "label": "Incidents"
+ },
+ {
+  "role": "Guard",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Service Requests",
+  "label": "Service Requests"
+ },
+ {
+  "role": "Guard",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Handover",
+  "label": "Shift Handover"
+ },
+ {
+  "role": "Guard",
+  "dept": "housekeeping",
+  "app": "mobile",
+  "page": "Announcements",
+  "label": "Notifications"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Announcements",
+  "label": "Notifications"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Shift Planning",
+  "label": "Shift Planning"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Shifts",
+  "label": "Shift Management"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Shift Assignment",
+  "label": "Shift Assignment"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Staff Workload",
+  "label": "Staff Workload"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Handover",
+  "label": "Shift Handover"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Official Checklists",
+  "label": "Official Checklists"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Tasks",
+  "label": "Task Board"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Checklists",
+  "label": "Checklist Library"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Checklist Assignment",
+  "label": "Checklist Assignment"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Photo Review",
+  "label": "Photo Review"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Room Readiness",
+  "label": "Room Readiness"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Service Requests",
+  "label": "Service Requests"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Corrective Actions",
+  "label": "Corrective Actions"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Inventory",
+  "label": "Inventory Overview"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Stock Transactions",
+  "label": "Stock Transactions"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Supply Requests",
+  "label": "Supply Requests"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Locations",
+  "label": "Location Hierarchy"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Staff & Roster",
+  "label": "People Master Data"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Reports",
+  "label": "Reports & Analytics"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Settings",
+  "label": "Configuration & Settings"
+ },
+ {
+  "role": "QBS Admin",
+  "dept": "housekeeping",
+  "app": "web",
+  "page": "Activity Log",
+  "label": "Activity Log"
+ },
+ {
+  "role": "Resident",
+  "dept": "housing",
+  "app": "mobile",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Resident",
+  "dept": "housing",
+  "app": "mobile",
+  "page": "Requests",
+  "label": "Requests"
+ },
+ {
+  "role": "Resident",
+  "dept": "housing",
+  "app": "mobile",
+  "page": "Maintenance",
+  "label": "Repairs"
+ },
+ {
+  "role": "Resident",
+  "dept": "housing",
+  "app": "mobile",
+  "page": "Documents",
+  "label": "Documents"
+ },
+ {
+  "role": "Resident",
+  "dept": "housing",
+  "app": "mobile",
+  "page": "Notifications",
+  "label": "Alerts"
+ },
+ {
+  "role": "Housing Coordinator",
+  "dept": "housing",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Housing Coordinator",
+  "dept": "housing",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Housing Coordinator",
+  "dept": "housing",
+  "app": "web",
+  "page": "Requests",
+  "label": "Requests & Approvals"
+ },
+ {
+  "role": "Housing Coordinator",
+  "dept": "housing",
+  "app": "web",
+  "page": "Waiting List",
+  "label": "Waiting List"
+ },
+ {
+  "role": "Housing Coordinator",
+  "dept": "housing",
+  "app": "web",
+  "page": "Movements",
+  "label": "Movement Log"
+ },
+ {
+  "role": "Housing Coordinator",
+  "dept": "housing",
+  "app": "web",
+  "page": "Maintenance",
+  "label": "Maintenance Requests"
+ },
+ {
+  "role": "Housing Coordinator",
+  "dept": "housing",
+  "app": "web",
+  "page": "Notifications",
+  "label": "Notifications"
+ },
+ {
+  "role": "Housing Coordinator",
+  "dept": "housing",
+  "app": "web",
+  "page": "Units",
+  "label": "Housing Units"
+ },
+ {
+  "role": "Housing Coordinator",
+  "dept": "housing",
+  "app": "web",
+  "page": "Residents",
+  "label": "Residents"
+ },
+ {
+  "role": "Housing Coordinator",
+  "dept": "housing",
+  "app": "web",
+  "page": "Utilities",
+  "label": "Utilities"
+ },
+ {
+  "role": "Housing Coordinator",
+  "dept": "housing",
+  "app": "web",
+  "page": "Daily Report",
+  "label": "Housing Daily Report"
+ },
+ {
+  "role": "Housing Coordinator",
+  "dept": "housing",
+  "app": "web",
+  "page": "Reports",
+  "label": "Housing Reports"
+ },
+ {
+  "role": "Housing Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Housing Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Housing Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Requests",
+  "label": "Requests & Approvals"
+ },
+ {
+  "role": "Housing Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Unit Work",
+  "label": "Make-ready & Inspections"
+ },
+ {
+  "role": "Housing Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Waiting List",
+  "label": "Waiting List"
+ },
+ {
+  "role": "Housing Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Movements",
+  "label": "Movement Log"
+ },
+ {
+  "role": "Housing Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Maintenance",
+  "label": "Maintenance Requests"
+ },
+ {
+  "role": "Housing Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Notifications",
+  "label": "Notifications"
+ },
+ {
+  "role": "Housing Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Units",
+  "label": "Housing Units"
+ },
+ {
+  "role": "Housing Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Residents",
+  "label": "Residents"
+ },
+ {
+  "role": "Housing Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Utilities",
+  "label": "Utilities"
+ },
+ {
+  "role": "Housing Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Daily Report",
+  "label": "Housing Daily Report"
+ },
+ {
+  "role": "Housing Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Reports",
+  "label": "Housing Reports"
+ },
+ {
+  "role": "Housing Supervisor",
+  "dept": "housing",
+  "app": "mobile",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Housing Supervisor",
+  "dept": "housing",
+  "app": "mobile",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Housing Supervisor",
+  "dept": "housing",
+  "app": "mobile",
+  "page": "Requests",
+  "label": "Requests"
+ },
+ {
+  "role": "Housing Supervisor",
+  "dept": "housing",
+  "app": "mobile",
+  "page": "Unit Work",
+  "label": "Make-ready"
+ },
+ {
+  "role": "Planning Unit Head",
+  "dept": "housing",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Planning Unit Head",
+  "dept": "housing",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Planning Unit Head",
+  "dept": "housing",
+  "app": "web",
+  "page": "Requests",
+  "label": "Requests & Approvals"
+ },
+ {
+  "role": "Planning Unit Head",
+  "dept": "housing",
+  "app": "web",
+  "page": "Waiting List",
+  "label": "Waiting List"
+ },
+ {
+  "role": "Planning Unit Head",
+  "dept": "housing",
+  "app": "web",
+  "page": "Movements",
+  "label": "Movement Log"
+ },
+ {
+  "role": "Planning Unit Head",
+  "dept": "housing",
+  "app": "web",
+  "page": "Notifications",
+  "label": "Notifications"
+ },
+ {
+  "role": "Planning Unit Head",
+  "dept": "housing",
+  "app": "web",
+  "page": "Units",
+  "label": "Housing Units"
+ },
+ {
+  "role": "Planning Unit Head",
+  "dept": "housing",
+  "app": "web",
+  "page": "Residents",
+  "label": "Residents"
+ },
+ {
+  "role": "Planning Unit Head",
+  "dept": "housing",
+  "app": "web",
+  "page": "Utilities",
+  "label": "Utilities"
+ },
+ {
+  "role": "Planning Unit Head",
+  "dept": "housing",
+  "app": "web",
+  "page": "Daily Report",
+  "label": "Housing Daily Report"
+ },
+ {
+  "role": "Planning Unit Head",
+  "dept": "housing",
+  "app": "web",
+  "page": "Reports",
+  "label": "Housing Reports"
+ },
+ {
+  "role": "Planning Unit Head",
+  "dept": "housing",
+  "app": "web",
+  "page": "Settings",
+  "label": "Rules & Settings"
+ },
+ {
+  "role": "HPRR Dept. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "HPRR Dept. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "HPRR Dept. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Requests",
+  "label": "Requests & Approvals"
+ },
+ {
+  "role": "HPRR Dept. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Waiting List",
+  "label": "Waiting List"
+ },
+ {
+  "role": "HPRR Dept. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Movements",
+  "label": "Movement Log"
+ },
+ {
+  "role": "HPRR Dept. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Notifications",
+  "label": "Notifications"
+ },
+ {
+  "role": "HPRR Dept. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Units",
+  "label": "Housing Units"
+ },
+ {
+  "role": "HPRR Dept. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Residents",
+  "label": "Residents"
+ },
+ {
+  "role": "HPRR Dept. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Daily Report",
+  "label": "Housing Daily Report"
+ },
+ {
+  "role": "HPRR Dept. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Reports",
+  "label": "Housing Reports"
+ },
+ {
+  "role": "Housing Admin. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Housing Admin. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Housing Admin. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Requests",
+  "label": "Requests & Approvals"
+ },
+ {
+  "role": "Housing Admin. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Waiting List",
+  "label": "Waiting List"
+ },
+ {
+  "role": "Housing Admin. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Movements",
+  "label": "Movement Log"
+ },
+ {
+  "role": "Housing Admin. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Notifications",
+  "label": "Notifications"
+ },
+ {
+  "role": "Housing Admin. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Units",
+  "label": "Housing Units"
+ },
+ {
+  "role": "Housing Admin. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Residents",
+  "label": "Residents"
+ },
+ {
+  "role": "Housing Admin. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Utilities",
+  "label": "Utilities"
+ },
+ {
+  "role": "Housing Admin. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Daily Report",
+  "label": "Housing Daily Report"
+ },
+ {
+  "role": "Housing Admin. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Reports",
+  "label": "Housing Reports"
+ },
+ {
+  "role": "Housing Admin. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Settings",
+  "label": "Rules & Settings"
+ },
+ {
+  "role": "Housing Admin. Chairperson",
+  "dept": "housing",
+  "app": "web",
+  "page": "Housing Audit",
+  "label": "Audit Trail"
+ },
+ {
+  "role": "Maintenance Supervisor",
+  "dept": "housing",
+  "app": "mobile",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Maintenance Supervisor",
+  "dept": "housing",
+  "app": "mobile",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Maintenance Supervisor",
+  "dept": "housing",
+  "app": "mobile",
+  "page": "Unit Work",
+  "label": "Make-ready"
+ },
+ {
+  "role": "Maintenance Supervisor",
+  "dept": "housing",
+  "app": "mobile",
+  "page": "Maintenance",
+  "label": "Repairs"
+ },
+ {
+  "role": "Maintenance Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Maintenance Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Maintenance Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Unit Work",
+  "label": "Make-ready & Inspections"
+ },
+ {
+  "role": "Maintenance Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Maintenance",
+  "label": "Maintenance Requests"
+ },
+ {
+  "role": "Maintenance Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Requests",
+  "label": "Requests & Approvals"
+ },
+ {
+  "role": "Maintenance Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Units",
+  "label": "Housing Units"
+ },
+ {
+  "role": "Maintenance Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Residents",
+  "label": "Residents"
+ },
+ {
+  "role": "Maintenance Supervisor",
+  "dept": "housing",
+  "app": "web",
+  "page": "Notifications",
+  "label": "Notifications"
+ },
+ {
+  "role": "HR / Recruitment Office",
+  "dept": "housing",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "HR / Recruitment Office",
+  "dept": "housing",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "HR / Recruitment Office",
+  "dept": "housing",
+  "app": "web",
+  "page": "HR Inbox",
+  "label": "HR Inbox"
+ },
+ {
+  "role": "HR / Recruitment Office",
+  "dept": "housing",
+  "app": "web",
+  "page": "Movements",
+  "label": "Movement Log"
+ },
+ {
+  "role": "HR / Recruitment Office",
+  "dept": "housing",
+  "app": "web",
+  "page": "Residents",
+  "label": "Residents"
+ },
+ {
+  "role": "Clinical Dietitian",
+  "dept": "food",
+  "app": "web",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Clinical Dietitian",
+  "dept": "food",
+  "app": "web",
+  "page": "My Approvals",
+  "label": "Waiting for my signature"
+ },
+ {
+  "role": "Clinical Dietitian",
+  "dept": "food",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Clinical Dietitian",
+  "dept": "food",
+  "app": "web",
+  "page": "Trays & Distribution",
+  "label": "Trays & Distribution"
+ },
+ {
+  "role": "Clinical Dietitian",
+  "dept": "food",
+  "app": "web",
+  "page": "Patients & Diets",
+  "label": "Patients & Diets"
+ },
+ {
+  "role": "Clinical Dietitian",
+  "dept": "food",
+  "app": "web",
+  "page": "Menus & Recipes",
+  "label": "Menus & Recipes"
+ },
+ {
+  "role": "Clinical Dietitian",
+  "dept": "food",
+  "app": "web",
+  "page": "Corrective Actions",
+  "label": "Corrective Actions"
+ },
+ {
+  "role": "Clinical Dietitian",
+  "dept": "food",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Clinical Dietitian",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Clinical Dietitian",
+  "dept": "food",
+  "app": "mobile",
+  "page": "My Approvals",
+  "label": "Sign-offs"
+ },
+ {
+  "role": "Clinical Dietitian",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Clinical Dietitian",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Trays & Distribution",
+  "label": "Trays"
+ },
+ {
+  "role": "Ward Nurse",
+  "dept": "food",
+  "app": "mobile",
+  "page": "My Ward",
+  "label": "Home"
+ },
+ {
+  "role": "Ward Nurse",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Trays & Distribution",
+  "label": "Trays"
+ },
+ {
+  "role": "Ward Nurse",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Patients & Diets",
+  "label": "Patients"
+ },
+ {
+  "role": "Diet Technician",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Diet Technician",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Diet Technician",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Daily Operation",
+  "label": "Day plan"
+ },
+ {
+  "role": "Diet Technician",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Trays & Distribution",
+  "label": "Trays"
+ },
+ {
+  "role": "Diet Technician",
+  "dept": "food",
+  "app": "web",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Diet Technician",
+  "dept": "food",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Diet Technician",
+  "dept": "food",
+  "app": "web",
+  "page": "Daily Operation",
+  "label": "Daily Operation"
+ },
+ {
+  "role": "Diet Technician",
+  "dept": "food",
+  "app": "web",
+  "page": "Trays & Distribution",
+  "label": "Trays & Distribution"
+ },
+ {
+  "role": "Diet Technician",
+  "dept": "food",
+  "app": "web",
+  "page": "Equipment & Calibration",
+  "label": "Equipment & Calibration"
+ },
+ {
+  "role": "Diet Technician",
+  "dept": "food",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Food Server",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Menu Round",
+  "label": "Home"
+ },
+ {
+  "role": "Food Server",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Trays & Distribution",
+  "label": "Trays"
+ },
+ {
+  "role": "Nutrition Supervisor",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Nutrition Supervisor",
+  "dept": "food",
+  "app": "mobile",
+  "page": "My Tasks",
+  "label": "Forms"
+ },
+ {
+  "role": "Nutrition Supervisor",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Nutrition Supervisor",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Trays & Distribution",
+  "label": "Trays"
+ },
+ {
+  "role": "Nutrition Supervisor",
+  "dept": "food",
+  "app": "web",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Nutrition Supervisor",
+  "dept": "food",
+  "app": "web",
+  "page": "My Tasks",
+  "label": "My forms today"
+ },
+ {
+  "role": "Nutrition Supervisor",
+  "dept": "food",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Nutrition Supervisor",
+  "dept": "food",
+  "app": "web",
+  "page": "Trays & Distribution",
+  "label": "Trays & Distribution"
+ },
+ {
+  "role": "Nutrition Supervisor",
+  "dept": "food",
+  "app": "web",
+  "page": "Catering Report",
+  "label": "Daily Catering Report"
+ },
+ {
+  "role": "Nutrition Supervisor",
+  "dept": "food",
+  "app": "web",
+  "page": "Corrective Actions",
+  "label": "Corrective Actions"
+ },
+ {
+  "role": "Nutrition Supervisor",
+  "dept": "food",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Formula Room Technician",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Formula Room Technician",
+  "dept": "food",
+  "app": "mobile",
+  "page": "My Tasks",
+  "label": "Forms"
+ },
+ {
+  "role": "Formula Room Technician",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Formula Room Technician",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Trays & Distribution",
+  "label": "Trays"
+ },
+ {
+  "role": "Formula Room Technician",
+  "dept": "food",
+  "app": "web",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Formula Room Technician",
+  "dept": "food",
+  "app": "web",
+  "page": "My Tasks",
+  "label": "My forms today"
+ },
+ {
+  "role": "Formula Room Technician",
+  "dept": "food",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Formula Room Technician",
+  "dept": "food",
+  "app": "web",
+  "page": "Trays & Distribution",
+  "label": "Trays & Distribution"
+ },
+ {
+  "role": "Formula Room Technician",
+  "dept": "food",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Food Storekeeper",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Food Storekeeper",
+  "dept": "food",
+  "app": "mobile",
+  "page": "My Tasks",
+  "label": "Forms"
+ },
+ {
+  "role": "Food Storekeeper",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Food Storekeeper",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Production Board",
+  "label": "Production"
+ },
+ {
+  "role": "Food Storekeeper",
+  "dept": "food",
+  "app": "web",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Food Storekeeper",
+  "dept": "food",
+  "app": "web",
+  "page": "My Tasks",
+  "label": "My forms today"
+ },
+ {
+  "role": "Food Storekeeper",
+  "dept": "food",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Food Storekeeper",
+  "dept": "food",
+  "app": "web",
+  "page": "Production Board",
+  "label": "Production Board"
+ },
+ {
+  "role": "Food Storekeeper",
+  "dept": "food",
+  "app": "web",
+  "page": "Stores & Inventory",
+  "label": "Stores & Inventory"
+ },
+ {
+  "role": "Food Storekeeper",
+  "dept": "food",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Head Chef",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Head Chef",
+  "dept": "food",
+  "app": "mobile",
+  "page": "My Tasks",
+  "label": "Forms"
+ },
+ {
+  "role": "Head Chef",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Head Chef",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Daily Operation",
+  "label": "Day plan"
+ },
+ {
+  "role": "Head Chef",
+  "dept": "food",
+  "app": "web",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Head Chef",
+  "dept": "food",
+  "app": "web",
+  "page": "My Tasks",
+  "label": "My forms today"
+ },
+ {
+  "role": "Head Chef",
+  "dept": "food",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Head Chef",
+  "dept": "food",
+  "app": "web",
+  "page": "Daily Operation",
+  "label": "Daily Operation"
+ },
+ {
+  "role": "Head Chef",
+  "dept": "food",
+  "app": "web",
+  "page": "Production Board",
+  "label": "Production Board"
+ },
+ {
+  "role": "Head Chef",
+  "dept": "food",
+  "app": "web",
+  "page": "Menus & Recipes",
+  "label": "Menus & Recipes"
+ },
+ {
+  "role": "Head Chef",
+  "dept": "food",
+  "app": "web",
+  "page": "Stores & Inventory",
+  "label": "Stores & Inventory"
+ },
+ {
+  "role": "Head Chef",
+  "dept": "food",
+  "app": "web",
+  "page": "Equipment & Calibration",
+  "label": "Equipment & Calibration"
+ },
+ {
+  "role": "Head Chef",
+  "dept": "food",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Cafeteria Supervisor",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Cafeteria Supervisor",
+  "dept": "food",
+  "app": "mobile",
+  "page": "My Tasks",
+  "label": "Forms"
+ },
+ {
+  "role": "Cafeteria Supervisor",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Cafeteria Supervisor",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Cafeteria",
+  "label": "Cafeteria"
+ },
+ {
+  "role": "Cafeteria Supervisor",
+  "dept": "food",
+  "app": "web",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Cafeteria Supervisor",
+  "dept": "food",
+  "app": "web",
+  "page": "My Tasks",
+  "label": "My forms today"
+ },
+ {
+  "role": "Cafeteria Supervisor",
+  "dept": "food",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Cafeteria Supervisor",
+  "dept": "food",
+  "app": "web",
+  "page": "Cafeteria",
+  "label": "Cafeteria & Staff Meals"
+ },
+ {
+  "role": "Cafeteria Supervisor",
+  "dept": "food",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Food Safety Team",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Food Safety Team",
+  "dept": "food",
+  "app": "mobile",
+  "page": "My Tasks",
+  "label": "Forms"
+ },
+ {
+  "role": "Food Safety Team",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Food Safety Team",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Monitoring Centre",
+  "label": "Monitoring"
+ },
+ {
+  "role": "Food Safety Team",
+  "dept": "food",
+  "app": "web",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Food Safety Team",
+  "dept": "food",
+  "app": "web",
+  "page": "My Tasks",
+  "label": "My forms today"
+ },
+ {
+  "role": "Food Safety Team",
+  "dept": "food",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Food Safety Team",
+  "dept": "food",
+  "app": "web",
+  "page": "Monitoring Centre",
+  "label": "Monitoring Centre"
+ },
+ {
+  "role": "Food Safety Team",
+  "dept": "food",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Food Safety Specialist",
+  "dept": "food",
+  "app": "web",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Food Safety Specialist",
+  "dept": "food",
+  "app": "web",
+  "page": "My Approvals",
+  "label": "Waiting for my signature"
+ },
+ {
+  "role": "Food Safety Specialist",
+  "dept": "food",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Food Safety Specialist",
+  "dept": "food",
+  "app": "web",
+  "page": "Production Board",
+  "label": "Production Board"
+ },
+ {
+  "role": "Food Safety Specialist",
+  "dept": "food",
+  "app": "web",
+  "page": "Corrective Actions",
+  "label": "Corrective Actions"
+ },
+ {
+  "role": "Food Safety Specialist",
+  "dept": "food",
+  "app": "web",
+  "page": "Monitoring Centre",
+  "label": "Monitoring Centre"
+ },
+ {
+  "role": "Food Safety Specialist",
+  "dept": "food",
+  "app": "web",
+  "page": "Staff Register",
+  "label": "Staff Register"
+ },
+ {
+  "role": "Food Safety Specialist",
+  "dept": "food",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Food Safety Specialist",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Food Safety Specialist",
+  "dept": "food",
+  "app": "mobile",
+  "page": "My Approvals",
+  "label": "Sign-offs"
+ },
+ {
+  "role": "Food Safety Specialist",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Food Safety Specialist",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Production Board",
+  "label": "Production"
+ },
+ {
+  "role": "Food Safety Officer",
+  "dept": "food",
+  "app": "web",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Food Safety Officer",
+  "dept": "food",
+  "app": "web",
+  "page": "My Approvals",
+  "label": "Waiting for my signature"
+ },
+ {
+  "role": "Food Safety Officer",
+  "dept": "food",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Food Safety Officer",
+  "dept": "food",
+  "app": "web",
+  "page": "Stores & Inventory",
+  "label": "Stores & Inventory"
+ },
+ {
+  "role": "Food Safety Officer",
+  "dept": "food",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Food Safety Officer",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Food Safety Officer",
+  "dept": "food",
+  "app": "mobile",
+  "page": "My Approvals",
+  "label": "Sign-offs"
+ },
+ {
+  "role": "Food Safety Officer",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Food Safety Officer",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Stores & Inventory",
+  "label": "Stores"
+ },
+ {
+  "role": "Asst. Project Manager",
+  "dept": "food",
+  "app": "web",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Asst. Project Manager",
+  "dept": "food",
+  "app": "web",
+  "page": "My Approvals",
+  "label": "Waiting for my signature"
+ },
+ {
+  "role": "Asst. Project Manager",
+  "dept": "food",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Asst. Project Manager",
+  "dept": "food",
+  "app": "web",
+  "page": "Catering Report",
+  "label": "Daily Catering Report"
+ },
+ {
+  "role": "Asst. Project Manager",
+  "dept": "food",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Contractor Project Manager",
+  "dept": "food",
+  "app": "web",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Contractor Project Manager",
+  "dept": "food",
+  "app": "web",
+  "page": "My Approvals",
+  "label": "Waiting for my signature"
+ },
+ {
+  "role": "Contractor Project Manager",
+  "dept": "food",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Contractor Project Manager",
+  "dept": "food",
+  "app": "web",
+  "page": "Catering Report",
+  "label": "Daily Catering Report"
+ },
+ {
+  "role": "Contractor Project Manager",
+  "dept": "food",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Contractor Project Manager",
+  "dept": "food",
+  "app": "web",
+  "page": "Extract",
+  "label": "Catering Extract"
+ },
+ {
+  "role": "Food Safety Section",
+  "dept": "food",
+  "app": "web",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "Food Safety Section",
+  "dept": "food",
+  "app": "web",
+  "page": "My Approvals",
+  "label": "Waiting for my signature"
+ },
+ {
+  "role": "Food Safety Section",
+  "dept": "food",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Food Safety Section",
+  "dept": "food",
+  "app": "web",
+  "page": "Forms",
+  "label": "Food Safety Records"
+ },
+ {
+  "role": "Food Safety Section",
+  "dept": "food",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Food Safety Section",
+  "dept": "food",
+  "app": "web",
+  "page": "Extract",
+  "label": "Catering Extract"
+ },
+ {
+  "role": "Food Safety Section",
+  "dept": "food",
+  "app": "web",
+  "page": "Food Settings",
+  "label": "Food Settings"
+ },
+ {
+  "role": "Food Safety Section",
+  "dept": "food",
+  "app": "web",
+  "page": "Audit Log",
+  "label": "Audit Log"
+ },
+ {
+  "role": "Food Safety Section",
+  "dept": "food",
+  "app": "web",
+  "page": "Form Admin",
+  "label": "Forms"
+ },
+ {
+  "role": "KFMC Head of F&N Section",
+  "dept": "food",
+  "app": "web",
+  "page": "Today",
+  "label": "Home"
+ },
+ {
+  "role": "KFMC Head of F&N Section",
+  "dept": "food",
+  "app": "web",
+  "page": "My Approvals",
+  "label": "Waiting for my signature"
+ },
+ {
+  "role": "KFMC Head of F&N Section",
+  "dept": "food",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "KFMC Head of F&N Section",
+  "dept": "food",
+  "app": "web",
+  "page": "Catering Report",
+  "label": "Daily Catering Report"
+ },
+ {
+  "role": "KFMC Head of F&N Section",
+  "dept": "food",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "KFMC Head of F&N Section",
+  "dept": "food",
+  "app": "web",
+  "page": "Extract",
+  "label": "Catering Extract"
+ },
+ {
+  "role": "Maintenance Technician",
+  "dept": "food",
+  "app": "mobile",
+  "page": "My Tasks",
+  "label": "Home"
+ },
+ {
+  "role": "Maintenance Technician",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Maintenance Technician",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Equipment & Calibration",
+  "label": "Equipment"
+ },
+ {
+  "role": "Maintenance Technician",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Service Desk",
+  "label": "Service"
+ },
+ {
+  "role": "Maintenance Technician",
+  "dept": "food",
+  "app": "web",
+  "page": "My Tasks",
+  "label": "Home"
+ },
+ {
+  "role": "Maintenance Technician",
+  "dept": "food",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Maintenance Technician",
+  "dept": "food",
+  "app": "web",
+  "page": "Equipment & Calibration",
+  "label": "Equipment & Calibration"
+ },
+ {
+  "role": "Maintenance Technician",
+  "dept": "food",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Pest Control Contractor",
+  "dept": "food",
+  "app": "mobile",
+  "page": "My Tasks",
+  "label": "Home"
+ },
+ {
+  "role": "Pest Control Contractor",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Pest Control Contractor",
+  "dept": "food",
+  "app": "mobile",
+  "page": "Service Desk",
+  "label": "Service"
+ },
+ {
+  "role": "Pest Control Contractor",
+  "dept": "food",
+  "app": "web",
+  "page": "My Tasks",
+  "label": "Home"
+ },
+ {
+  "role": "Pest Control Contractor",
+  "dept": "food",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Pest Control Contractor",
+  "dept": "food",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Contractor Accountant",
+  "dept": "food",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Home"
+ },
+ {
+  "role": "Contractor Accountant",
+  "dept": "food",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Contractor Accountant",
+  "dept": "food",
+  "app": "web",
+  "page": "Extract",
+  "label": "Catering Extract"
+ },
+ {
+  "role": "Zahran Contract Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "My Work",
+  "label": "Home"
+ },
+ {
+  "role": "Zahran Contract Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Zahran Contract Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "Findings",
+  "label": "Inspections & Findings"
+ },
+ {
+  "role": "Zahran Contract Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "HK Extract",
+  "label": "Housekeeping Extract"
+ },
+ {
+  "role": "Support Services Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Support Services Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "My Work",
+  "label": "My Work"
+ },
+ {
+  "role": "Support Services Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Support Services Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Support Services Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "Contractors",
+  "label": "Contractors"
+ },
+ {
+  "role": "Support Services Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "Contracts",
+  "label": "Contracts"
+ },
+ {
+  "role": "Support Services Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "Scorecards",
+  "label": "Contractor Scorecards"
+ },
+ {
+  "role": "Support Services Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "Documents & Expiry",
+  "label": "Documents & Expiry"
+ },
+ {
+  "role": "Support Services Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "Extracts",
+  "label": "Monthly Extracts"
+ },
+ {
+  "role": "Support Services Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "Extract",
+  "label": "Catering Extract"
+ },
+ {
+  "role": "Support Services Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "HK Extract",
+  "label": "Housekeeping Extract"
+ },
+ {
+  "role": "Support Services Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "Penalties",
+  "label": "Penalties & Waivers"
+ },
+ {
+  "role": "Support Services Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "Payment Certificates",
+  "label": "Payment Certificates"
+ },
+ {
+  "role": "Support Services Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "Management Pack",
+  "label": "Management Pack"
+ },
+ {
+  "role": "Support Services Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "Daily Summaries",
+  "label": "Daily Summaries"
+ },
+ {
+  "role": "Support Services Accountant",
+  "dept": "executive",
+  "app": "web",
+  "page": "Master Data",
+  "label": "Master Data"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "My Work",
+  "label": "My Work"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Findings",
+  "label": "Inspections & Findings"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Escalations",
+  "label": "Escalations"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Contractors",
+  "label": "Contractors"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Contracts",
+  "label": "Contracts"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Scorecards",
+  "label": "Contractor Scorecards"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Documents & Expiry",
+  "label": "Documents & Expiry"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Extracts",
+  "label": "Monthly Extracts"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Extract",
+  "label": "Catering Extract"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "HK Extract",
+  "label": "Housekeeping Extract"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Penalties",
+  "label": "Penalties & Waivers"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Payment Certificates",
+  "label": "Payment Certificates"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "HK Forms",
+  "label": "Housekeeping Checklists"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "HK Operations",
+  "label": "Housekeeping Operations"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Food Forms",
+  "label": "Food Safety Records"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Food KPIs",
+  "label": "Food Patient-meal KPIs"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Housing",
+  "label": "Housing Overview"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Housing Requests",
+  "label": "Housing Requests"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Management Pack",
+  "label": "Management Pack"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Daily Summaries",
+  "label": "Daily Summaries"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Master Data",
+  "label": "Master Data"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "SS Settings",
+  "label": "Settings"
+ },
+ {
+  "role": "Support Services Director",
+  "dept": "executive",
+  "app": "web",
+  "page": "Audit Log",
+  "label": "Audit Log"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "My Work",
+  "label": "My Work"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Findings",
+  "label": "Inspections & Findings"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Escalations",
+  "label": "Escalations"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Contractors",
+  "label": "Contractors"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Contracts",
+  "label": "Contracts"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Scorecards",
+  "label": "Contractor Scorecards"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Documents & Expiry",
+  "label": "Documents & Expiry"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Extracts",
+  "label": "Monthly Extracts"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Extract",
+  "label": "Catering Extract"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "HK Extract",
+  "label": "Housekeeping Extract"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Penalties",
+  "label": "Penalties & Waivers"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Payment Certificates",
+  "label": "Payment Certificates"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "HK Forms",
+  "label": "Housekeeping Checklists"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "HK Operations",
+  "label": "Housekeeping Operations"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Food Forms",
+  "label": "Food Safety Records"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Food KPIs",
+  "label": "Food Patient-meal KPIs"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Housing",
+  "label": "Housing Overview"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Housing Requests",
+  "label": "Housing Requests"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Management Pack",
+  "label": "Management Pack"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Daily Summaries",
+  "label": "Daily Summaries"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Master Data",
+  "label": "Master Data"
+ },
+ {
+  "role": "Executive Director of Operations",
+  "dept": "executive",
+  "app": "web",
+  "page": "Audit Log",
+  "label": "Audit Log"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "My Work",
+  "label": "My Work"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "Findings",
+  "label": "Inspections & Findings"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "Escalations",
+  "label": "Escalations"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "Contractors",
+  "label": "Contractors"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "Contracts",
+  "label": "Contracts"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "Scorecards",
+  "label": "Contractor Scorecards"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "Documents & Expiry",
+  "label": "Documents & Expiry"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "HK Forms",
+  "label": "Housekeeping Checklists"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "HK Operations",
+  "label": "Housekeeping Operations"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "Food Forms",
+  "label": "Food Safety Records"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "Food KPIs",
+  "label": "Food Patient-meal KPIs"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "Housing",
+  "label": "Housing Overview"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "Housing Requests",
+  "label": "Housing Requests"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "Management Pack",
+  "label": "Management Pack"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "Daily Summaries",
+  "label": "Daily Summaries"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "Master Data",
+  "label": "Master Data"
+ },
+ {
+  "role": "Quality / Infection Control Officer",
+  "dept": "executive",
+  "app": "web",
+  "page": "Audit Log",
+  "label": "Audit Log"
+ },
+ {
+  "role": "Contract Administrator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Contract Administrator",
+  "dept": "executive",
+  "app": "web",
+  "page": "My Work",
+  "label": "My Work"
+ },
+ {
+  "role": "Contract Administrator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Contract Administrator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Contract Administrator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Findings",
+  "label": "Inspections & Findings"
+ },
+ {
+  "role": "Contract Administrator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Contractors",
+  "label": "Contractors"
+ },
+ {
+  "role": "Contract Administrator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Contracts",
+  "label": "Contracts"
+ },
+ {
+  "role": "Contract Administrator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Scorecards",
+  "label": "Contractor Scorecards"
+ },
+ {
+  "role": "Contract Administrator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Documents & Expiry",
+  "label": "Documents & Expiry"
+ },
+ {
+  "role": "Contract Administrator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Extracts",
+  "label": "Monthly Extracts"
+ },
+ {
+  "role": "Contract Administrator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Extract",
+  "label": "Catering Extract"
+ },
+ {
+  "role": "Contract Administrator",
+  "dept": "executive",
+  "app": "web",
+  "page": "HK Extract",
+  "label": "Housekeeping Extract"
+ },
+ {
+  "role": "Contract Administrator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Penalties",
+  "label": "Penalties & Waivers"
+ },
+ {
+  "role": "Contract Administrator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Management Pack",
+  "label": "Management Pack"
+ },
+ {
+  "role": "Contract Administrator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Daily Summaries",
+  "label": "Daily Summaries"
+ },
+ {
+  "role": "Contract Administrator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Master Data",
+  "label": "Master Data"
+ },
+ {
+  "role": "Contract Administrator",
+  "dept": "executive",
+  "app": "web",
+  "page": "SS Settings",
+  "label": "Settings"
+ },
+ {
+  "role": "Contract Administrator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Audit Log",
+  "label": "Audit Log"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "web",
+  "page": "My Work",
+  "label": "My Work"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Findings",
+  "label": "Inspections & Findings"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Escalations",
+  "label": "Escalations"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Contractors",
+  "label": "Contractors"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Contracts",
+  "label": "Contracts"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Scorecards",
+  "label": "Contractor Scorecards"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Documents & Expiry",
+  "label": "Documents & Expiry"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "web",
+  "page": "HK Forms",
+  "label": "Housekeeping Checklists"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "web",
+  "page": "HK Operations",
+  "label": "Housekeeping Operations"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Food Forms",
+  "label": "Food Safety Records"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Food KPIs",
+  "label": "Food Patient-meal KPIs"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Housing",
+  "label": "Housing Overview"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Housing Requests",
+  "label": "Housing Requests"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "web",
+  "page": "Master Data",
+  "label": "Master Data"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "mobile",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "mobile",
+  "page": "My Work",
+  "label": "Work"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "mobile",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Support Coordinator",
+  "dept": "executive",
+  "app": "mobile",
+  "page": "Service Desk",
+  "label": "Service"
+ },
+ {
+  "role": "Support Technician",
+  "dept": "executive",
+  "app": "mobile",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Support Technician",
+  "dept": "executive",
+  "app": "mobile",
+  "page": "My Work",
+  "label": "Work"
+ },
+ {
+  "role": "Support Technician",
+  "dept": "executive",
+  "app": "mobile",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Support Technician",
+  "dept": "executive",
+  "app": "mobile",
+  "page": "Service Desk",
+  "label": "Service"
+ },
+ {
+  "role": "Support Technician",
+  "dept": "executive",
+  "app": "web",
+  "page": "Dashboard",
+  "label": "Home"
+ },
+ {
+  "role": "Support Technician",
+  "dept": "executive",
+  "app": "web",
+  "page": "My Work",
+  "label": "My Work"
+ },
+ {
+  "role": "Support Technician",
+  "dept": "executive",
+  "app": "web",
+  "page": "Calendar",
+  "label": "Calendar"
+ },
+ {
+  "role": "Support Technician",
+  "dept": "executive",
+  "app": "web",
+  "page": "Service Desk",
+  "label": "Service Desk"
+ }
+]

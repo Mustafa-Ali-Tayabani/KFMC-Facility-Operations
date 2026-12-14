@@ -46,17 +46,66 @@ function attach(el: HTMLElement) {
   new ResizeObserver(() => update(el)).observe(el)
   update(el)
 }
+/** Phone card lists: each cell gets its column header as data-label (shown above the value). */
+function labelCells(wrap: HTMLElement) {
+  if (!wrap.closest(".ops-mobile")) return
+  const table = wrap.querySelector(":scope > table")
+  if (!table) return
+  const heads = [...table.querySelectorAll("thead tr:last-child th")].map((th) => (th.textContent || "").trim())
+  if (!heads.length) return
+  table.querySelectorAll("tbody tr").forEach((tr) => {
+    let col = 0
+    for (const td of tr.children) {
+      const label = heads[col] || ""
+      if (td.tagName === "TD" && label && td.getAttribute("data-label") !== label) td.setAttribute("data-label", label)
+      col += Number((td as HTMLTableCellElement).colSpan || 1)
+    }
+  })
+}
+/** Ellipsis is allowed in table cells and chips only with the full text as a tooltip: every element a
+ *  `text-overflow: ellipsis` or line-clamp rule applies to gets a title when its text is actually cut off. */
+let ellipsisSelector: string | null = null
+function ellipsisRules(): string {
+  if (ellipsisSelector !== null) return ellipsisSelector
+  const sels: string[] = []
+  const walk = (rules: CSSRuleList) => {
+    for (const r of rules) {
+      if (r instanceof CSSStyleRule && (r.style.textOverflow === "ellipsis" || (r.style.getPropertyValue("-webkit-line-clamp") && r.style.getPropertyValue("-webkit-line-clamp") !== "none" && r.style.getPropertyValue("-webkit-line-clamp") !== "unset"))) sels.push(r.selectorText)
+      else if ("cssRules" in r && (r as CSSGroupingRule).cssRules) walk((r as CSSGroupingRule).cssRules)
+    }
+  }
+  for (const sheet of document.styleSheets) {
+    try {
+      walk(sheet.cssRules)
+    } catch {
+      /* cross-origin sheet */
+    }
+  }
+  ellipsisSelector = sels.filter((x) => { try { document.querySelector(x); return true } catch { return false } }).join(", ")
+  return ellipsisSelector
+}
+function titleTruncated() {
+  const sel = ellipsisRules()
+  if (!sel) return
+  document.querySelectorAll<HTMLElement>(sel).forEach((el) => {
+    const cut = el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 2
+    const text = (el.textContent || "").trim()
+    if (cut && text && (!el.title || el.dataset.autoTitle)) { if (el.title !== text) el.title = text; el.dataset.autoTitle = "1" }
+    else if (!cut && el.dataset.autoTitle) { el.removeAttribute("title"); delete el.dataset.autoTitle }
+  })
+}
 function scan(root: ParentNode = document) {
   root.querySelectorAll<HTMLElement>(`${ROWS}, ${TABLES}`).forEach(attach)
 }
 export function installScrollAffordances() {
   scan()
+  window.addEventListener("resize", () => requestAnimationFrame(titleTruncated))
   let queued = false
   new MutationObserver(() => {
     if (queued) return
     queued = true
-    requestAnimationFrame(() => { queued = false; scan(); document.querySelectorAll<HTMLElement>(`${ROWS}, ${TABLES}`).forEach(update) })
-  }).observe(document.body, { childList: true, subtree: true })
+    requestAnimationFrame(() => { queued = false; scan(); document.querySelectorAll<HTMLElement>(`${ROWS}, ${TABLES}`).forEach(update); document.querySelectorAll<HTMLElement>(TABLES).forEach(labelCells); titleTruncated() })
+  }).observe(document.body, { childList: true, subtree: true, characterData: true })
   // A10: soft shadow under the sticky top bar only once the page has scrolled.
   const onScroll = () => document.documentElement.classList.toggle("ui-scrolled", window.scrollY > 4)
   window.addEventListener("scroll", onScroll, { passive: true })

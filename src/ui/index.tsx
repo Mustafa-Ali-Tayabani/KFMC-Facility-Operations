@@ -190,6 +190,11 @@ export function NeedsYouNow({ items, showEmpty = true, onViewAll }: { items: Nee
   )
 }
 
+/** Every table sits in a TableWrap: horizontal scroll, sticky first / last column, edge shadow (ui/hscroll.ts),
+ *  and on phones one card per row with the column header above each value. */
+export function TableWrap({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <div className={`forms-table-wrap ${className}`.trim()}>{children}</div>
+}
 export function EmptyState({ icon = "inbox", text, action }: { icon?: IconName; text: string; action?: ReactNode }) {
   return <div className="ui-empty"><Icon name={icon} size={28} /><p>{tr(text)}</p>{action}</div>
 }

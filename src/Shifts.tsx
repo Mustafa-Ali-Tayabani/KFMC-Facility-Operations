@@ -586,7 +586,7 @@ export function ShiftAssignment({
         </div>
       )}
 
-      <div className="roster-wrap">
+      <div className="roster-wrap forms-table-wrap">
         <table className="roster-table">
           <thead>
             <tr>

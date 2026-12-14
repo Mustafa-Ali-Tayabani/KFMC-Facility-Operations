@@ -463,7 +463,7 @@ export function InventoryCustody({ db, compact = false }: { db: Database; compac
         {!custody.length && <p className="ops-muted">No stock is currently in staff custody.</p>}
       </div>
       {!compact && (
-        <div className="custody-ledger">
+        <div className="custody-ledger forms-table-wrap">
           <table>
             <thead>
               <tr>

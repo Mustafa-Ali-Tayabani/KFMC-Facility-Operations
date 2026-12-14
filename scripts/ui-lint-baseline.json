@@ -1,0 +1,36 @@
+{
+ "src/EnterpriseDashboard.tsx": {
+  "physical": 1
+ },
+ "src/Operations.tsx": {
+  "physical": 1
+ },
+ "src/ShiftPlanning.tsx": {
+  "physical": 1
+ },
+ "src/index.css": {
+  "hex": 628,
+  "pxFont": 919,
+  "physical": 240
+ },
+ "src/rtl.css": {
+  "hex": 24,
+  "pxFont": 5
+ },
+ "src/theme.css": {
+  "hex": 283,
+  "pxFont": 161,
+  "physical": 8
+ },
+ "src/ui/ChartBody.tsx": {
+  "pxFont": 4
+ },
+ "src/ui/theme-kfmc.css": {
+  "hex": 95,
+  "pxFont": 218,
+  "physical": 3
+ },
+ "src/ui/tokens.css": {
+  "physical": 6
+ }
+}

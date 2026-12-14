@@ -14,7 +14,7 @@ import { loadForms } from "./forms-data"
 import { emit } from "./events"
 import { useEffect, useState, type ReactNode } from "react"
 import Icon from "./Icon"
-import { StatusBadge, Stepper, PendingBadge } from "./ui"
+import { StatusBadge, Stepper, PendingBadge, TableWrap } from "./ui"
 import { accountFor } from "./departments"
 import { isAr, t as tr, tf } from "./i18n"
 import { VERIFIER, monthKpis, verifiedDays } from "./certification"
@@ -363,7 +363,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
       {tab === "certificate" && (
         <>
           <Panel title="Monthly completion & payment certificate" ar="شهادة الإنجاز والاستحقاق الشهري">
-            <table className="hs-table compact ex-cert">
+            <TableWrap><table className="hs-table compact ex-cert">
               <tbody>
                 <tr className="fn-total"><td>{tr("a")}</td><td>Cost of meals supplied (attached statement)</td><td>{sar(t.cost)}</td></tr>
                 <tr><td>{tr("b")}</td><td><strong>{tr("Deductions, withholdings and fines")}</strong></td><td /></tr>
@@ -382,7 +382,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                 <tr><td /><td><strong>Reconciliation</strong> · meals backed by verified daily records</td><td>{int(t.verifiedMeals)} · {sar(t.verifiedCost)}</td></tr>
                 <tr><td /><td>Meals on the contractor's statement without a verified record (listed separately)</td><td>{int(t.unverifiedMeals)} · {sar(t.unverifiedCost)}</td></tr>
               </tbody>
-            </table>
+            </table></TableWrap>
             {draft && PRICE_EDITORS.includes(role) && (
               <label className="hs-check ex-inline"><input type="checkbox" checked={Boolean(e.finesConfirmed)} onChange={(ev) => update({ ...e, finesConfirmed: ev.target.checked ? { by: person, at: new Date().toISOString() } : undefined }, ev.target.checked ? "Fines applied — KFMC confirmed the formulas" : "Fines shown, not deducted")} /> KFMC has confirmed the fine formulas — deduct the performance, equipment and operational fines</label>
             )}
@@ -440,7 +440,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
               {extractHospitals.map((h) => <button key={h.key} className={hospital === h.key ? "active" : ""} onClick={() => setHospital(h.key)}>{h.label}</button>)}
             </div>
             <div className="forms-table-wrap">
-              <table className="hs-table compact fn-grid ex-daily">
+              <TableWrap><table className="hs-table compact fn-grid ex-daily">
                 <thead>
                   <tr><th rowSpan={2}>{tr("Day")}</th>{mealCategories.map((c) => <th key={c.key} colSpan={3}>{isAr() ? c.ar : c.label}</th>)}</tr>
                   <tr>{mealCategories.flatMap((c) => meals.map((m) => <th key={c.key + m}>{m[0]}</th>))}</tr>
@@ -467,12 +467,12 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                     {mealCategories.flatMap((c) => [0, 1, 2].map((m) => <td key={c.key + m}>{int(hospitalTotals(e, hospital)[c.key][m])}</td>))}
                   </tr>
                 </tbody>
-              </table>
+              </table></TableWrap>
             </div>
           </Panel>
           <Panel title="All hospitals · Form 19" ar="بيان إجمالي الوجبات">
             <div className="forms-table-wrap">
-              <table className="hs-table compact fn-grid">
+              <TableWrap><table className="hs-table compact fn-grid">
                 <thead>
                   <tr><th rowSpan={2}>{tr("Site")}</th>{mealCategories.map((c) => <th key={c.key} colSpan={3}>{c.label}</th>)}</tr>
                   <tr>{mealCategories.flatMap((c) => meals.map((m) => <th key={c.key + m}>{m[0]}</th>))}</tr>
@@ -485,7 +485,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                   <tr><td>{tr("Meal price")}</td>{mealCategories.flatMap((c) => [0, 1, 2].map((m) => <td key={c.key + m}>{e.prices[c.key][m]}</td>))}</tr>
                   <tr className="fn-total"><td>{tr("Cost")}</td>{mealCategories.flatMap((c) => [0, 1, 2].map((m) => <td key={c.key + m}>{int(Math.round(categoryTotals(e)[c.key][m] * e.prices[c.key][m]))}</td>))}</tr>
                 </tbody>
-              </table>
+              </table></TableWrap>
             </div>
           </Panel>
         </>
@@ -571,7 +571,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
       {tab === "performance" && (
         <Panel title="Performance level fines" ar="جدول الغرامات الخاص بمستوى الأداء" note={`Amount per activity = maximum score × SAR ${int(e.amountPerPoint)}. Performance % = score ÷ maximum; deduction % = 100% − performance %; fine = amount × deduction %. Scored by the Food Safety Section while the extract is a draft; leave blank for criteria not evaluated.`}>
           <div className="forms-table-wrap">
-            <table className="hs-table compact ex-perf">
+            <TableWrap><table className="hs-table compact ex-perf">
               <thead><tr><th>#</th><th>{tr("Activity")}</th><th>{tr("Max")}</th><th>{tr("Score")}</th><th>{tr("Performance")}</th><th>{tr("Deduction")}</th><th>{tr("Amount per activity")}</th><th>{tr("Fine")}</th></tr></thead>
               <tbody>
                 {criteria.map((c, i) => {
@@ -595,7 +595,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                 })}
                 <tr className="fn-total"><td /><td>{tr("Total performance fine")}</td><td>{criteria.reduce((a, c) => a + c.max, 0)}</td><td>{e.scores.reduce<number>((a, s) => a + (s || 0), 0)}</td><td /><td /><td /><td>{sar(t.performance)}</td></tr>
               </tbody>
-            </table>
+            </table></TableWrap>
           </div>
         </Panel>
       )}
@@ -678,7 +678,7 @@ type ColDef = [string, string, ("date" | "number")?]
 function RowsTable<T extends { id: string } & Record<string, unknown>>({ rows, editable, columns, onChange, blank, total }: { rows: T[]; editable: boolean; columns: ColDef[]; onChange: (rows: T[]) => void; blank: () => T; total?: [string, string] }) {
   return (
     <div className="forms-table-wrap">
-      <table className="hs-table compact ex-rows">
+      <TableWrap><table className="hs-table compact ex-rows">
         <thead><tr><th>#</th>{columns.map(([, l]) => <th key={l}>{l}</th>)}{editable && <th />}</tr></thead>
         <tbody>
           {rows.map((row, i) => (
@@ -697,7 +697,7 @@ function RowsTable<T extends { id: string } & Record<string, unknown>>({ rows, e
           {!rows.length && <tr><td colSpan={columns.length + 2} className="ops-muted">{tr("No entries this month.")}</td></tr>}
           {total && <tr className="fn-total"><td /><td colSpan={columns.length + (editable ? 1 : 0)}>{total[1]}: SAR {int(rows.reduce((a, r) => a + (Number(r[total[0]]) || 0), 0))}</td></tr>}
         </tbody>
-      </table>
+      </table></TableWrap>
       {editable && <button className="forms-addrow-btn" onClick={() => onChange([...rows, blank()])}><Icon name="plus" size={14} /> {tr("Add row")}</button>}
     </div>
   )
@@ -740,14 +740,14 @@ function Reconcile({ e, role, person, draft, vdays, notPulled, onPull, update }:
         {!vdays.length && <p className="ops-muted">No verified days yet — the Food Safety Section verifies each day on the Daily Catering Report.</p>}
       </Panel>
       <Panel title="Reconciliation" ar="المطابقة">
-        <table className="hs-table compact ex-cert">
+        <TableWrap><table className="hs-table compact ex-cert">
           <tbody>
             <tr className="fn-total"><td>Meals backed by verified records</td><td>{int(t.verifiedMeals)}</td><td>{sar(t.verifiedCost)}</td></tr>
             <tr><td>Main Hospital patient-meal days without a verified record ({unverifiedDays.length})</td><td colSpan={2}><small>{unverifiedDays.slice(0, 31).join(", ") || "—"}</small></td></tr>
             <tr><td>All meals on the statement without a verified record (other hospitals, staff, water, companions, unverified days)</td><td>{int(t.unverifiedMeals)}</td><td>{sar(t.unverifiedCost)}</td></tr>
             <tr><td>Open disputes</td><td colSpan={2}>{(e.disputes || []).filter((x) => !x.decision).length}</td></tr>
           </tbody>
-        </table>
+        </table></TableWrap>
       </Panel>
       <Panel title="Disputed counts" ar="الاعتراضات" note="The contractor may dispute a verified count with a reason. The KFMC Food Safety Section accepts (the claimed count is paid) or rejects (the verified count stays). The extract can't pass the Head of Nutrition while a dispute is open.">
         {contractor && pulledDays.length > 0 && (

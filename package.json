@@ -8,7 +8,12 @@
     "build": "node scripts/demo-check.mjs && vite build",
     "check:demo": "node scripts/demo-check.mjs --verbose",
     "preview": "vite preview",
-    "format": "oxfmt"
+    "format": "oxfmt",
+    "test:ui:prepare": "vite build && node scripts/ui-data.mjs",
+    "test:ui": "npm run test:ui:prepare && playwright test",
+    "test:ui:full": "npm run test:ui:prepare && UI_MATRIX=full playwright test",
+    "test:ui:visual": "npm run test:ui:prepare && UI_VISUAL=1 playwright test",
+    "test:ui:pages": "vite build && node scripts/ui-pages.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^5.3.1",
@@ -21,6 +26,7 @@
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.0.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",

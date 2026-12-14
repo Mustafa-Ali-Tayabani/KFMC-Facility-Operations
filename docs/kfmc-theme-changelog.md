@@ -231,3 +231,13 @@ This is a visual change only. Routes, roles, menu items, workflows, data rules a
 - Guide "Start this scenario" now loads the seeded state just before step 1 (`seedDemo(2026, scenarioId)`).
 - Fix: a diet change no longer plans a meal whose menu choices are still open.
 - Storage: ~3.9M characters after compaction (`src/demo/compact.ts`); Chrome's quota is ~5.2M.
+
+## Round 3 (part 5): UI rules and Playwright checks
+
+- Layout rules and commands: `docs/ui-checks.md`.
+- **Playwright** (`tests/ui/`, `playwright.config.ts`): every account × reachable page (`tests/ui/pages.json`, 587 pages from `npm run test:ui:pages`) at 1280 / 1440 / 1920 and 390 mobile, English and Arabic, with seeded, empty and stress data (500 rows, 80-character names). The clock is frozen at 14 Dec 2026 11:30 Riyadh.
+- Each page fails on: horizontal scroll, console errors, text under 12px, Arabic in English mode, untranslated English in Arabic mode, content sticking out of its card, cut-off titles or ellipsis without a tooltip, broken images, unlabeled buttons, and bare tables (no scroll wrapper). Optional visual diff at 0.5% (`npm run test:ui:visual`; baselines are local).
+- `npm run test:ui` (quick matrix), `test:ui:full` (≈9,000 tests), `node scripts/ui-report.mjs` groups failures by rule.
+- `scripts/ui-lint.mjs`: ratchet on hard-coded hex colours, px font sizes and physical properties (baseline 2597, can only go down); any font under 12px fails.
+- Data states: `src/demo/variants.ts` (`emptyDemo`, `stressDemo`), written by `scripts/ui-data.mjs`.
+- Fixes found by the checks: every 10–11px font raised to 12px; bare tables wrapped (`TableWrap`) and shown as label/value cards on mobile; cut-off text gets an automatic tooltip (`src/ui/hscroll.ts`); long titles, names and references wrap inside their cards; shift timeline blocks clip to their row; ~470 missing Arabic strings and 50 patterns (`src/i18n-demo-ar.ts`).

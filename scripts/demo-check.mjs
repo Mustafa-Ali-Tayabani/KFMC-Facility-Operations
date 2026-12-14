@@ -10,32 +10,8 @@ const args = process.argv.slice(2)
 const verbose = args.includes("--verbose")
 const todayArg = args.find((a) => a.startsWith("--today="))?.slice(8)
 
-class MemoryStorage {
-  #m = new Map()
-  get length() { return this.#m.size }
-  key(i) { return [...this.#m.keys()][i] ?? null }
-  getItem(k) { return this.#m.has(k) ? this.#m.get(k) : null }
-  setItem(k, v) { this.#m.set(String(k), String(v)) }
-  removeItem(k) { this.#m.delete(k) }
-  clear() { this.#m.clear() }
-}
-const storage = new MemoryStorage()
-// Object.keys(localStorage) must list the stored keys, like the browser.
-const localStorage = new Proxy(storage, {
-  ownKeys: (t) => [...Array(t.length).keys()].map((i) => t.key(i)),
-  getOwnPropertyDescriptor: (t, k) => (typeof k === "string" && t.getItem(k) !== null ? { enumerable: true, configurable: true, value: t.getItem(k) } : undefined),
-  get: (t, k) => { const v = t[k]; return typeof v === "function" ? v.bind(t) : v },
-})
-const win = new EventTarget()
-Object.assign(globalThis, {
-  localStorage,
-  sessionStorage: new MemoryStorage(),
-  window: Object.assign(win, { localStorage, location: { search: "", hash: "", href: "http://localhost/" }, confirm: () => true, alert: () => {} }),
-  location: { search: "", hash: "", href: "http://localhost/" },
-  document: { documentElement: { lang: "en", dir: "ltr", setAttribute() {} }, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] },
-  ...(globalThis.StorageEvent ? {} : { StorageEvent: class extends Event { constructor(t, o = {}) { super(t); Object.assign(this, { key: o.key ?? null, newValue: o.newValue ?? null, oldValue: o.oldValue ?? null, storageArea: o.storageArea ?? null }) } } }),
-  ...(globalThis.CustomEvent ? {} : { CustomEvent: class extends Event { constructor(t, o) { super(t); this.detail = o?.detail } } }),
-})
+import { storage } from "./lib/node-browser.mjs"
+
 if (todayArg) storage.setItem("kfmc-demo-today", todayArg)
 
 const server = await createServer({ logLevel: "error", server: { middlewareMode: true, hmr: false }, appType: "custom", optimizeDeps: { noDiscovery: true, include: [] } })

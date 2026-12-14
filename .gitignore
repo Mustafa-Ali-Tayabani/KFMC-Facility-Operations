@@ -2,3 +2,8 @@ node_modules/
 dist/
 .DS_Store
 *.local
+tests/ui/.data/
+tests/ui/report/
+test-results/
+tests/ui/results.json
+tests/ui/baseline/

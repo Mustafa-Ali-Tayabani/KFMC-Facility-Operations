@@ -1,3 +1,4 @@
+import './demo/clock'
 import React, { useEffect, useState } from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
@@ -14,6 +15,8 @@ import '@fontsource/ibm-plex-sans-arabic/600.css'
 import './ui/tokens.css'
 import './ui/theme-kfmc.css'
 import { installScrollAffordances } from './ui/hscroll'
+import { demoMode } from './ss-config'
+import { needsSeed, seedDemo } from './demo/seed'
 
 /** Re-renders the whole app when the language changes (English ↔ Arabic, LTR ↔ RTL). */
 function Root() {
@@ -26,6 +29,9 @@ function Root() {
   }, [])
   return <App key={lang} />
 }
+
+// First visit (or after Reset): build the seeded demo data before anything reads the stores.
+if (demoMode() && needsSeed()) seedDemo()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

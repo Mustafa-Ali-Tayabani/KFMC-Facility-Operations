@@ -659,6 +659,8 @@ export function unreadCount(db: EngineDb, role: string, person: string) {
 export function resetDemo() {
   if (!window.confirm(tr("Reset all demo data in this browser? Every request, record and change made here is cleared."))) return
   Object.keys(localStorage).filter((k) => k.startsWith("kfmc-") && k !== "kfmc-lang").forEach((k) => localStorage.removeItem(k))
+  // Rebuild the generated demo data on the next start (main.tsx → seedDemo).
+  localStorage.setItem("kfmc-demo-reseed", "1")
   window.location.reload()
 }
 export function DemoBanner() {

@@ -4793,4 +4793,10 @@ export const UI_AR: Record<string, string> = {
   "Step {a} of {b}": "الخطوة {a} من {b}",
   "Start from fresh demo data? Changes made in this browser are cleared.": "البدء ببيانات عرض جديدة؟ سيتم مسح التغييرات في هذا المتصفح.",
   "Menu Round": "جولة القائمة",
+  "Load scenario…": "تحميل سيناريو…",
+  "Advance time": "تقديم الوقت",
+  "+1 h": "+١ ساعة",
+  "+1 day": "+١ يوم",
+  "Demo time": "وقت العرض",
+  "Load the demo data for this scenario? Changes made in this browser are cleared.": "تحميل بيانات العرض لهذا السيناريو؟ سيتم مسح التغييرات التي أُجريت في هذا المتصفح.",
 }

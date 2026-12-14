@@ -218,3 +218,16 @@ This is a visual change only. Routes, roles, menu items, workflows, data rules a
 - Checklist titles read code · place · shift; scheduled slots no longer store the shift as the location.
 - Day / Week cover 00:00–24:00; the grid opens on the first open item or an hour before now, on an hour line.
 - Mini month cells centred under their weekday; today ringed.
+
+## Round 3 (part 1): seeded demo data
+
+- `src/demo/seed.ts` → `seedDemo(seed = 2026, scenario?)` builds every department together from one seed: housing → catering → housekeeping → support, so cross-module links match (move-ins create staff-meal entitlements, discharges cancel trays and create cleaning tasks, failed readings raise findings, records feed the extracts). Same seed → identical data (checked on every build).
+- Records are created through the app's own functions with the clock frozen at each step (`ctx.setTime`), so audit, notifications, engine tasks and the event log look exactly as if the UI had made them. Dates are relative to the demo day; `?demoToday=YYYY-MM-DD` or `localStorage kfmc-demo-today` overrides it.
+- **Demo clock** (`src/demo/clock.ts`, imported first): after seeding the app runs from today 11:30, so Breakfast is delivered, Lunch is cooking and Dinner choices are open. "Advance time +1 h / +1 day" moves the clock to show SLA and overdue states.
+- **Volumes:** Housing 893 units in 9 groups, 43 requests over every stage (returned, rejected, waiting list, override with the SS Director), ~50 movements with every HR state, 15 waiting rows, 3 months of bills (2 unpaid), 6 make-ready, 8 maintenance, documents 2 expiring / 1 expired. Catering 108 inpatients on 120 shared beds, 7 approved cycle days, today's three meals at three stages, 30 verified past days, 40 lots, 12 equipment readings (1 cold room out of range), 4 formula orders, findings in every state. Housekeeping 321 people in the People Master (60 cleaners on 3 shifts / 9 zones), plans for today and 7 days back, 13 tasks today in every status, 154 checklists over 31 days, 6 rooms in turnover. Support 40 work orders, 12 findings (1 critical), extracts Jul–Oct approved, Nov at step 4, Dec draft, 5 penalty lines, 3 waivers, 6 escalations, contractor documents 1 expired / 3 expiring.
+- Shared master: 4 hospitals, 14 wards / areas, 120 beds (`src/demo/shared.ts`); catering `WARDS` grows to 9 wards (the small base seed keeps its 4).
+- **Checks** (`npm run check:demo`, run before every `npm run build`): foreign keys, dashboard figure = list count, every status known to StatusBadge, every status present, no completed record in the future and none closed without a date, every guide scenario seeds, total size under 4M characters. 266 checks.
+- **Demo menu** (user menu and DEMO chip): Load scenario… (opens the guide's scenarios), Advance time +1 h / +1 day, Reset demo data (rebuilds the seeded demo).
+- Guide "Start this scenario" now loads the seeded state just before step 1 (`seedDemo(2026, scenarioId)`).
+- Fix: a diet change no longer plans a meal whose menu choices are still open.
+- Storage: ~3.9M characters after compaction (`src/demo/compact.ts`); Chrome's quota is ~5.2M.

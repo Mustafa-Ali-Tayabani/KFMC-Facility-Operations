@@ -1,3 +1,4 @@
+import { DEMO_SEED, seedDemo } from "./demo/seed"
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react"
 import Icon from "./Icon"
 import Tabs from "./ui/Tabs"
@@ -103,9 +104,10 @@ export default function GuideHost({ dept: currentDept, role, mobile }: { dept?: 
   const setAt = (at: number) => scenario && save({ ...progress, [scenario.id]: { ...state!, at } })
   const toggle = (id: string) => scenario && save({ ...progress, [scenario.id]: { ...state!, ticks: state!.ticks.includes(id) ? state!.ticks.filter((x) => x !== id) : [...state!.ticks, id] } })
   const start = (sc: GuideScenario) => {
-    if (sc.seedState === "fresh" && demoMode()) {
-      if (!window.confirm(tr("Start from fresh demo data? Changes made in this browser are cleared."))) return
-      Object.keys(localStorage).filter((k) => k.startsWith("kfmc-") && k !== "kfmc-lang" && !k.startsWith("kfmc-ui-")).forEach((k) => localStorage.removeItem(k))
+    // Load scenario: rebuild the demo data as it is just before step 1, so every walkthrough starts clean.
+    if (demoMode()) {
+      if (!window.confirm(tr("Load the demo data for this scenario? Changes made in this browser are cleared."))) return
+      seedDemo(DEMO_SEED, sc.id)
     }
     writeProgress({ ...readProgress(), [sc.id]: { at: 0, ticks: [], startedAt: new Date().toISOString() } })
     if (demoMode()) goTo(sc.steps[0], sc)

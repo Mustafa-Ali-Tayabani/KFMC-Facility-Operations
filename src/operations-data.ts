@@ -44,6 +44,8 @@ export type RecordItem = {
   days?: string[]
   color?: string
   /** People master data. */
+  /** Name in Arabic (People Master; `title` holds the English name). */
+  nameAr?: string
   phone?: string
   email?: string
   nationality?: string
@@ -80,6 +82,8 @@ export type Database = {
     pending: number
     lastSynced: string
   }
+  /** Set by the generated demo (src/demo): load() keeps the data as built and skips the reference-set top-ups. */
+  generated?: boolean
 }
 export const modules = [
   "Tasks",
@@ -892,7 +896,7 @@ export function load(): Database {
       const defaults = seed()
       modules.forEach((module) => {
         if (!data.records[module]?.length)
-          data.records[module] = defaults.records[module]
+          data.records[module] = data.generated ? [] : defaults.records[module]
         data.records[module] = data.records[module].map(
           (record: Partial<RecordItem>) => ({
             ...item(record.title || ""),
@@ -909,7 +913,7 @@ export function load(): Database {
         e.status === "In use" ? { ...e, status: "In Use" } : e,
       )
       // Bring older demo data up to the current reference set (adds missing zones/staff only).
-      for (const module of ["Shift Planning", "Staff & Roster", "Staff Workload", "Handover", "Shifts"]) {
+      for (const module of data.generated ? [] : ["Shift Planning", "Staff & Roster", "Staff Workload", "Handover", "Shifts"]) {
         const titles = new Set(data.records[module].map((r: RecordItem) => r.title))
         data.records[module] = [
           ...data.records[module],
@@ -925,7 +929,7 @@ export function load(): Database {
       const taskTitles = new Set(
         data.records.Tasks.map((task: RecordItem) => task.title),
       )
-      data.records.Tasks = [
+      if (!data.generated) data.records.Tasks = [
         ...data.records.Tasks,
         ...defaults.records.Tasks.filter(
           (task) =>
@@ -967,7 +971,7 @@ export function load(): Database {
       const noticeIds = new Set(
         data.notifications.map((notice: Notice) => notice.id),
       )
-      data.notifications = [
+      if (!data.generated) data.notifications = [
         ...data.notifications,
         ...defaults.notifications.filter(
           (notice) => !noticeIds.has(notice.id),

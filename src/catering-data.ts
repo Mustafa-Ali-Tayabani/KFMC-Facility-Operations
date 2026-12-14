@@ -21,7 +21,9 @@ export const FACILITY = "Main Hospital"
 export const KITCHEN = "Main Kitchen"
 export const CONTRACTOR = "SMEH (Dar Al-Moadat)"
 /** Wards of the synthetic patient list (the Main Hospital wards on Meal Traceability). */
-export const WARDS = ["ICU", "Ward 4A", "Ward 4B", "Ward 5A"]
+export const WARDS = ["ICU", "Ward 4A", "Ward 4B", "Ward 5A", "Ward 3A", "Ward 3B", "Ward 5B", "Ward 6A", "Ward 6B"]
+/** Wards of the small base seed (the generated demo uses every ward). */
+export const BASE_WARDS = WARDS.slice(0, 4)
 
 /* ───────────── Roles (catering) ───────────── */
 export const KITCHEN_SUP = "Head Chef"
@@ -263,8 +265,8 @@ function seed(): CateringDb {
   // Ward 4A (indexes 1, 5, 9, 13, 17) holds a renal patient and a fish allergy for the selective-menu demo.
   const diets = ["normal", "normal", "low-sodium", "dm-low-salt", "soft", "renal-dialysis", "normal", "puree", "hcp", "insulin", "soft-renal", "normal", "low-fat", "normal", "soft-dm", "postpartum", "restricted-fat", "normal", "high-fiber", "normal"]
   const patients: Patient[] = diets.map((dietId, i) => {
-    const ward = WARDS[i % WARDS.length]
-    const bed = String(Math.floor(i / WARDS.length) + 1).padStart(2, "0")
+    const ward = BASE_WARDS[i % BASE_WARDS.length]
+    const bed = String(Math.floor(i / BASE_WARDS.length) + 1).padStart(2, "0")
     const room = `${ward === "ICU" ? "ICU" : ward.replace("Ward ", "")}-${bed}`
     return { id: uid(), mrn: `SYN-${(30412 + i * 37).toString()}`, label: `Patient ${room}`, hospital: FACILITY, ward, room, dietId, allergies: i === 5 ? ["Egg"] : i === 12 || i === 13 ? ["Fish"] : [], isolation: i === 4 || i === 9, npo: i === 8 || i === 16, status: "Admitted", history: [] }
   })
@@ -710,7 +712,8 @@ export function changeDiet(db: CateringDb, patientId: string, patch: Partial<Pic
       const status: TrayStatus = leaving ? "Cancelled" : np.npo ? "Not eligible" : "Planned"
       const text = `Order changed (${changes.join(" · ")}) → ${status}${tray && ["Assembled", "Verified"].includes(tray.status) ? " · was assembled, reassemble" : ""}`
       if (tray) out = { ...out, trays: out.trays.map((t) => (t.id === tray.id ? { ...t, ward: np.ward, room: np.room, dietId: np.dietId, items, status, reason: np.npo ? "NPO — no oral tray" : leaving ? `Patient ${np.status.toLowerCase()}` : undefined, flag: leaving ? `Patient ${np.status.toLowerCase()} — meal cancelled` : changes.some((c) => c.startsWith("transfer")) ? `Transferred — deliver to ${np.ward} ${np.room}` : "Diet changed after release", history: [...t.history, { at: nowIso(), by: actor.person, text }] } : t)) }
-      else if (!leaving) out = planSession(out, op, s, actor)
+      // A session whose choices are still open is planned at its cut-off, not by a diet change.
+      else if (!leaving && s.final) out = planSession(out, op, s, actor)
       // Batch quantities follow the trays.
       out = { ...out, batches: out.batches.map((b) => (b.opId === op.id && b.meal === s.meal && b.status !== "Released" ? { ...b, qty: out.trays.filter((t) => t.opId === op.id && t.meal === s.meal && t.items.includes(b.recipeId)).length } : b)) }
       effects.push(`${s.meal}: tray ${status.toLowerCase()}`)

@@ -1250,3 +1250,11 @@ td.ui-row-actions .ops-secondary.sm { padding: 4px 12px; min-height: 30px; font-
 .guide-pager span { flex: 1; font-size: 13px; font-weight: 500; color: var(--ink-700); }
 .guide-btn svg { color: var(--ink-700); }
 @media print { .guide-layer { display: none !important; } }
+
+/* ───── Round 3 part 1: demo tools in the user / DEMO menus ───── */
+.ui-menu .ui-menu-row { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 6px 0 10px; color: var(--ink-700); font-size: 14px; }
+.ui-menu .ui-menu-row > span { display: inline-flex; align-items: center; gap: 10px; flex: 1; min-width: 0; white-space: nowrap; }
+.ui-menu .ui-menu-row > span svg { color: var(--ink-500); flex: none; }
+.ui-menu .ui-menu-row > button { min-height: 32px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--kfmc-blue-600); font: 600 13px/1 inherit; cursor: pointer; white-space: nowrap; }
+.ui-menu .ui-menu-row > button:hover { background: var(--kfmc-blue-050); border-color: var(--kfmc-blue-600); }
+.ui-menu .ui-menu-note { padding: 0 10px 6px 36px; color: var(--ink-500); font-size: 12px; }

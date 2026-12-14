@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "node scripts/demo-check.mjs && vite build",
+    "check:demo": "node scripts/demo-check.mjs --verbose",
     "preview": "vite preview",
     "format": "oxfmt"
   },

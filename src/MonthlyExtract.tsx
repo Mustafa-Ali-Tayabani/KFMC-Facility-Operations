@@ -275,7 +275,8 @@ function Panel({ title, ar, children, note }: { title: string; ar?: string; note
 }
 
 export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: string; person: string; onToast?: (m: string) => void; onSwitchRole?: (role: string) => void }) {
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
+  // Opens on this month, or on the month a guide scenario prepared (kfmc-extract-month).
+  const [month, setMonth] = useState(() => localStorage.getItem("kfmc-extract-month") || new Date().toISOString().slice(0, 7))
   const [e, setE] = useState<Extract>(() => loadExtract(month))
   const [tab, setTab] = useState<Tab>("certificate")
   const [hospital, setHospital] = useState(extractHospitals[0].key)

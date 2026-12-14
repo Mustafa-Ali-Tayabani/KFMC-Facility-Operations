@@ -8,6 +8,7 @@ import Icon, { type IconName } from "../Icon"
 import { getLang, setLang, t as tr } from "../i18n"
 import { demoMode } from "../ss-config"
 import { resetDemo } from "../SharedViews"
+import { advanceClock, clockOffset } from "../demo/clock"
 import { NetSwitch } from "../TopbarTools"
 
 const read = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) || "null") ?? d } catch { return d } }
@@ -84,6 +85,24 @@ function usePopover(): [boolean, (v: boolean) => void, React.RefObject<HTMLSpanE
   return [open, setOpen, ref]
 }
 
+
+/** Demo-only menu items: Load scenario… (opens the guide's scenarios), Advance time and Reset. */
+function DemoTools({ close }: { close: () => void }) {
+  const advance = (ms: number) => { advanceClock(ms); window.location.reload() }
+  const shifted = clockOffset() !== 0
+  return (
+    <>
+      <button role="menuitem" onClick={() => { close(); window.dispatchEvent(new CustomEvent("kfmc-guide")) }}><Icon name="book" size={16} />{tr("Load scenario…")}</button>
+      <div className="ui-menu-row" role="group" aria-label={tr("Advance time")}>
+        <span><Icon name="clock" size={16} />{tr("Advance time")}</span>
+        <button type="button" onClick={() => advance(3600e3)}>{tr("+1 h")}</button>
+        <button type="button" onClick={() => advance(86400e3)}>{tr("+1 day")}</button>
+      </div>
+      {shifted && <small className="ui-menu-note">{tr("Demo time")}: {new Date().toLocaleString(getLang() === "ar" ? "ar-SA-u-ca-gregory" : "en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small>}
+      <button role="menuitem" className="danger" onClick={resetDemo}><Icon name="reset" size={16} />{tr("Reset demo data")}</button>
+    </>
+  )
+}
 export type RoleGroup = { stage: string; accounts: { role: string }[] }
 /** DEMO chip next to the logo: explanation, Reset demo data, connection simulator and the role switcher. Hidden when DEMO_MODE is off. */
 export function DemoChip({ role, roleGroups, onRoleChange }: { role: string; roleGroups: RoleGroup[]; onRoleChange: (r: string) => void }) {
@@ -98,7 +117,7 @@ export function DemoChip({ role, roleGroups, onRoleChange }: { role: string; rol
           <RoleSwitch role={role} roleGroups={roleGroups} onRoleChange={onRoleChange} />
           <label><small>{tr("Connection (simulate offline)")}</small><NetSwitch /></label>
           <div className="ui-menu-sep" />
-          <button className="danger" onClick={resetDemo}><Icon name="reset" size={16} />{tr("Reset demo data")}</button>
+          <DemoTools close={() => setOpen(false)} />
         </div>
       )}
     </span>
@@ -132,7 +151,7 @@ export function UserMenu({ person, role, dept, roleGroups, onRoleChange, onSignO
           <header><strong>{person}</strong><small>{tr(role)}</small><small>{tr(dept)}</small></header>
           {demoMode() && <RoleSwitch role={role} roleGroups={roleGroups} onRoleChange={(r) => { setOpen(false); onRoleChange(r) }} />}
           {extra?.map((x) => <button key={x.label} role="menuitem" onClick={() => { setOpen(false); x.onClick() }}><Icon name={x.icon} size={16} />{tr(x.label)}</button>)}
-          {demoMode() && <button role="menuitem" onClick={resetDemo}><Icon name="reset" size={16} />{tr("Reset demo data")}</button>}
+          {demoMode() && <DemoTools close={() => setOpen(false)} />}
           <button role="menuitem" data-bilingual onClick={() => { setOpen(false); setLang(getLang() === "ar" ? "en" : "ar") }}><Icon name="globe" size={16} />{tr("Language")} · {getLang() === "ar" ? "English" : "العربية"}</button>
           <div className="ui-menu-sep" />
           <button role="menuitem" className="danger" onClick={onSignOut}><Icon name="logout" size={16} />{tr("Sign out")}</button>

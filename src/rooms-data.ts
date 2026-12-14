@@ -10,7 +10,7 @@
 import { useEffect, useState } from "react"
 import { templateById, type FormRecord } from "./forms-data"
 import { audit, ensureRequest, ensureTask, loadEngine, notify, setTaskStatus, taskDone, updateEngine, type Actor, type EngineDb, type TaskStatus } from "./engine"
-import { FACILITY, WARDS, changeDiet, loadCatering, setTray, updateCatering, type Patient } from "./catering-data"
+import { BASE_WARDS, FACILITY, changeDiet, loadCatering, setTray, updateCatering, type Patient } from "./catering-data"
 
 export const NURSE = "Charge Nurse"
 export const IPC = "Infection Control Practitioner"
@@ -27,6 +27,15 @@ export const AREAS: Area[] = [
   { ward: "Ward 4B", hospital: FACILITY, floor: "Floor 4", risk: "General", pattern: "2-shift", frequency: "Every shift", checklist: "HK-DC-01", terminal: "HK-TC-02" },
   { ward: "Ward 5A", hospital: FACILITY, floor: "Floor 5", risk: "General", pattern: "2-shift", frequency: "Every shift", checklist: "HK-DC-01", terminal: "HK-TC-02" },
   { ward: "OPD Lobby", hospital: FACILITY, floor: "Ground", risk: "Public", pattern: "2-shift", frequency: "Every 2 hours", checklist: "HK-DC-02", terminal: "—" },
+  { ward: "Ward 3A", hospital: FACILITY, floor: "Floor 3", risk: "General", pattern: "3-shift", frequency: "Every shift", checklist: "HK-DC-01", terminal: "HK-TC-02" },
+  { ward: "Ward 3B", hospital: FACILITY, floor: "Floor 3", risk: "General", pattern: "2-shift", frequency: "Every shift", checklist: "HK-DC-01", terminal: "HK-TC-02" },
+  { ward: "Ward 5B", hospital: FACILITY, floor: "Floor 5", risk: "General", pattern: "2-shift", frequency: "Every shift", checklist: "HK-DC-01", terminal: "HK-TC-02" },
+  { ward: "Ward 6A", hospital: FACILITY, floor: "Floor 6", risk: "General", pattern: "3-shift", frequency: "Every shift", checklist: "HK-DC-01", terminal: "HK-TC-02" },
+  { ward: "Ward 6B", hospital: FACILITY, floor: "Floor 6", risk: "General", pattern: "2-shift", frequency: "Every shift", checklist: "HK-DC-01", terminal: "HK-TC-02" },
+  { ward: "Emergency Waiting", hospital: FACILITY, floor: "Ground", risk: "Public", pattern: "3-shift", frequency: "Every 2 hours", checklist: "HK-DC-02", terminal: "—" },
+  { ward: "Maternity Lobby", hospital: "Maternity Hospital", floor: "Ground", risk: "Public", pattern: "2-shift", frequency: "Every 2 hours", checklist: "HK-DC-02", terminal: "—" },
+  { ward: "Children's Clinics", hospital: "Children's Hospital", floor: "Floor 1", risk: "Public", pattern: "2-shift", frequency: "Every 2 hours", checklist: "HK-DC-02", terminal: "—" },
+  { ward: "Rehab Gym", hospital: "Rehabilitation Hospital", floor: "Ground", risk: "Public", pattern: "2-shift", frequency: "Every 2 hours", checklist: "HK-DC-02", terminal: "—" },
 ]
 export const areaOf = (ward: string) => AREAS.find((a) => a.ward === ward)
 
@@ -55,7 +64,7 @@ const EVENT = "kfmc-rooms"
 function seed(): RoomsDb {
   const cat = loadCatering()
   const rooms: Room[] = cat.patients.map((p) => ({ id: p.room, ward: p.ward, isolation: p.isolation, state: p.status === "Admitted" ? "Occupied" : "Ready" }))
-  WARDS.forEach((w) => {
+  BASE_WARDS.forEach((w) => {
     const prefix = w === "ICU" ? "ICU" : w.replace("Ward ", "")
     const id = `${prefix}-06`
     if (!rooms.some((r) => r.id === id)) rooms.push({ id, ward: w, isolation: false, state: "Ready" })

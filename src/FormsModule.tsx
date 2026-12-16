@@ -1,4 +1,4 @@
-import UITabs from "./ui/Tabs"
+import UITabs, { useTabParam } from "./ui/Tabs"
 import { PrintButton, type PrintDoc } from "./HousingExtras"
 import { toneOf } from "./ui/status"
 import { formArDefault } from "./i18n"
@@ -178,8 +178,9 @@ export default function FormsModule({ dept, role, person, mobile, tab: initialTa
     const t = templateOf(r)
     return t && visible.some((v) => v.id === t.id) && canSign(t, r, role)
   })
-  const defaultTab: FormsTab = signer ? "signoffs" : fillable.length ? "today" : "records"
-  const [tab, setTab] = useState<FormsTab>(initialTab || defaultTab)
+  // Roles whose forms are filled on request only (e.g. UV disinfection) open on "Start a form" when nothing is scheduled today.
+  const defaultTab: FormsTab = signer ? "signoffs" : fillable.length ? (todaySlots(db, fillable, new Date(), role).length ? "today" : "library") : "records"
+  const [tab, setTab] = useTabParam<FormsTab>(["today", "signoffs", "records", "library", "register"], initialTab || defaultTab)
   const [openId, setOpenId] = useState<string | null>(() => takePendingOpen("form"))
   useEffect(() => clearPendingOpen(), [])
   // A task, approval or notification elsewhere asked to open a record or start a pre-filled form.

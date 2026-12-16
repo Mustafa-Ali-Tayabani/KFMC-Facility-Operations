@@ -1,4 +1,4 @@
-import UITabs from "./ui/Tabs"
+import UITabs, { useTabParam } from "./ui/Tabs"
 import { toneOf } from "./ui/status"
 import { useState } from "react"
 import Icon from "./Icon"
@@ -122,7 +122,7 @@ type HandoverProps = {
 const steps = ["Tasks", "Requests", "Supplies", "Equipment", "Notes"] as const
 
 export function HandoverFlow({ db, role, me, worker, onCommit, onOpen }: HandoverProps) {
-  const [tab, setTab] = useState<"outgoing" | "incoming" | "history">(worker ? "outgoing" : "incoming")
+  const [tab, setTab] = useTabParam(["outgoing", "incoming", "history"] as const, worker ? "outgoing" : "incoming")
   const [step, setStep] = useState(0)
   const [notes, setNotes] = useState("")
   const [destination, setDestination] = useState(

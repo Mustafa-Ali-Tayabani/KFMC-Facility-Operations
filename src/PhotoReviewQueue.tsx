@@ -89,12 +89,12 @@ export default function PhotoReviewQueue({
 
   const queue = (
     <section className="review-queue" aria-label="Submitted tasks">
-      <div className="review-filters" role="tablist">
+      <div className="review-filters" role="group" aria-label="Filter">
         {(["All", "Exceptions", "No photos"] as const).map((f) => (
           <button
             key={f}
-            role="tab"
-            aria-selected={filter === f}
+            type="button"
+            aria-pressed={filter === f}
             className={filter === f ? "selected" : ""}
             onClick={() => setFilter(f)}
           >

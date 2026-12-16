@@ -5,5 +5,5 @@ dist/
 tests/ui/.data/
 tests/ui/report/
 test-results/
-tests/ui/results.json
+tests/ui/results*.json
 tests/ui/baseline/

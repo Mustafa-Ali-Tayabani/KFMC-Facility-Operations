@@ -1,4 +1,4 @@
-import UITabs from "./ui/Tabs"
+import UITabs, { useTabParam } from "./ui/Tabs"
 /**
  * Monthly catering extract (المستخلص الشهري) for contract 16019447, modelled on the
  * client's 15-sheet workbook: daily meal counts per hospital, contract prices, utilities,
@@ -278,7 +278,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
   // Opens on this month, or on the month a guide scenario prepared (kfmc-extract-month).
   const [month, setMonth] = useState(() => localStorage.getItem("kfmc-extract-month") || new Date().toISOString().slice(0, 7))
   const [e, setE] = useState<Extract>(() => loadExtract(month))
-  const [tab, setTab] = useState<Tab>("certificate")
+  const [tab, setTab] = useTabParam<Tab>(["certificate", "meals", "reconcile", "kpis", "prices", "utilities", "performance", "maintenance", "fines", "attachments"], "certificate")
   const [hospital, setHospital] = useState(extractHospitals[0].key)
   const [comment, setComment] = useState("")
   useEffect(() => setE(loadExtract(month)), [month])

@@ -1281,3 +1281,11 @@ td.ui-row-actions .ops-secondary.sm { padding: 4px 12px; min-height: 30px; font-
 /* Shift timeline rows: long task titles wrap inside the row. */
 .ops-shell .shift-timeline .timeline-row > div { min-width: 0; overflow: hidden; }
 .ops-shell .shift-timeline .timeline-block { max-width: 100%; box-sizing: border-box; text-overflow: ellipsis; }
+
+/* Round 3 part 6: the web guide is not modal: the app keeps working beside it (Go there → do the step).
+   From 1680px the app makes room for the panel; below that the panel overlays its right edge. */
+.guide-layer:not(.sheet) { background: none; pointer-events: none; }
+.guide-layer:not(.sheet) .guide { pointer-events: auto; }
+@media (min-width: 1680px) { html.guide-docked body { padding-inline-end: 420px; } }
+/* Segmented tabs never cut a label: segments share the row but keep their full text (the row scrolls with arrows if needed). */
+.ops-shell .ui-tabs.segmented > button { flex: 1 0 auto; min-width: max-content; justify-content: center; }

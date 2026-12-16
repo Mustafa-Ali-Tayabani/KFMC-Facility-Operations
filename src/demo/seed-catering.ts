@@ -63,7 +63,7 @@ import {
 import { closeMenuRound, demoFillReadings, fileDispatchRecord, fileFormRecord, fileTrolleyRecord, finalizeDemand, receiveDelivery, releasePlan, syncPlanTasks, dayTracker } from "../catering-forms"
 import { advanceFeed, ensureFeeds, orderFormula, recordReturned, costSummary } from "../catering-extra"
 import { categoryOf, servedCounts, verifiedDays, monthKpis, VERIFIER } from "../certification"
-import { audit, loadEngine, notify, patchNcr, updateEngine, type Actor, type Ncr } from "../engine"
+import { audit, ensureTask, loadEngine, notify, patchNcr, updateEngine, SYSTEM, type Actor, type Ncr } from "../engine"
 import { accountFor } from "../departments"
 import { cellIssue, cellKey, colsOf, currentRevision, defOf, issuesOf, limitOf, loadForms, nextRef, ownersOf, rowsOf, saveForms, signRecord, templateById, type Column, type FormRecord, type FormTemplate, type Signature } from "../forms-data"
 import { onFormSigned } from "../form-links"
@@ -946,12 +946,46 @@ export function seedCateringDemo(ctx: SeedCtx): void {
   ctx.setTime(0, "11:29")
   updateCatering((db) => ({ ...db, operations: [...db.operations, ...history.ops], batches: [...history.batches, ...db.batches], trays: [...history.trays, ...db.trays], trolleys: [...history.trolleys, ...db.trolleys] }))
   seedEntitlements(ctx)
+  seedSupportRoleTasks(ctx)
+  kfmcSignoffs(ctx)
   lap("history stored")
 
   // Keep the event log for the other departments: catering keeps its newest 150 events.
   const before = new Set(eventsBefore.map((e) => e.id))
   const mine = loadEvents().filter((e) => !before.has(e.id))
   localStorage.setItem("kfmc-events-v1", JSON.stringify([...mine.slice(0, 150), ...eventsBefore].slice(0, 400)))
+}
+
+/** KFMC reviewers have sign-offs waiting: older records move on to the Clinical Dietitian, the Head of F&N Section and the Food Safety Section. */
+function kfmcSignoffs(ctx: SeedCtx) {
+  const waiting = (templateId: string, step: number) =>
+    loadForms().records.filter((r) => r.templateId === templateId && r.status === "In review" && r.step === step)
+      .sort((a, b) => (a.header.date || a.createdAt).localeCompare(b.header.date || b.createdAt))
+  ctx.setTime(-1, "15:00")
+  // Selective menu sheets: 2 at the Clinical Dietitian (step 3), 1 at the Head of F&N Section (step 4).
+  const menus = waiting("selective-menu", 1)
+  menus.slice(0, 2).forEach((r) => signUp(r.id, 2))
+  menus.slice(2, 3).forEach((r) => signUp(r.id, 3))
+  // CCP records reviewed by the contractor's project manager reach the Food Safety Section.
+  ;[...waiting("ccp-03", 2).slice(0, 1), ...waiting("ccp-01", 2).slice(0, 1)].forEach((r) => signUp(r.id, 3))
+  ctx.setTime(0, "11:29")
+}
+
+/** The kitchen's maintenance technician and pest control contractor each have work today (planned schedule tasks). */
+function seedSupportRoleTasks(ctx: SeedCtx) {
+  const iso = (ms: number) => new Date(ms).toISOString()
+  ctx.setTime(0, "07:00")
+  const plan = (id: string, ref: string, label: string) => ({ kind: "schedule" as const, id, ref, label })
+  updateEngine((db0) => {
+    let db = db0
+    const add = (spec: Parameters<typeof ensureTask>[1]) => { db = ensureTask(db, spec, SYSTEM, true)[1] }
+    add({ key: `demo:fmaint:coldroom:${ctx.day(0)}`, title: "Meat cold room above limit · check door seal and compressor", dept: "food", location: "Main kitchen · Meat cold room", source: plan(`pm:coldroom:${ctx.day(0)}`, "CAT-PM-02", "Kitchen equipment maintenance plan"), role: "Maintenance Technician", due: iso(ctx.ms(0, "13:00")), priority: "High" })
+    add({ key: `demo:fmaint:dishwasher:${ctx.day(1)}`, title: "Dishwasher final-rinse thermometer calibration", dept: "food", location: "Main kitchen · Dish wash", source: plan(`pm:dishwasher:${ctx.day(1)}`, "CAT-PM-05", "Kitchen equipment maintenance plan"), role: "Maintenance Technician", due: iso(ctx.ms(1, "10:00")) })
+    add({ key: `demo:pest:visit:${ctx.day(0)}`, title: "Monthly pest control visit · Main kitchen", dept: "food", location: "Main kitchen", formId: "pest", formHeader: { date: ctx.day(0) }, source: plan(`pest:visit:${ctx.day(0)}`, "PEST-CONTROL", "Pest control service plan"), role: "Pest Control Contractor", due: iso(ctx.ms(0, "15:00")) })
+    add({ key: `demo:pest:bait:${ctx.day(3)}`, title: "Bait station check · Dry stores", dept: "food", location: "Main kitchen · Dry stores", source: plan(`pest:bait:${ctx.day(3)}`, "PEST-CONTROL", "Pest control service plan"), role: "Pest Control Contractor", due: iso(ctx.ms(3, "09:00")) })
+    return db
+  })
+  ctx.setTime(0, "11:29")
 }
 
 /* ───────────── Checks ───────────── */

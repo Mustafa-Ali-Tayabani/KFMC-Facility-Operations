@@ -1194,7 +1194,7 @@ const CENTRE: [string, string, (cat: string) => boolean][] = [
 export function MonitoringCentre(ctx: Ctx) {
   const [forms] = useForms()
   const engine = useEngine()
-  const [tab, setTab] = useState("ccp")
+  const [tab, setTab] = useTabParam<string>(["ccp", "oprp", "hygiene", "quality", "inspections", "deviations", "verification"], "ccp")
   const [days, setDays] = useState(1)
   const since = new Date(Date.now() - (days - 1) * 86400000).toISOString().slice(0, 10)
   const food = forms.records.filter((r) => templateOf(r)?.dept === "food" && r.status !== "Draft" && (r.header.date || r.createdAt.slice(0, 10)) >= since)

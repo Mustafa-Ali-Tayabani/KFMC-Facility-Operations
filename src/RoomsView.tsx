@@ -1,4 +1,4 @@
-import UITabs from "./ui/Tabs"
+import UITabs, { useTabParam } from "./ui/Tabs"
 import { PendingBadge } from "./ui"
 /**
  * Room Readiness (package 5): room board by ward, simulated discharge / admission, terminal
@@ -21,7 +21,7 @@ export default function RoomsView(ctx: Ctx) {
   const engine = useEngine()
   const cat = useCatering()
   const [forms] = useForms()
-  const [tab, setTab] = useState<"rooms" | "register" | "log">("rooms")
+  const [tab, setTab] = useTabParam(["rooms", "register", "log"] as const, "rooms")
   const [openId, setOpenId] = useState<string | null>(null)
   const [filter, setFilter] = useState<RoomStatus | "All">("All")
   useEffect(() => syncRoomTasks(forms.records), [forms])

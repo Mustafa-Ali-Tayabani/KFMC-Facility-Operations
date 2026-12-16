@@ -70,10 +70,15 @@ export function auditPage({ lang, mobile, uiKeys }: AuditOptions): string[] {
     const seen = new Set<string>()
     // Ordinary English words (lower-case runs). Names, codes, units and refs are capitalised or carry digits.
     const SENTENCE = /(^|[^A-Za-z])[a-z]{3,}( [a-z]{2,}){2,}/
+    // Short labels: two or more Latin words with at least one ordinary lower-case word ("Add bill", "All months").
+    const label = (t: string) => { const w = t.split(/\s+/).filter((x) => /[A-Za-z]/.test(x)); return w.length >= 2 && w.some((x) => /^[a-z]{3,}[.,:;]?$/.test(x)) }
     for (const { node, el } of texts) {
       const t = node.nodeValue!.trim()
-      if (AR.test(t) || seen.has(t)) continue
-      if (keys.has(t) || SENTENCE.test(t)) {
+      if (seen.has(t)) continue
+      // Mixed text: the English left after the Arabic parts are removed must not read as a sentence.
+      const rest = AR.test(t) ? t.replace(/[؀-ۿ][؀-ۿ\s\d.,:;()·—\-«»"']*/g, " | ") : ""
+      const bad = AR.test(t) ? rest.split(" | ").some((p) => SENTENCE.test(p.trim())) : keys.has(t) || SENTENCE.test(t) || label(t)
+      if (bad) {
         seen.add(t)
         add("untranslated in Arabic mode", el, t.slice(0, 200))
       }

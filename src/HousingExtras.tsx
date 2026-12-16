@@ -1,4 +1,4 @@
-import UITabs, { VerticalTabs } from "./ui/Tabs"
+import UITabs, { VerticalTabs, useTabParam } from "./ui/Tabs"
 import { PendingBadge, RowMenu } from "./ui"
 /**
  * Housing screens and parts added by the fix & enhancement brief: inspections (B), make-ready (A),
@@ -216,7 +216,7 @@ export function MakeReadyFields({ db, unit, actor, onSave, onDone }: { db: Housi
 
 /* ───────────── Unit work: make-ready, check-outs, evacuation inspections ───────────── */
 export function UnitWorkView({ db, actor, onSave, onOpenRequest }: { db: HousingDb; actor: Actor; onSave: Save; onOpenRequest: (id: string) => void }) {
-  const [tab, setTab] = useState<"mr" | "co" | "evac">("mr")
+  const [tab, setTab] = useTabParam(["mr", "co", "evac"] as const, "mr")
   const [open, setOpen] = useState<string | null>(null)
   const { error, apply } = useApply(onSave)
   const mr = db.units.filter((u) => u.status === "Make-ready" && u.makeReady)

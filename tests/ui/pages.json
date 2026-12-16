@@ -1172,21 +1172,7 @@
   "role": "Charge Nurse",
   "dept": "housekeeping",
   "app": "web",
-  "page": "Dashboard",
-  "label": "Home"
- },
- {
-  "role": "Charge Nurse",
-  "dept": "housekeeping",
-  "app": "web",
   "page": "Room Readiness",
-  "label": "Room Readiness"
- },
- {
-  "role": "Disinfection Technician",
-  "dept": "housekeeping",
-  "app": "web",
-  "page": "Dashboard",
   "label": "Home"
  },
  {
@@ -1194,7 +1180,7 @@
   "dept": "housekeeping",
   "app": "web",
   "page": "My Tasks",
-  "label": "My Tasks"
+  "label": "Home"
  },
  {
   "role": "Disinfection Technician",
@@ -1214,15 +1200,8 @@
   "role": "Infection Control Practitioner",
   "dept": "housekeeping",
   "app": "web",
-  "page": "Dashboard",
-  "label": "Home"
- },
- {
-  "role": "Infection Control Practitioner",
-  "dept": "housekeeping",
-  "app": "web",
   "page": "Room Readiness",
-  "label": "Room Readiness"
+  "label": "Home"
  },
  {
   "role": "Storekeeper",

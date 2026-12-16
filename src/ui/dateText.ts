@@ -1,5 +1,5 @@
 import { fmtDate, fmtTime } from "./index"
-import { isAr } from "../i18n"
+import { arOf, isAr } from "../i18n"
 
 /**
  * Display-layer date formatting (polish round 2, A6). Many records keep dates as ISO strings
@@ -19,7 +19,11 @@ function fix(node: Text) {
   if (!iso && !group) return
   const el = node.parentElement
   if (!el || el.closest(SKIP)) return
-  let next = !iso ? v : v.replace(ISO, (all, d: string, t?: string) => {
+  // Arabic mode: translate the English first (the screen translator skips text that already holds Arabic,
+  // so rewriting "Group 38" or a date first would leave the rest of the sentence in English).
+  const ar = isAr() && !/[\u0600-\u06FF]/.test(v) ? arOf(v.trim()) : null
+  const src = ar ? v.replace(v.trim(), ar) : v
+  let next = !iso ? src : src.replace(ISO, (all, d: string, t?: string) => {
     const date = new Date(`${d}T${t || "00:00"}`)
     if (isNaN(date.getTime())) return all
     const d2 = fmtDate(date).replace(/ /g, "\u00a0") // a date never breaks across lines

@@ -306,10 +306,12 @@ export default function Operations({
   const [rail, toggleRail] = useRail()
   /** One sentence for the home top bar: what is waiting for this person today. */
   const hkRoleGroups = roleGroups("housekeeping").map((g) => ({ ...g, accounts: g.accounts.filter((a) => HK_SWITCH_ROLES.includes(a.role)) })).filter((g) => g.accounts.length)
+  // Ward roles and the UV technician have no Dashboard: they open on their own screen.
+  const home = ROOM_ROLES.includes(role) ? "Room Readiness" : role === UV_TECH ? "My Tasks" : "Dashboard"
   const [active, setActive, denied, clearDenied, deny] = useHashPage(
     () => true, // checked against this role's menu once it is known (below)
-    () => "Dashboard",
-    (p) => (p === "Task Scheduling" ? "Tasks" : ["Issuance & Returns", "Replenishment", "Equipment"].includes(p) ? "Inventory" : p),
+    () => home,
+    (p) => (p === "Dashboard" ? home : p === "Task Scheduling" ? "Tasks" : ["Issuance & Returns", "Replenishment", "Equipment"].includes(p) ? "Inventory" : p),
   )
   const [query, setQuery] = useState("")
   const [filter, setFilter] = useState("All")
@@ -1177,7 +1179,7 @@ export default function Operations({
     a.href = url
     a.download = "KFMC-operations.csv"
     a.click()
-    URL.revokeObjectURL(url)
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
     setToast("Operations report exported")
   }
   // A deep link (or a role switch) to a page off this role's menu lands on home with a "No access" note.
@@ -1724,7 +1726,7 @@ export default function Operations({
                   />
                 </label>
                 {mobile && (
-                  <div className="m-chips" role="tablist">
+                  <div className="m-chips" role="group" aria-label="Filter">
                     {[
                       "All",
                       ...new Set(
@@ -1733,7 +1735,7 @@ export default function Operations({
                         ),
                       ),
                     ].map((s2) => (
-                      <button key={s2} className={filter === s2 ? "selected" : ""} onClick={() => setFilter(s2)}>
+                      <button key={s2} type="button" aria-pressed={filter === s2} className={filter === s2 ? "selected" : ""} onClick={() => setFilter(s2)}>
                         {s2 === "Pending review" ? "Awaiting review" : s2}
                       </button>
                     ))}

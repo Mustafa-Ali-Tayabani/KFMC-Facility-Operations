@@ -1,4 +1,4 @@
-import UITabs from "./ui/Tabs"
+import UITabs, { useTabParam } from "./ui/Tabs"
 import "./i18n-housing"
 import { toneOf } from "./ui/status"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
@@ -659,7 +659,7 @@ function MovementTable({ db, rows, register, actor, onSave, onOpenResident, onUn
 }
 export function MovementsView({ db, actor, onSave }: { db: HousingDb; actor: Actor; onSave: Save }) {
   const [type, setType] = useState("All")
-  const [tab, setTab] = useState<"register" | "hr">("register")
+  const [tab, setTab] = useTabParam(["register", "hr"] as const, "register")
   const [person, setPerson] = useState<string | null>(null)
   const [unlock, setUnlock] = useState<Movement | null>(null)
   const [reason, setReason] = useState("")
@@ -1520,7 +1520,8 @@ function downloadCsv(name: string, rows: (string | number)[][]) {
   a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }))
   a.download = name
   a.click()
-  URL.revokeObjectURL(a.href)
+  // Revoke after the download has started (revoking at once can cancel it).
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
 export function UtilitiesView({ db, actor, onSave }: { db: HousingDb; actor: Actor; onSave: Save }) {

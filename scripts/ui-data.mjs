@@ -1,8 +1,10 @@
 /**
  * Builds the three data states for the UI checks as localStorage snapshots:
- *   tests/ui/.data/{seeded,empty,stress}.json
+ *   tests/ui/.data/{seeded,empty,stress,later}.json
  * Fixed demo day (2026-12-14) and time zone (Asia/Riyadh), so every run and every screenshot
  * sees the same records. The tests freeze the browser clock at 11:30 on that day.
+ * "later" is the seeded demo built on another day (a Friday, five months on): the acceptance
+ * checks use it to show the demo is relative to today and never looks stale.
  */
 process.env.TZ = "Asia/Riyadh"
 import { mkdirSync, writeFileSync } from "node:fs"
@@ -10,16 +12,17 @@ import { createServer } from "vite"
 import { storage } from "./lib/node-browser.mjs"
 
 export const UI_DAY = "2026-12-14"
+export const LATER_DAY = "2027-05-21"
 const out = new URL("../tests/ui/.data/", import.meta.url)
 mkdirSync(out, { recursive: true })
 const server = await createServer({ logLevel: "error", server: { middlewareMode: true, hmr: false }, appType: "custom", optimizeDeps: { noDiscovery: true, include: [] } })
 try {
   await server.ssrLoadModule("/src/demo/clock.ts")
   const { loadDataState } = await server.ssrLoadModule("/src/demo/variants.ts")
-  for (const state of ["seeded", "empty", "stress"]) {
+  for (const [state, base, day] of [["seeded", "seeded", UI_DAY], ["empty", "empty", UI_DAY], ["stress", "stress", UI_DAY], ["later", "seeded", LATER_DAY]]) {
     storage.clear()
-    storage.setItem("kfmc-demo-today", UI_DAY)
-    loadDataState(state)
+    storage.setItem("kfmc-demo-today", day)
+    loadDataState(base)
     const snap = {}
     for (let i = 0; i < storage.length; i++) snap[storage.key(i)] = storage.getItem(storage.key(i))
     // The browser clock is frozen by the test, so the demo clock needs no offset.

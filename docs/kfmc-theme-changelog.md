@@ -224,7 +224,7 @@ This is a visual change only. Routes, roles, menu items, workflows, data rules a
 - `src/demo/seed.ts` → `seedDemo(seed = 2026, scenario?)` builds every department together from one seed: housing → catering → housekeeping → support, so cross-module links match (move-ins create staff-meal entitlements, discharges cancel trays and create cleaning tasks, failed readings raise findings, records feed the extracts). Same seed → identical data (checked on every build).
 - Records are created through the app's own functions with the clock frozen at each step (`ctx.setTime`), so audit, notifications, engine tasks and the event log look exactly as if the UI had made them. Dates are relative to the demo day; `?demoToday=YYYY-MM-DD` or `localStorage kfmc-demo-today` overrides it.
 - **Demo clock** (`src/demo/clock.ts`, imported first): after seeding the app runs from today 11:30, so Breakfast is delivered, Lunch is cooking and Dinner choices are open. "Advance time +1 h / +1 day" moves the clock to show SLA and overdue states.
-- **Volumes:** Housing 893 units in 9 groups, 43 requests over every stage (returned, rejected, waiting list, override with the SS Director), ~50 movements with every HR state, 15 waiting rows, 3 months of bills (2 unpaid), 6 make-ready, 8 maintenance, documents 2 expiring / 1 expired. Catering 108 inpatients on 120 shared beds, 7 approved cycle days, today's three meals at three stages, 30 verified past days, 40 lots, 12 equipment readings (1 cold room out of range), 4 formula orders, findings in every state. Housekeeping 321 people in the People Master (60 cleaners on 3 shifts / 9 zones), plans for today and 7 days back, 13 tasks today in every status, 154 checklists over 31 days, 6 rooms in turnover. Support 40 work orders, 12 findings (1 critical), extracts Jul–Oct approved, Nov at step 4, Dec draft, 5 penalty lines, 3 waivers, 6 escalations, contractor documents 1 expired / 3 expiring.
+- **Volumes:** Housing 893 units in 9 groups, 43 requests over every stage (returned, rejected, waiting list, override with the SS Director), ~50 movements with every HR state, 15 waiting rows, 3 months of bills (2 unpaid), 6 make-ready, 8 maintenance, documents 2 expiring / 1 expired. Catering 108 inpatients on 120 shared beds, 7 approved cycle days, today's three meals at three stages, 30 verified past days, 40 lots, 12 equipment readings (1 cold room out of range), 4 formula orders, findings in every state. Housekeeping 321 people in the People Master (60 cleaners on 3 shifts / 9 zones), plans for today and 7 days back, 17 tasks today in every status (2 each for the Team Leader and Guard), 154 checklists over 31 days, 6 rooms in turnover. Support 40 work orders, 12 findings (1 critical), extracts Jul–Oct approved, Nov at step 4, Dec draft, 5 penalty lines, 3 waivers, 6 escalations, contractor documents 1 expired / 3 expiring.
 - Shared master: 4 hospitals, 14 wards / areas, 120 beds (`src/demo/shared.ts`); catering `WARDS` grows to 9 wards (the small base seed keeps its 4).
 - **Checks** (`npm run check:demo`, run before every `npm run build`): foreign keys, dashboard figure = list count, every status known to StatusBadge, every status present, no completed record in the future and none closed without a date, every guide scenario seeds, total size under 4M characters. 266 checks.
 - **Demo menu** (user menu and DEMO chip): Load scenario… (opens the guide's scenarios), Advance time +1 h / +1 day, Reset demo data (rebuilds the seeded demo).
@@ -241,3 +241,27 @@ This is a visual change only. Routes, roles, menu items, workflows, data rules a
 - `scripts/ui-lint.mjs`: ratchet on hard-coded hex colours, px font sizes and physical properties (baseline 2597, can only go down); any font under 12px fails.
 - Data states: `src/demo/variants.ts` (`emptyDemo`, `stressDemo`), written by `scripts/ui-data.mjs`.
 - Fixes found by the checks: every 10–11px font raised to 12px; bare tables wrapped (`TableWrap`) and shown as label/value cards on mobile; cut-off text gets an automatic tooltip (`src/ui/hscroll.ts`); long titles, names and references wrap inside their cards; shift timeline blocks clip to their row; ~470 missing Arabic strings and 50 patterns (`src/i18n-demo-ar.ts`).
+
+## Round 3 (part 6): acceptance
+
+- `npm run test:acceptance` (`tests/ui/acceptance.spec.ts`) checks the six acceptance items:
+  1. **Reset demo data** (account menu) rebuilds the same seeded demo.
+  2. **Every screen has data:** every role's screens show data and no home screen is all zeros, both on the demo day and on a Friday five months later (`later` data state), so the demo is relative to today.
+  3. **Guide:** 14 scenarios in 4 departments, all 56 step screens reachable by their role, "Go there" from the panel, a real action ticks its step, export in English and Arabic.
+  4. **Tabs:** only the 3 variants (no dark pill, no curved underline), overflowing rows scroll with arrows, the active tab survives a refresh.
+  5. **Landing and sign-in at 1366×768:** the form above the fold, password dots, demo accounts collapsible and grouped (English and Arabic).
+  6. **The Playwright suite:** `test:ui:full`.
+- **Fixes the checks found:**
+  - **Tabs:** 8 pages now keep their tab in the URL (`?tab=`), so a refresh returns to it: Extract, Handover, Forms / Official Checklists, Movements, Room Readiness, Form Admin, Unit Work, Monitoring Centre. Mobile segmented tabs no longer clip their labels. Two filter-chip rows no longer claim to be tabs.
+  - **Home screens:** ward roles open on Room Readiness and the UV technician on My Tasks, instead of a placeholder Dashboard. Forms that are only filled on request (UV) open on "Start a form" when nothing is scheduled today.
+  - **Seed data:**
+    - the Team Leader and the Guard each have 2 tasks today, and the Team Leader has 2 supply requests;
+    - the catering Maintenance Technician and Pest Control Contractor have planned tasks;
+    - the Clinical Dietitian, the Head of F&N Section and the Food Safety Section have sign-offs waiting.
+  - **Calendar:** shows open work orders at their response deadline; overdue ones carry forward to today.
+  - **Guide:** no longer modal on the web. Screens 1680px or wider make room for the panel; narrower screens show it over the right edge with no backdrop, so the step can be done with the guide open.
+  - **Arabic mode:**
+    - the stricter check found ~320 English strings; about 140 entries and 40 patterns were added;
+    - dates and group codes are now rewritten after translation, not before;
+    - multi-line notes are translated line by line.
+  - **Downloads:** the blob URL is revoked after the download starts, not at once.

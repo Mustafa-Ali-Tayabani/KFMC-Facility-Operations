@@ -172,8 +172,13 @@ function numbered(s: string): string | null {
 }
 const piece = (s: string) => direct(s) || numbered(s)
 const SEP = /( · | — | → |, |: )/
-/** "CCP-RF-03 · Lunch · FN-1002": translate each part that has a translation, keep codes and names. */
-function segmented(s: string): string | null {
+/** A part with no translation of its own: "first; second" → each side on its own. */
+function semi(core: string): string | null {
+  if (!core.includes("; ")) return null
+  const sides = core.split("; ").map((x) => piece(x.trim()) || segmentedPlain(x.trim()))
+  return sides.some(Boolean) ? core.split("; ").map((x, i) => sides[i] || x).join("؛ ") : null
+}
+function segmentedPlain(s: string): string | null {
   const parts = s.split(SEP)
   if (parts.length < 3) return null
   let hit = false
@@ -181,17 +186,26 @@ function segmented(s: string): string | null {
     if (i % 2) return p === ", " ? "، " : p === " → " ? " ← " : p
     const lead = p.match(/^\s*/)![0]
     const core = p.trim()
-    const ar = core && /[A-Za-z]/.test(core) ? piece(core) : null
+    const ar = core && /[A-Za-z]/.test(core) ? piece(core) || semi(core) : null
     if (ar) hit = true
     return ar ? lead + ar : p
   })
   return hit ? out.join("") : null
+}
+/** "CCP-RF-03 · Lunch · FN-1002": translate each part that has a translation, keep codes and names. */
+function segmented(s: string): string | null {
+  return segmentedPlain(s) || semi(s)
 }
 
 /** Arabic for any English text shown on screen, or null when there is none. */
 export function arOf(en: string): string | null {
   const s = en.trim()
   if (!s || !/[A-Za-z]/.test(s)) return null
+  // Several lines (a note with a line break): each line on its own.
+  if (s.includes("\n")) {
+    const lines = s.split("\n").map((l) => (l.trim() ? arOf(l) : null))
+    return lines.some(Boolean) ? s.split("\n").map((l, i) => lines[i] ?? l).join("\n") : null
+  }
   const whole = piece(s) || segmented(s)
   if (whole) return whole
   // Fragments between other text: "· Kitchen", "waiting ·", "by Joy Santos"

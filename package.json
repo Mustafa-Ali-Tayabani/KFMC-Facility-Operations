@@ -10,9 +10,10 @@
     "preview": "vite preview",
     "format": "oxfmt",
     "test:ui:prepare": "vite build && node scripts/ui-data.mjs",
-    "test:ui": "npm run test:ui:prepare && playwright test",
-    "test:ui:full": "npm run test:ui:prepare && UI_MATRIX=full playwright test",
-    "test:ui:visual": "npm run test:ui:prepare && UI_VISUAL=1 playwright test",
+    "test:ui": "npm run test:ui:prepare && playwright test pages.spec",
+    "test:ui:full": "npm run test:ui:prepare && UI_MATRIX=full playwright test pages.spec",
+    "test:ui:visual": "npm run test:ui:prepare && UI_VISUAL=1 playwright test pages.spec",
+    "test:acceptance": "npm run test:ui:prepare && playwright test acceptance.spec",
     "test:ui:pages": "vite build && node scripts/ui-pages.mjs"
   },
   "dependencies": {

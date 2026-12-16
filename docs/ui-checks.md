@@ -26,8 +26,9 @@ Round 3 §5. Layout rules for code review, and the automatic checks that enforce
 | `npm run check:demo` | Seeds the demo in Node and runs the data checks: foreign keys, dashboard figure = list count, statuses, dates and scenarios. Also runs before every `npm run build`. |
 | `node scripts/ui-lint.mjs` | Static lint for hard-coded hex colours, px font sizes and physical properties. Existing files may not get worse than `scripts/ui-lint-baseline.json`; `--update` locks in improvements. No text under 12px anywhere. |
 | `npm run test:ui` | Playwright, quick run: every role × page, seeded data, web at 1440 and Mobile at 390, English and Arabic (about 1,200 pages, about 12 min with 6 workers). |
-| `npm run test:ui:full` | The whole matrix: web at 1280 / 1440 / 1920 and Mobile at 390, English and Arabic, seeded / empty / stress data. |
+| `npm run test:ui:full` | The whole matrix: web at 1280 / 1440 / 1920 and Mobile at 390, English and Arabic, seeded / empty / stress data (`later` = the seeded demo built on 21 May 2027, used by the acceptance checks). |
 | `npm run test:ui:visual` | Adds a screenshot comparison with the approved baseline (0.5% threshold). Approve a new baseline with `npx playwright test --update-snapshots` (with `UI_VISUAL=1`). Baselines are kept outside git (`tests/ui/baseline/`, a few hundred MB). Store them with the CI cache or as a deploy artifact. |
+| `npm run test:acceptance` | The Round 3 acceptance checklist (`tests/ui/acceptance.spec.ts`): Reset demo data rebuilds the seeded demo; every role's screens show data on the demo day and on a Friday five months later; Guide scenarios, "Go there", automatic ticks and export in both languages; only the 3 tab variants, overflow arrows and the active tab after a refresh; landing and sign-in at 1366×768. About 200 tests, 10 min. |
 | `npm run test:ui:pages` | Re-lists every role × app × page into `tests/ui/pages.json`. Run it after adding a page or a menu item. |
 | `node scripts/ui-report.mjs [rule]` | Groups the last run's problems by rule and element, most frequent first. The HTML report is in `tests/ui/report/`. |
 
@@ -40,7 +41,7 @@ Filters: `UI_ROLE="Head Chef"`, `UI_DEPT=food`, `UI_LANG=ar`, `UI_DATA=empty,str
 3. Visible text under 12px.
 4. Language:
    - Arabic characters in English mode, outside print views and the language switch;
-   - in Arabic mode, a UI string from the dictionary left in English, or a run of plain English words.
+   - in Arabic mode, a UI string from the dictionary left in English, a run of plain English words, a short English label ("Add bill"), or English left over in partly translated text.
 5. An element sticking out of its card.
 6. A page title, description or nav label that is cut off, or an ellipsis without a tooltip.
 7. An image that fails to load.

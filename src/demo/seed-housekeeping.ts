@@ -5,7 +5,7 @@
  *   KFMC and contractor, with English and Arabic names; 60 cleaners on 3 shifts.
  * - Shift plan: 9 zones for today's Morning shift (some under-, some over-staffed), roster for the
  *   last 7 days to next week, plan history for today and the last 7 days.
- * - Supervisor's task list: 13 tasks today covering every task status, 30 days of daily history.
+ * - Supervisor's task list: 17 tasks today covering every task status, 30 days of daily history.
  * - Official checklists: 30 days of HK-DC-01 / HK-DC-02 records through the real sign-off chain
  *   (pass, fail with findings, returned, approved, rejected, draft), findings via the real form links.
  * - Rooms: all 120 beds; 6 discharges today through simulateDischarge (1 isolation room with UV,
@@ -751,7 +751,7 @@ export function seedHousekeepingDemo(ctx: SeedCtx): void {
     })
   })
 
-  /* ═════════ 10. Supervisor's task list: 13 today, 30 days of history ═════════ */
+  /* ═════════ 10. Supervisor's task list: 17 today, 30 days of history ═════════ */
   const morningCleaners = zoneRecs.flatMap((z) => z.assignedStaff)
   const others2 = morningCleaners.filter((x) => x !== P.cleaner)
   const tasks: RecordItem[] = []
@@ -778,7 +778,7 @@ export function seedHousekeepingDemo(ctx: SeedCtx): void {
   }
   const done4 = (cl: string[]) => cl.map((s) => `${s}|Yes`)
   const subPhotos = (cl: string[]) => Object.fromEntries(cl.map((s) => [s, EVIDENCE]))
-  // Today (13): Unassigned 1 · Assigned 3 · In progress 2 · Pending review 2 · Returned 1 · Completed 3 · Closed 1.
+  // Today (17): Unassigned 1 · Assigned 5 · In progress 4 · Pending review 2 · Returned 1 · Completed 3 · Closed 1.
   const T = (hhmm: string) => at(0, hm(hhmm))
   const cl4 = ["Clean and disinfect surfaces", "Mop floor and remove waste", "Replenish consumables", "Confirm area is safe"]
   const washroom = ["Display wet floor sign", "Clean fixtures", "Disinfect touchpoints", "Replenish consumables"]
@@ -795,6 +795,11 @@ export function seedHousekeepingDemo(ctx: SeedCtx): void {
   task("Rehab Gym equipment wipe-down", "Rehab Gym", { status: "Completed", assignee: others2[6], category: "Touchpoint disinfection", recurrence: "Daily", duration: 40, dueMs: T("08:45"), answers: done4(cl4), photos: [EVIDENCE], subPhotos: subPhotos(cl4), history: ["08:40 · Completed by Supervisor"] })
   task("Ward 6A high dusting", "Ward 6A", { status: "Completed", assignee: others2[7], category: "Ward routine", recurrence: "Weekly", duration: 45, dueMs: T("10:15"), answers: done4(cl4), photos: [EVIDENCE], subPhotos: subPhotos(cl4), history: ["10:05 · Completed by Supervisor"] })
   task("Night-shift clinical waste round", "Ward 5B", { status: "Closed", assignee: rostered("Night", -1)[0]?.rec.title || others2[8], category: "Waste", recurrence: "Daily", duration: 30, dueMs: T("06:30"), answers: done4(cl4), photos: [EVIDENCE], history: ["07:10 · Closed by Supervisor · handover accepted"] })
+  // The Team Leader's and the Guard's own tasks (their phones are never empty).
+  task("Ward 4A supervision round", "Ward 4A", { status: "Assigned", assignee: P.tl, category: "Ward routine", recurrence: "Every shift", duration: 20, dueMs: T("14:30") })
+  task("Ward 4B cleaning spot-check", "Ward 4B", { status: "In progress", assignee: P.tl, category: "Ward routine", recurrence: "Daily", duration: 20, dueMs: T("12:30"), history: ["11:20 · In progress · QR verified"] })
+  task("Main entrance access check", "OPD Lobby", { status: "Assigned", assignee: P.guard, category: "Public area", recurrence: "Daily", duration: 15, dueMs: T("18:00") })
+  task("Emergency Waiting safety round", "Emergency Waiting", { status: "In progress", assignee: P.guard, category: "Public area", recurrence: "Every 2 hours", duration: 15, dueMs: T("12:00"), history: ["11:25 · In progress · QR verified"] })
   // Service requests (cleaning requests from wards): 5, one per status; four dispatched with a linked task.
   const srs: RecordItem[] = []
   const sr = (title: string, ward: string, status: string, o: Partial<RecordItem> & { t0: number; slaMin: number }) => {
@@ -868,8 +873,8 @@ export function seedHousekeepingDemo(ctx: SeedCtx): void {
   ].reverse()
   const supply = [
     item("Floor cleaner concentrate", { id: r.uuid(), status: "Submitted", quantity: 2, assignee: P.cleaner, location: "Ward 4A", notes: "Previous issue fully used after 6 days", createdAt: iso(T("10:10")), due: "", checklist: [] }),
-    item("Face masks", { id: r.uuid(), status: "Submitted", quantity: 5, assignee: cl(3), location: "Ward 5A", notes: "Isolation rooms on the ward", createdAt: iso(T("09:50")), due: "", checklist: [] }),
-    item("Waste liners 60L", { id: r.uuid(), status: "Approved", quantity: 4, assignee: cl(1), location: "Ward 4A", notes: "Afternoon waste round", createdAt: iso(T("08:30")), due: "", checklist: [] }),
+    item("Face masks", { id: r.uuid(), status: "Submitted", quantity: 5, assignee: P.tl, location: "Ward 5A", notes: "Isolation rooms on the ward", createdAt: iso(T("09:50")), due: "", checklist: [] }),
+    item("Waste liners 60L", { id: r.uuid(), status: "Approved", quantity: 4, assignee: P.tl, location: "Ward 4A", notes: "Afternoon waste round", createdAt: iso(T("08:30")), due: "", checklist: [] }),
     item("Hand towel rolls", { id: r.uuid(), status: "Issued", quantity: 6, assignee: cl(4), location: "Maternity Lobby", notes: "Dispenser refill", createdAt: iso(T("07:30")), due: "", checklist: [] }),
     item("Microfibre cloth", { id: r.uuid(), status: "Partially issued", quantity: 10, assignee: cl(5), location: "Children's Clinics", notes: "6 of 10 issued — rest on order", createdAt: iso(at(-1, hm("13:00"))), due: "", checklist: [] }),
     item("Disposable gloves", { id: r.uuid(), status: "Rejected", quantity: 10, assignee: cl(2), location: "ICU", notes: "Use the ICU PPE station stock", createdAt: iso(at(-1, hm("10:00"))), due: "", checklist: [] }),
@@ -1051,7 +1056,7 @@ export function checkHousekeepingDemo(): Check[] {
     countCheck("Zones on today's shift plan", zones.length, 9, 9),
     { name: "Zones: some under- and some over-staffed", ok: zones.some((z) => z.assignedStaff.length < z.requiredCount) && zones.some((z) => z.assignedStaff.length > z.requiredCount), detail: `${zones.filter((z) => z.assignedStaff.length < z.requiredCount).length} short · ${zones.filter((z) => z.assignedStaff.length > z.requiredCount).length} over` },
     countCheck("Shift plan history entries (today + last 7 days)", new Set((ops.planHistory || []).filter((h) => / published | re-published /.test(h)).map((h) => h.split(" · ")[0].split(",")[0])).size, 8),
-    countCheck("Supervisor tasks due today", todayTasks.length, 13, 13),
+    countCheck("Supervisor tasks due today", todayTasks.length, 17, 17),
     countCheck("Days with official checklists (30-day history)", days.size, 30),
     countCheck("Patient rooms (beds)", rooms.rooms.length, 120, 120),
     countCheck("Rooms in discharge or terminal cleaning", turnover.length, 6, 6),

@@ -99,6 +99,12 @@ export default function GuideHost({ dept: currentDept, role, mobile }: { dept?: 
     return () => { window.removeEventListener("kfmc-events", onEvent); window.removeEventListener("kfmc-toast", onToast) }
   }, [scenario?.id])
 
+  // On the web the panel is docked beside the app (not modal): the page shrinks so both stay usable.
+  useEffect(() => {
+    document.documentElement.classList.toggle("guide-docked", !!open && !(mobile || narrow))
+    return () => document.documentElement.classList.remove("guide-docked")
+  }, [open, mobile, narrow])
+
   if (!open) return null
   const sheet = mobile || narrow
   const setAt = (at: number) => scenario && save({ ...progress, [scenario.id]: { ...state!, at } })

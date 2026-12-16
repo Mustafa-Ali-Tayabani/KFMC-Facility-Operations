@@ -15,7 +15,7 @@ import { extractChain } from "./MonthlyExtract"
 import { ppmAreas } from "./ppm-data"
 import { templateById } from "./forms-data"
 import { load as loadOps } from "./operations-data"
-import { audit, deptLabel, ensureTask, isOverdue, openRecord, setTaskStatus, taskDone, updateEngine, useEngine, type EngineDept, type Task } from "./engine"
+import { audit, deptLabel, ensureTask, isOverdue, openRecord, setTaskStatus, taskDone, updateEngine, useEngine, type EngineDept, type ServiceRequest, type Task } from "./engine"
 import type { Ctx } from "./SharedViews"
 import { getLang, t as tr } from "./i18n"
 
@@ -72,7 +72,7 @@ function taskStatus(t: Task, now: number): CalStatus {
   if (new Date(t.due).getTime() - now < 2 * 3600000) return "soon"
   return "open"
 }
-function collect(ctx: Ctx, tasks: Task[], from: Date, to: Date, now: number): CalEv[] {
+function collect(ctx: Ctx, tasks: Task[], from: Date, to: Date, now: number, requests: ServiceRequest[] = []): CalEv[] {
   const out: CalEv[] = []
   const days: Date[] = []
   for (let d = new Date(from); d < to; d = addDays(d, 1)) days.push(d)
@@ -87,6 +87,19 @@ function collect(ctx: Ctx, tasks: Task[], from: Date, to: Date, now: number): Ca
       title, full: t.title, status: taskStatus(t, now), where: t.location, who: t.assignee || t.role, ref: t.ref, dept: t.dept,
       scope: mine ? "mine" : t.dept === ctx.dept ? "team" : "all", open: () => openRecord({ type: "task", id: t.id }), taskId: t.id,
       movable: mine && !taskDone(t.status), repeatKey: `${t.formId || t.title}|${shortArea(t.location)}`,
+    })
+  })
+  // Open work orders and service requests, at their response deadline. Overdue ones carry forward to today (all day).
+  const today0 = new Date(now); today0.setHours(0, 0, 0, 0)
+  requests.filter((r) => r.slaDue && ["New", "Assigned", "In Progress", "Reopened"].includes(r.status)).forEach((r) => {
+    const due = new Date(r.slaDue), late = due.getTime() < now
+    const start = late ? today0 : due
+    if (start < from || start >= to) return
+    const mine = r.assignee ? r.assignee === ctx.role || (!!r.external && r.ownerRole === ctx.role) : r.ownerRole === ctx.role
+    out.push({
+      id: `req:${r.id}`, kind: "task", start, end: late ? start : new Date(due.getTime() + 30 * 60000), allDay: late,
+      title: `${r.ref} · ${r.title}`, full: r.title, status: late ? "overdue" : r.status === "In Progress" ? "progress" : "open", where: r.location, who: r.assignee || r.ownerRole, ref: r.ref, dept: r.toDept,
+      scope: mine ? "mine" : r.toDept === ctx.dept ? "team" : "all", open: () => openRecord({ type: "request", id: r.id }), movable: false,
     })
   })
   const dept = ctx.dept
@@ -349,7 +362,7 @@ function ics(list: CalEv[]) {
   a.href = URL.createObjectURL(new Blob([lines.join("\r\n")], { type: "text/calendar" }))
   a.download = list.length === 1 ? `${list[0].ref || "event"}.ics` : "kfmc-calendar.ics"
   a.click()
-  URL.revokeObjectURL(a.href)
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
 /* ───────────── Defaults per department and role ───────────── */
@@ -406,7 +419,7 @@ export default function CalendarView(ctx: Ctx) {
     if (view === "month") { const s = startOfWeek(new Date(date.getFullYear(), date.getMonth(), 1)); return [s, addDays(s, 42)] }
     return [date, addDays(date, 30)]
   }, [view, dateQ])
-  const all = useMemo(() => collect(ctx, engine.tasks, addDays(from, -1), addDays(to, 1), now.getTime()), [engine, ctx.role, ctx.dept, ctx.person, from.getTime(), to.getTime(), now.getTime(), tick])
+  const all = useMemo(() => collect(ctx, engine.tasks, addDays(from, -1), addDays(to, 1), now.getTime(), engine.requests), [engine, ctx.role, ctx.dept, ctx.person, from.getTime(), to.getTime(), now.getTime(), tick])
   const inScope = all.filter((e) => (scope === "mine" ? e.scope === "mine" : scope === "team" ? e.scope !== "all" : true) && (deptF === "all" || e.dept === deptF))
   const qq = q.trim().toLowerCase()
   const shown = inScope.filter((e) => kinds.includes(e.kind) && (status === "all" || (status === "overdue" ? e.status === "overdue" : status === "done" ? e.status === "done" : e.status !== "done"))

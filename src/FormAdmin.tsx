@@ -1,4 +1,4 @@
-import UITabs from "./ui/Tabs"
+import UITabs, { useTabParam } from "./ui/Tabs"
 /**
  * Settings → Forms (form administration): templates list, form editor with revisions,
  * new-form patterns, disable / enable, and the forms × roles access matrix.
@@ -54,7 +54,7 @@ type Props = { dept: "food" | "housekeeping"; role: string; person: string; onTo
 
 export default function FormAdmin({ dept, role, person, onToast }: Props) {
   const [db, save] = useForms()
-  const [tab, setTab] = useState<"forms" | "access">("forms")
+  const [tab, setTab] = useTabParam(["forms", "access"] as const, "forms")
   const [editing, setEditing] = useState<{ def: FormDef; isNew: boolean } | null>(null)
   const [picking, setPicking] = useState(false)
   const defs = useMemo(() => Object.values(db.defs || {}).filter((d) => d.dept === dept), [db, dept])

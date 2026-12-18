@@ -4,7 +4,7 @@
  * Director approval above the threshold, the resident's rating, and write-back to the source record.
  * Every change is audited in the shared engine (who, when, old → new, reason).
  */
-import { audit, loadEngine, notify, updateEngine, type Actor, type Ncr, type ServiceRequest } from "./engine"
+import { audit, loadEngine, notify, responseDueOf, updateEngine, type Actor, type Ncr, type ServiceRequest } from "./engine"
 import { loadMaster } from "./ss-master"
 import { loadHousing, saveHousing } from "./housing-data"
 
@@ -29,15 +29,17 @@ export const loadPenaltyLines = () => read()
 export const appliedLines = (contractId: string, month: string) => read().filter((l) => l.contractId === contractId && l.month === month && l.status === "Confirmed" && l.basis === "Confirmed")
 export const appliedTotal = (contractId: string, month: string) => appliedLines(contractId, month).reduce((n, l) => n + l.amount, 0)
 
+/** Whether a contract's extract for a month has had its final approval (figures locked). */
+export function extractApproved(contractId: string, m: string): boolean {
+  try {
+    if (contractId === "housekeeping") return JSON.parse(localStorage.getItem("kfmc-hk-extract-v1") || "{}")[m]?.status === "Approved"
+    if (contractId === "catering") return JSON.parse(localStorage.getItem("kfmc-food-extract-v2") || "{}")[m]?.status === "Approved"
+  } catch { /* ignore */ }
+  return false
+}
 /** The next open extract month for a contract: the finding's month, or the following month once that one is approved. */
 export function nextExtractMonth(contractId: string, from: string): string {
-  const approved = (m: string) => {
-    try {
-      if (contractId === "housekeeping") return JSON.parse(localStorage.getItem("kfmc-hk-extract-v1") || "{}")[m]?.status === "Approved"
-      if (contractId === "catering") return JSON.parse(localStorage.getItem("kfmc-food-extract-v2") || "{}")[m]?.status === "Approved"
-    } catch { /* ignore */ }
-    return false
-  }
+  const approved = (m: string) => extractApproved(contractId, m)
   let m = from.slice(0, 7)
   for (let i = 0; i < 12 && approved(m); i++) { const [y, mm] = m.split("-").map(Number); const d = new Date(y, mm, 1); m = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}` }
   return m
@@ -71,8 +73,15 @@ export function setLineStatus(id: string, status: PenaltyLine["status"], actor: 
   const l = list.find((x) => x.id === id)
   if (!l) return "Not found"
   if (status !== "Confirmed" && !reason.trim()) return "A reason is required"
-  write(list.map((x) => (x.id === id ? { ...x, status, log: [...x.log, { at: now(), by: actor.person, role: actor.role, action: status, comment: reason || undefined }] } : x)))
-  updateEngine((e) => audit(e, actor, "extract", id, l.ref, `Penalty line ${status.toLowerCase()}`, { from: l.status, to: status, comment: reason }))
+  // A line confirmed after its month's extract was approved moves to the next open extract (approved figures stay locked).
+  const month = status === "Confirmed" && extractApproved(l.contractId, l.month) ? nextExtractMonth(l.contractId, l.month) : l.month
+  const moved = month !== l.month ? [{ at: now(), by: actor.person, role: actor.role, action: `Moved to ${month}`, comment: `The ${l.month} extract is already approved` }] : []
+  write(list.map((x) => (x.id === id ? { ...x, month, status, log: [...x.log, ...moved, { at: now(), by: actor.person, role: actor.role, action: status, comment: reason || undefined }] } : x)))
+  updateEngine((e) => {
+    let n = audit(e, actor, "extract", id, l.ref, `Penalty line ${status.toLowerCase()}`, { from: l.status, to: status, comment: reason })
+    if (moved.length) n = audit(n, actor, "extract", id, l.ref, "Penalty line moved to the next open extract", { from: l.month, to: month, comment: moved[0].comment })
+    return n
+  })
   return ""
 }
 
@@ -95,7 +104,9 @@ export function ratingKpi(month: string): { value: number; n: number } {
   return { value: Math.round((rated.reduce((n, r) => n + (x[r.id].rating || 0), 0) / rated.length / 5) * 100), n: rated.length }
 }
 /** Unassigned service requests past their response target (red list). */
-export const unassignedPastSla = () => loadEngine().requests.filter((r) => (r.status === "New" || r.status === "Reopened") && new Date(r.slaDue).getTime() < Date.now())
+export const unassignedPastSla = () => loadEngine().requests.filter((r) => (r.status === "New" || r.status === "Reopened") && new Date(responseDueOf(r)).getTime() < Date.now())
+/** The month the Penalties screen opens on: the newest month with draft (unconfirmed) lines, else null. */
+export const newestDraftMonth = (): string | null => read().filter((l) => l.status === "Draft").map((l) => l.month).sort().pop() || null
 
 /** Closing or completing a work order updates the record it came from (Housing maintenance today). */
 export function writeBack(sr: ServiceRequest, status: "Fixed" | "Closed", actor: Actor): string {

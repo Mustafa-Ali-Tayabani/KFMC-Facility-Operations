@@ -416,6 +416,8 @@ export function dayTracker(cat: CateringDb, date: string, now = Date.now()): Day
   const meals: Meal[] = sessions.length ? sessions.map((s) => s.meal) : ["Breakfast", "Lunch", "Dinner"]
   const cook = (m: Meal) => timeOn(date, cfg.cookStart[m] || MEAL_TIME[m])
   const serve = (m: Meal) => timeOn(date, MEAL_TIME[m])
+  /** Step deadlines match the engine tasks the release creates: batch "Prepare …" tasks due MEAL_TIME + 30, the trays task MEAL_TIME + 60. */
+  const after = (m: Meal, min: number) => new Date(serve(m).getTime() + min * 60000)
   const batchesOf = (m: Meal) => cat.batches.filter((b) => b.opId === op?.id && b.meal === m)
   const traysOf = (m: Meal) => cat.trays.filter((t) => t.opId === op?.id && t.meal === m && !["Not eligible", "Cancelled"].includes(t.status))
   /** A per-meal step: done when every meal is done; otherwise due for the first meal that isn't. */
@@ -432,10 +434,10 @@ export function dayTracker(cat: CateringDb, date: string, now = Date.now()): Day
     perMeal("demand", "Demand", TRAY_LINE, "Daily Operation", (m) => Boolean(sessions.find((s) => s.meal === m)?.final), (m) => cutoffAt(date, m), () => "finalize the trays per ward and diet"),
     { key: "release", label: "Release", owner: KITCHEN_SUP, screen: "Daily Operation", due: minus(firstCook, cfg.issueLeadMin + 15), status: status(released, minus(firstCook, cfg.issueLeadMin + 15)), detail: released ? `${op?.released?.tasks ?? 0} tasks created` : "Release the plan after the demand is final" },
     perMeal("issue", "Issue", STOREKEEPER, "Production Board", (m) => released && batchesOf(m).every((b) => b.issued.length > 0 || b.status === "Released"), (m) => minus(cook(m), cfg.issueLeadMin), (m) => `${batchesOf(m).filter((b) => b.issued.length).length}/${batchesOf(m).length} batches issued`),
-    perMeal("cook", "Cook", KITCHEN_SUP, "Production Board", (m) => released && batchesOf(m).every((b) => ["Awaiting Verification", "Released"].includes(b.status)), (m) => minus(serve(m), 30), (m) => `${batchesOf(m).filter((b) => ["Awaiting Verification", "Released"].includes(b.status)).length}/${batchesOf(m).length} batches cooked`),
-    perMeal("verify", "Verify / release", "Food Safety Specialist", "Production Board", (m) => released && batchesOf(m).every((b) => b.status === "Released"), (m) => minus(serve(m), 15), (m) => `${batchesOf(m).filter((b) => b.status === "Released").length}/${batchesOf(m).length} batches released`),
-    perMeal("trays", "Trays", TRAY_LINE, "Trays & Distribution", (m) => released && traysOf(m).every((t) => ["Dispatched", "Delivered", "Not served", "Collected"].includes(t.status)), (m) => serve(m), (m) => `${traysOf(m).filter((t) => ["Dispatched", "Delivered", "Not served", "Collected"].includes(t.status)).length}/${traysOf(m).length} trays dispatched`),
-    perMeal("deliver", "Deliver", "Food Server", "Trays & Distribution", (m) => released && traysOf(m).every((t) => ["Delivered", "Not served", "Collected"].includes(t.status)), (m) => new Date(serve(m).getTime() + 45 * 60000), (m) => `${traysOf(m).filter((t) => ["Delivered", "Not served", "Collected"].includes(t.status)).length}/${traysOf(m).length} trays delivered`),
+    perMeal("cook", "Cook", KITCHEN_SUP, "Production Board", (m) => released && batchesOf(m).every((b) => ["Awaiting Verification", "Released"].includes(b.status)), (m) => after(m, 30), (m) => `${batchesOf(m).filter((b) => ["Awaiting Verification", "Released"].includes(b.status)).length}/${batchesOf(m).length} batches cooked`),
+    perMeal("verify", "Verify / release", "Food Safety Specialist", "Production Board", (m) => released && batchesOf(m).every((b) => b.status === "Released"), (m) => after(m, 45), (m) => `${batchesOf(m).filter((b) => b.status === "Released").length}/${batchesOf(m).length} batches released`),
+    perMeal("trays", "Trays", TRAY_LINE, "Trays & Distribution", (m) => released && traysOf(m).every((t) => ["Dispatched", "Delivered", "Not served", "Collected"].includes(t.status)), (m) => after(m, 60), (m) => `${traysOf(m).filter((t) => ["Dispatched", "Delivered", "Not served", "Collected"].includes(t.status)).length}/${traysOf(m).length} trays dispatched`),
+    perMeal("deliver", "Deliver", "Food Server", "Trays & Distribution", (m) => released && traysOf(m).every((t) => ["Delivered", "Not served", "Collected"].includes(t.status)), (m) => after(m, 105), (m) => `${traysOf(m).filter((t) => ["Delivered", "Not served", "Collected"].includes(t.status)).length}/${traysOf(m).length} trays delivered`),
   ]
 }
 /** An overdue step alerts its owner once (per step and meal). */

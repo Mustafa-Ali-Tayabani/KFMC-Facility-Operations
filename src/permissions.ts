@@ -30,8 +30,11 @@ export const MATRIX: Record<string, Rule> = {
   "ss.penalties.lines": { view: [DIR, EXEC, ACC, CA], create: [ACC, DIR], approve: [DIR, EXEC] },
   "ss.waivers": { view: [DIR, EXEC, ACC], create: [ALL], approve: [DIR, EXEC] },
   "ss.certificates": { view: [DIR, EXEC, ACC] },
+  // Adjustment lines on an extract: Accountant or Director, before final approval
+  "ss.adjustments": { view: [DIR, EXEC, ACC, CA, "Zahran Contract Accountant", "Contractor Accountant"], create: [ACC, DIR], deactivate: [ACC, DIR] },
   // Admin
-  "ss.settings": { view: [DIR, CA], edit: [DIR] },
+  // Effective-dated settings: the Director adds versions and marks them confirmed by KFMC
+  "ss.settings": { view: [DIR, CA], edit: [DIR], approve: [DIR] },
   "ss.audit": { view: [DIR, EXEC, QO, CA] },
   "ss.reports": { view: [DIR, EXEC, ACC, CA, QO] },
   "ss.departments": { view: [DIR, EXEC, QO, CO] },

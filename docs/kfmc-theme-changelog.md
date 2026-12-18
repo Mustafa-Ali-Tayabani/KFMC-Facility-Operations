@@ -265,3 +265,33 @@ This is a visual change only. Routes, roles, menu items, workflows, data rules a
     - dates and group codes are now rewritten after translation, not before;
     - multi-line notes are translated line by line.
   - **Downloads:** the blob URL is revoked after the download starts, not at once.
+
+## Round 4: remaining items
+
+Every Partial / Deferred row in `docs/build-prompt-changelog.md` is now Done. Translations for each area are in `src/i18n-r4-*.ts`; styles are in `src/ui/r4-*.css` (tokens only; ui-lint stays at its baseline).
+
+- **Support** (`ss-r4-*`):
+  - **Service Desk targets:** each request's response and resolution targets come from the service catalogue and SLA targets. Requests that match no target keep the fixed hours.
+  - **Settings:** settings have dated versions, and every change is logged. Pending values never touch money.
+  - **Extracts:** confirmed catering penalty lines are deducted from the catering extract. Both extracts take audited adjustment lines.
+  - **Penalties screen:** opens on the month that has draft penalty lines.
+- **Housing** (`housing-r4-*`):
+  - **Hierarchy codes:** the Daily Report, dashboard and reports are grouped by site, group and building code.
+  - **Unit detail tabs:** Details, Rooms & beds, Maintenance, Requests and Utilities can be edited, each change audited with a reason.
+  - **Names:** every floor, flat, unit and room has an English and an Arabic name (data version 3).
+  - **Coordinator:** can only view master data, but can still start requests and add bills from the unit page.
+- **Calendar** (`calendar-extras.ts`, `CalendarExtras.tsx`):
+  - **New modes:** Ramadan hours (marked Pending), a My shift overlay, and coverage per hour for leads.
+  - **Day view:** can show lanes by person or by area.
+  - **Swap requests:** supervisors approve them, with a record of each step.
+  - **Recurring events:** repeat daily, weekly or monthly. Single dates can be edited, and the .ics export writes RRULE, EXDATE and RECURRENCE-ID.
+  - **Reminders:** an in-app notice when one comes due.
+  - **Limits:** approved swaps change only the calendar, not Shift Assignment. Reminders fire only while the calendar is open.
+- **Open questions, settled:**
+  - **My Day "Overdue":** the box counts exactly the overdue items in today's list. Earlier overdue items carry over to today.
+  - **Housekeeping "Staff on shift":** lists only Housekeeping staff on a running shift (23 on the demo day, not the whole People Master).
+  - **Housekeeping "Open NCRs":** the total is unchanged and the note shows the split, "3 checklist · 3 inspection".
+  - **Head Chef's Daily Operation:** step deadlines now match the kitchen's own tasks (Cook due 30 minutes after the meal time). At 11:30 nothing shows Overdue.
+  - **Penalty scenario:** the Penalties screen opens on the month with the new line.
+  - **Flows that differ from the brief:** the app keeps its current flows, and the guide follows them (see Round 3 part 2).
+  - **Safari storage:** the demo stays under 4.0M characters, a limit demo-check enforces, below the ~5M per-site browser limit.

@@ -14,11 +14,13 @@ import { getLang, t as tr } from "./i18n"
 import { unitStatuses, unitUses, type HousingDb, type Unit, type UnitUse } from "./housing-data"
 import {
   M, addBuilding, addFloor, addGroup, addInventory, addSite, addUnit, bedStatus, bulkSet, canMaster, checkImport, deactivateBlockers, designations, editInventory, editMaster, flatStatus, gm,
-  inventoryOf, isActive, masterUnitTypes, rollup, runImport, setActive, setUnitState, spacesUnder, um,
+  inventoryOf, isActive, masterUnitTypes, roomAr, rollup, unitNamed, runImport, setActive, setUnitState, spacesUnder, um,
   type Building, type Designation, type Flat, type Floor, type ImportCheck, type ImportRow, type MasterKind, type MasterUnitType, type Site,
 } from "./housing-master"
 import { AuditTable, InspectionReport, PanelShell, day, daysSince } from "./HousingExtras"
 import type { Actor } from "./housing-service"
+import { NameText } from "./housing-r4-names"
+import { MaintTab, RequestsTab, RoomsTab, UtilitiesTab } from "./housing-r4-unit-tabs"
 
 type Save = (db: HousingDb, msg: string) => void
 type Sel = { kind: "root" | MasterKind; id: string }
@@ -65,7 +67,7 @@ export default function HousingMasterView({ db, actor, onSave }: { db: HousingDb
     if (s.kind === "site") { const x = site(s.id); return x ? <Name en={x.name_en} ar={x.name_ar} /> : s.id }
     if (s.kind === "group") { const x = group(s.id); return x ? <Name en={gm(x).name_en || x.code} ar={gm(x).name_ar} /> : s.id }
     if (s.kind === "building") { const x = building(s.id); return x ? <><Name en={x.name_en} ar={x.name_ar} /> ({tr(x.designation)})</> : s.id }
-    if (s.kind === "floor") { const x = floor(s.id); return x ? `${tr("Floor")} ${tr(x.label)}` : s.id }
+    if (s.kind === "floor") { const x = floor(s.id); return x ? <NameText x={x} /> : s.id }
     return tr("All sites")
   }
   const valid = sel.kind === "root" || (sel.kind === "site" && site(sel.id)) || (sel.kind === "group" && group(sel.id)) || (sel.kind === "building" && building(sel.id)) || (sel.kind === "floor" && floor(sel.id))
@@ -90,7 +92,7 @@ export default function HousingMasterView({ db, actor, onSave }: { db: HousingDb
                   <div key={b.id}>
                     <div className="hm-row"><button className="hm-caret" aria-label={tr("Expand")} onClick={() => toggle(b.id)}>{open[b.id] ? "▾" : "▸"}</button><button className={`hm-node lvl3 ${cur.kind === "building" && cur.id === b.id ? "on" : ""} ${isActive(b) ? "" : "off"}`} onClick={() => { go({ kind: "building", id: b.id }); setOpen((o) => ({ ...o, [b.id]: true })) }}><Name en={b.name_en} ar={b.name_ar} /><small>{tr(b.designation)}</small></button></div>
                     {open[b.id] && m.floors.filter((f) => f.buildingId === b.id && vis(f)).sort((x, y) => x.number - y.number).map((f) => (
-                      <div className="hm-row" key={f.id}><span className="hm-caret" /><button className={`hm-node lvl4 ${cur.kind === "floor" && cur.id === f.id ? "on" : ""} ${isActive(f) ? "" : "off"}`} onClick={() => go({ kind: "floor", id: f.id })}>{tr("Floor")} {tr(f.label)}<small>{spacesUnder(db, "floor", f.id).length}</small></button></div>
+                      <div className="hm-row" key={f.id}><span className="hm-caret" /><button className={`hm-node lvl4 ${cur.kind === "floor" && cur.id === f.id ? "on" : ""} ${isActive(f) ? "" : "off"}`} onClick={() => go({ kind: "floor", id: f.id })}><NameText x={f} /><small>{spacesUnder(db, "floor", f.id).length}</small></button></div>
                     ))}
                   </div>
                 ))}
@@ -132,7 +134,7 @@ export default function HousingMasterView({ db, actor, onSave }: { db: HousingDb
       </section>
       {form && <NodeForm db={db} actor={actor} {...form} onClose={() => setForm(null)} run={run} />}
       {deact && <DeactivatePanel db={db} {...deact} onClose={() => setDeact(null)} onDone={(reason) => run((d) => setActive(d, actor, deact.kind, deact.id, deact.active, reason), deact.active ? tr("Reactivated") : tr("Deactivated"))} />}
-      {unitId && db.units.find((u) => u.id === unitId) && <UnitDetail db={db} unit={db.units.find((u) => u.id === unitId)!} actor={actor} run={run} onClose={() => setUnitId(null)} onEdit={() => setForm({ mode: "edit", kind: "unit", id: unitId })} />}
+      {unitId && db.units.find((u) => u.id === unitId) && <UnitDetail db={db} unit={db.units.find((u) => u.id === unitId)!} actor={actor} run={run} onSave={onSave} onClose={() => setUnitId(null)} onEdit={() => setForm({ mode: "edit", kind: "unit", id: unitId })} />}
       {flatId && m.flats.find((f) => f.id === flatId) && <FlatDetail db={db} flat={m.flats.find((f) => f.id === flatId)!} actor={actor} run={run} onClose={() => setFlatId(null)} onOpenBed={(id) => { setFlatId(null); setUnitId(id) }} />}
       {importing && <ImportPanel db={db} actor={actor} run={run} onClose={() => setImporting(false)} />}
     </div>
@@ -156,7 +158,7 @@ function Children({ db, cur, vis, onOpen }: { db: HousingDb; cur: Sel; vis: (x: 
     cur.kind === "root" ? m.sites.filter(vis).map((s) => ({ sel: { kind: "site", id: s.id }, code: s.code, en: s.name_en, ar: s.name_ar, extra: s.city, active: isActive(s) }))
     : cur.kind === "site" ? db.groups.filter((g) => gm(g).siteId === cur.id && vis(gm(g))).map((g) => ({ sel: { kind: "group", id: g.id }, code: g.id, en: gm(g).name_en || g.code, ar: gm(g).name_ar, extra: `${m.buildings.filter((b) => b.groupId === g.id).length} ${tr("building(s)")}`, active: isActive(gm(g)) }))
     : cur.kind === "group" ? m.buildings.filter((b) => b.groupId === cur.id && vis(b)).map((b) => ({ sel: { kind: "building", id: b.id }, code: b.code, en: b.name_en, ar: b.name_ar, extra: tr(b.designation), active: isActive(b) }))
-    : m.floors.filter((f) => f.buildingId === cur.id && vis(f)).sort((a, b) => a.number - b.number).map((f) => ({ sel: { kind: "floor", id: f.id }, code: f.code, en: `${tr("Floor")} ${tr(f.label)}`, extra: f.accessible ? tr("Accessible") : "", active: isActive(f) }))
+    : m.floors.filter((f) => f.buildingId === cur.id && vis(f)).sort((a, b) => a.number - b.number).map((f) => ({ sel: { kind: "floor", id: f.id }, code: f.code, en: f.name_en, ar: f.name_ar, extra: f.accessible ? tr("Accessible") : "", active: isActive(f) }))
   const title = { root: "Sites / hospitals", site: "Housing groups", group: "Buildings", building: "Floors" }[cur.kind as string] || ""
   return (
     <article className="ops-panel">
@@ -256,8 +258,8 @@ function UnitList({ db, units, floorView, actor, onOpenUnit, onOpenFlat, onBulk 
             {list.slice(0, limit).map((u) => (
               <tr key={u.id} className={`clickable ${isActive(um(u)) ? "" : "hm-off"}`} onClick={() => onOpenUnit(u.id)}>
                 {canBulk && <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={tr("Select")} checked={picked.includes(u.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, u.id] : picked.filter((x) => x !== u.id))} /></td>}
-                <td><strong>{um(u).code || u.unit}</strong>{um(u).flatId && <small><button className="hs-link" onClick={(e) => { e.stopPropagation(); onOpenFlat(um(u).flatId!) }}>{m.flats.find((f) => f.id === um(u).flatId)?.label} · {um(u).bedLabel}</button></small>}</td>
-                <td>{tr(typeOf(u))}</td><td>{tr(u.floor)}</td><td>{u.rooms}</td><td>{tr(u.use)}</td>
+                <td><strong>{um(u).code || u.unit}</strong>{um(u).flatId ? <small><button className="hs-link" onClick={(e) => { e.stopPropagation(); onOpenFlat(um(u).flatId!) }}><NameText x={unitNamed(u)} /></button></small> : <small><NameText x={unitNamed(u)} /></small>}</td>
+                <td>{tr(typeOf(u))}</td><td>{(() => { const fl = m.floors.find((y) => y.id === um(u).floorId); return fl ? <NameText x={fl} /> : tr(u.floor) })()}</td><td>{u.rooms}</td><td>{tr(u.use)}</td>
                 <td><b className={`m-pill ${u.status === "Occupied" ? "ok" : ["Under maintenance", "Blocked"].includes(u.status) ? "bad" : ["Reserved", "Make-ready"].includes(u.status) ? "warn" : ""}`}>{tr(u.status)}</b>{!isActive(um(u)) && <small>{tr("Deactivated")}</small>}</td>
                 <td>{residentName(db, u.residentId) || "—"}</td><td>{daysSince(u.since)}</td>
               </tr>
@@ -272,7 +274,7 @@ function UnitList({ db, units, floorView, actor, onOpenUnit, onOpenFlat, onBulk 
           const singles = here.filter((u) => !um(u).flatId)
           return (
             <div key={f.id} className="hs-floor">
-              <span className="hs-floor-label">{m.buildings.find((b) => b.id === f.buildingId)?.code} · {tr("Floor")} {tr(f.label)}</span>
+              <span className="hs-floor-label">{m.buildings.find((b) => b.id === f.buildingId)?.code} · <NameText x={f} /></span>
               <div className="hs-unit-grid">
                 {singles.map((u) => <button key={u.id} className={`hs-unit s-${sKey(u.status)} ${u.use !== "Staff" ? `use-${sKey(u.use)}` : ""}`} onClick={() => onOpenUnit(u.id)} title={`${um(u).code} · ${u.status}`}><strong>{u.unit}</strong><small>{u.use !== "Staff" ? tr(u.use) : u.status === "Occupied" ? residentName(db, u.residentId).split(" ")[0] : tr(u.status)}</small></button>)}
                 {flats.map((id) => { const fl = m.flats.find((x) => x.id === id)!; const st = flatStatus(db, id); return <button key={id} className={`hs-unit hm-flat s-${sKey(st)}`} onClick={() => onOpenFlat(id)} title={`${fl.code} · ${st}`}><strong>{fl.label.replace("Flat ", "")}</strong><small>{tr(st.replace(/ \(.*\)/, ""))}{st.includes("(") ? ` ${st.match(/\((.*)\)/)![1]}` : ""}</small></button> })}
@@ -291,7 +293,7 @@ function UnitList({ db, units, floorView, actor, onOpenUnit, onOpenFlat, onBulk 
 function NodeForm({ db, actor, mode, kind, id, parent, onClose, run }: { db: HousingDb; actor: Actor; mode: "add" | "edit"; kind: MasterKind; id?: string; parent?: string; onClose: () => void; run: (c: (d: HousingDb) => string, msg: string) => string }) {
   const m = M(db)
   const rec = mode === "edit" ? (kind === "site" ? m.sites.find((x) => x.id === id) : kind === "group" ? db.groups.find((x) => x.id === id) : kind === "building" ? m.buildings.find((x) => x.id === id) : kind === "floor" ? m.floors.find((x) => x.id === id) : db.units.find((x) => x.id === id)) as Record<string, unknown> | undefined : undefined
-  const init: Record<string, unknown> = rec ? { ...rec, ...(kind === "unit" ? { bathrooms: um(rec as Unit).bathrooms, area: um(rec as Unit).area, notes: um(rec as Unit).notes, electricity: um(rec as Unit).meters?.electricity, water: um(rec as Unit).meters?.water, gas: um(rec as Unit).meters?.gas } : {}) }
+  const init: Record<string, unknown> = rec ? { ...rec, ...(kind === "unit" ? { ...unitNamed(rec as Unit), bathrooms: um(rec as Unit).bathrooms, area: um(rec as Unit).area, notes: um(rec as Unit).notes, electricity: um(rec as Unit).meters?.electricity, water: um(rec as Unit).meters?.water, gas: um(rec as Unit).meters?.gas } : {}) }
     : kind === "site" ? { code: "", name_en: "", name_ar: "", city: "", region: "Riyadh", contact: "" }
     : kind === "group" ? { code: "", name_en: "", name_ar: "", address: "", housingSupervisor: "", maintSupervisor: "" }
     : kind === "building" ? { suffix: "", name_en: "", name_ar: "", designation: "Families", floors: 2, yearBuilt: "", lift: false }
@@ -317,7 +319,7 @@ function NodeForm({ db, actor, mode, kind, id, parent, onClose, run }: { db: Hou
       else if (kind === "floor") e = run((d) => addFloor(d, actor, parent!, Number(f.number), Boolean(f.accessible)), tr("Floor added"))
       else e = run((d) => addUnit(d, actor, parent!, { label: String(f.label), type: f.type as MasterUnitType, bedrooms: Number(f.bedrooms), bathrooms: Number(f.bathrooms), area: Number(f.area), maxOcc: Number(f.maxOcc), furnished: Boolean(f.furnished), use: f.use as UnitUse, beds: Number(f.beds), meters: { electricity: String(f.electricity || ""), water: String(f.water || ""), gas: String(f.gas || "") }, notes: String(f.notes || "") }), tr("Unit added"))
     } else {
-      const keys: Record<string, string[]> = { site: ["code", "name_en", "name_ar", "city", "region", "contact"], group: ["name_en", "name_ar", "address", "gps", "housingSupervisor", "maintSupervisor"], building: ["code", "name_en", "name_ar", "designation", "floors", "yearBuilt", "lift"], floor: ["label", "accessible"], unit: ["code", "rooms", "bathrooms", "area", "maxOcc", "furnished", "notes"] }
+      const keys: Record<string, string[]> = { site: ["code", "name_en", "name_ar", "city", "region", "contact"], group: ["name_en", "name_ar", "address", "gps", "housingSupervisor", "maintSupervisor"], building: ["code", "name_en", "name_ar", "designation", "floors", "yearBuilt", "lift"], floor: ["name_en", "name_ar", "accessible"], unit: ["code", "name_en", "name_ar", "rooms", "bathrooms", "area", "maxOcc", "furnished", "notes"] }
       const patch: Record<string, unknown> = {}
       keys[kind].forEach((k) => { if (JSON.stringify(f[k]) !== JSON.stringify(init[k]) && (k !== "code" || canCode)) patch[k] = k === "yearBuilt" || k === "floors" || k === "rooms" || k === "bathrooms" || k === "area" || k === "maxOcc" ? Number(f[k]) || 0 : f[k] })
       if (kind === "unit" && (f.electricity !== init.electricity || f.water !== init.water || f.gas !== init.gas)) patch.meters = { electricity: f.electricity, water: f.water, gas: f.gas }
@@ -333,9 +335,9 @@ function NodeForm({ db, actor, mode, kind, id, parent, onClose, run }: { db: Hou
         {kind === "site" && <>{(mode === "add" || canCode) && txt("code", "Code", "ZUL")}{txt("name_en", "Name (English)")}{txt("name_ar", "Name (Arabic)")}{txt("city", "City")}{txt("region", "Region")}{txt("contact", "Hospital contact")}</>}
         {kind === "group" && <>{mode === "add" && txt("code", "Code", "G40")}{txt("name_en", "Name (English)", "Group 40")}{txt("name_ar", "Name (Arabic)")}{txt("address", "Address / GPS")}{txt("housingSupervisor", "Housing supervisor")}{txt("maintSupervisor", "Maintenance supervisor")}</>}
         {kind === "building" && <>{mode === "add" ? txt("suffix", "Code suffix", "A") : canCode && txt("code", "Code")}{txt("name_en", "Name (English)", "Block A")}{txt("name_ar", "Name (Arabic)")}{sel("designation", "Designation", designations)}{num("floors", "Number of floors")}{num("yearBuilt", "Year built")}{chk("lift", "Lift")}</>}
-        {kind === "floor" && <>{mode === "add" ? num("number", "Floor number (0 = Ground)") : txt("label", "Label")}{chk("accessible", "Accessible")}</>}
+        {kind === "floor" && <>{mode === "add" ? num("number", "Floor number (0 = Ground)") : <>{txt("name_en", "Name (English)")}{txt("name_ar", "Name (Arabic)")}</>}{chk("accessible", "Accessible")}</>}
         {kind === "unit" && <>
-          {mode === "add" ? txt("label", "Unit number", "102") : canCode && txt("code", "Code")}
+          {mode === "add" ? txt("label", "Unit number", "102") : <>{canCode && txt("code", "Code")}{txt("name_en", "Name (English)")}{txt("name_ar", "Name (Arabic)")}</>}
           {mode === "add" && sel("type", "Type", masterUnitTypes)}
           {num(mode === "add" ? "bedrooms" : "rooms", "Bedrooms")}{num("bathrooms", "Bathrooms")}{num("area", "Area m²")}
           {(mode === "edit" || f.type !== "Bed-space room") && num("maxOcc", "Max occupants")}
@@ -375,7 +377,7 @@ function DeactivatePanel({ db, kind, id, active, onClose, onDone }: { db: Housin
 
 /* ───────────── Unit detail ───────────── */
 const UNIT_TABS = ["Details", "Rooms & beds", "Inventory", "Resident(s)", "Requests", "Maintenance", "Utilities", "Inspections", "History"] as const
-function UnitDetail({ db, unit, actor, run, onClose, onEdit }: { db: HousingDb; unit: Unit; actor: Actor; run: (c: (d: HousingDb) => string, msg: string) => string; onClose: () => void; onEdit: () => void }) {
+function UnitDetail({ db, unit, actor, run, onSave, onClose, onEdit }: { db: HousingDb; unit: Unit; actor: Actor; run: (c: (d: HousingDb) => string, msg: string) => string; onSave: Save; onClose: () => void; onEdit: () => void }) {
   const m = M(db)
   const [tab, setTab] = useState<(typeof UNIT_TABS)[number]>("Details")
   const [state, setState] = useState({ status: "", use: "", reason: "", err: "" })
@@ -386,22 +388,23 @@ function UnitDetail({ db, unit, actor, run, onClose, onEdit }: { db: HousingDb; 
   const flat = m.flats.find((y) => y.id === x.flatId)
   const residents = db.residents.filter((r) => r.unitId === unit.id || (flat && db.units.some((u) => um(u).flatId === flat.id && u.id === r.unitId)))
   const name = x.code || unit.unit
-  const reqs = db.requests.filter((q) => q.planUnitId === unit.id || q.assignment?.unitId === unit.id || q.requiredUnitId === unit.id)
+  const reqs = db.requests.filter((q) => q.planUnitId === unit.id || q.assignment?.unitId === unit.id || q.requiredUnitId === unit.id || q.currentUnitId === unit.id)
+  const fl = m.floors.find((y) => y.id === x.floorId)
   const maint = db.maintenance.filter((q) => q.unitId === unit.id)
-  const bills = db.bills.filter((q) => q.unitId === unit.id)
   const insps = db.inspections.filter((q) => q.unitId === unit.id)
   const items = inventoryOf(db, unit)
   const editable = canMaster(actor.role, "edit", "unit")
   const maintable = canMaster(actor.role, "maintStatus", "unit")
   const statusOptions = [...(["Under maintenance", "Blocked"].includes(unit.status) ? ["Back in service"] : []), ...(unit.status !== "Under maintenance" ? ["Under maintenance"] : []), ...(unit.status !== "Blocked" && unit.status !== "Occupied" ? ["Blocked"] : [])]
   return (
-    <PanelShell title={name} eyebrow={`${g?.code || ""} · ${b?.name_en || unit.building} · ${tr("Floor")} ${tr(unit.floor)}`} onClose={onClose} wide>
+    <PanelShell title={name} eyebrow={<>{g?.id || ""} · {b ? <>{b.code} <NameText x={b} /></> : unit.building} · {fl ? <NameText x={fl} /> : tr(unit.floor)}</>} label={name} onClose={onClose} wide>
       <UITabs value={tab} onChange={setTab} items={UNIT_TABS.map((t) => ({ key: t, label: t, count: t === "Requests" ? reqs.length : t === "Maintenance" ? maint.length : t === "Inspections" ? insps.length : undefined }))} />
       {tab === "Details" && (
         <>
           <dl className="hs-dl">
+            <dt>{tr("Name")}</dt><dd><NameText x={unitNamed(unit)} /></dd>
             <dt>{tr("Status")}</dt><dd><b className="m-pill">{tr(unit.status)}</b> {tr("since")} {day(unit.since)} ({daysSince(unit.since)} {tr("days")}){!isActive(x) && <b className="m-pill bad">{tr("Deactivated")}</b>}</dd>
-            <dt>{tr("Type")}</dt><dd>{tr(unit.type === "Bed space" ? "Bed space" : unit.type === "Flat" ? "Family flat" : unit.type === "Room" ? "Single room" : unit.type)}{flat ? ` · ${flat.label} · ${x.roomLabel} · ${x.bedLabel}` : ""}</dd>
+            <dt>{tr("Type")}</dt><dd>{tr(unit.type === "Bed space" ? "Bed space" : unit.type === "Flat" ? "Family flat" : unit.type === "Room" ? "Single room" : unit.type)}{flat ? <> · <NameText x={flat} /> · {tr(x.roomLabel || "")} · {tr(x.bedLabel || "")}</> : ""}</dd>
             <dt>{tr("Designation")}</dt><dd>{b ? tr(b.designation) : "—"}</dd>
             <dt>{tr("Use")}</dt><dd>{tr(unit.use)}</dd>
             <dt>{tr("Bedrooms · bathrooms · area")}</dt><dd>{unit.rooms} · {x.bathrooms ?? "—"} · {x.area ?? "—"} m²</dd>
@@ -426,11 +429,7 @@ function UnitDetail({ db, unit, actor, run, onClose, onEdit }: { db: HousingDb; 
           )}
         </>
       )}
-      {tab === "Rooms & beds" && (
-        flat ? <FlatBeds db={db} flat={flat} />
-        : <div className="forms-table-wrap"><table className="hs-table compact"><thead><tr><th>{tr("Room")}</th><th>{tr("Type")}</th><th>{tr("Shared")}</th><th>{tr("Beds")}</th></tr></thead>
-            <tbody>{(x.roomList || []).map((r) => <tr key={r.id}><td>{tr(r.label)}</td><td>{tr(r.type)}</td><td>{r.shared ? tr("Yes") : tr("No")}</td><td>{r.beds}</td></tr>)}{!(x.roomList || []).length && <tr><td colSpan={4} className="ops-muted">{tr("No rooms recorded — single-space unit.")}</td></tr>}</tbody></table></div>
-      )}
+      {tab === "Rooms & beds" && (flat ? <><FlatBeds db={db} flat={flat} /><p className="ops-muted">{tr("Beds in a bed-space flat are allocatable spaces: open a bed to set it under maintenance or blocked.")}</p></> : <RoomsTab unit={unit} actor={actor} run={run} />)}
       {tab === "Inventory" && (
         <>
           <p className="ops-muted">{tr("Feeds the check-in and check-out inspection and the damage price list.")}</p>
@@ -451,16 +450,13 @@ function UnitDetail({ db, unit, actor, run, onClose, onEdit }: { db: HousingDb; 
         </>
       )}
       {tab === "Resident(s)" && (residents.length ? <div className="forms-table-wrap"><table className="hs-table compact"><thead><tr><th>{tr("Name")}</th><th>{tr("Employee no.")}</th><th>{tr("Position")}</th><th>{tr("Since")}</th><th>{tr("Space")}</th></tr></thead><tbody>{residents.map((r) => <tr key={r.id}><td>{r.name}</td><td>{r.kfmcId}</td><td>{r.position}</td><td>{day(r.arrival)}</td><td>{um(db.units.find((u) => u.id === r.unitId)!).bedLabel || name}</td></tr>)}</tbody></table></div> : <p className="ops-muted">{tr("No resident.")}</p>)}
-      {tab === "Requests" && <List rows={reqs.map((q) => [q.ref, `${tr(q.kind)} · ${db.residents.find((r) => r.id === q.residentId)?.name || ""}`, tr(q.status)])} empty="No requests for this unit." />}
-      {tab === "Maintenance" && <List rows={maint.map((q) => [q.ref, `${tr(q.category)} · ${q.description}`, tr(q.status)])} empty="No maintenance requests for this unit." />}
-      {tab === "Utilities" && <List rows={bills.map((q) => [q.month, q.lines.map((l) => `${l.type} ${l.amount}`).join(" · "), q.paid ? tr("Paid") : tr("Unpaid")])} empty="No utility bills for this unit." />}
+      {tab === "Requests" && <RequestsTab db={db} unit={unit} actor={actor} onSave={onSave} />}
+      {tab === "Maintenance" && <MaintTab db={db} unit={unit} actor={actor} run={run} onSave={onSave} />}
+      {tab === "Utilities" && <UtilitiesTab db={db} unit={unit} actor={actor} onSave={onSave} />}
       {tab === "Inspections" && (insps.length ? insps.map((i) => <InspectionReport key={i.id} insp={i} db={db} />) : <p className="ops-muted">{tr("No check-in or check-out inspections recorded for this unit.")}</p>)}
       {tab === "History" && <AuditTable rows={db.audit.filter((a) => a.entityId === unit.id || a.ref === name || a.ref === x.code)} />}
     </PanelShell>
   )
-}
-function List({ rows, empty }: { rows: [string, string, string][]; empty: string }) {
-  return rows.length ? <div className="forms-table-wrap"><table className="hs-table compact"><tbody>{rows.map((r, i) => <tr key={i}><td><strong>{r[0]}</strong></td><td>{r[1]}</td><td>{r[2]}</td></tr>)}</tbody></table></div> : <p className="ops-muted">{tr(empty)}</p>
 }
 function FlatBeds({ db, flat, onOpenBed }: { db: HousingDb; flat: Flat; onOpenBed?: (id: string) => void }) {
   const beds = db.units.filter((u) => um(u).flatId === flat.id)
@@ -468,9 +464,9 @@ function FlatBeds({ db, flat, onOpenBed }: { db: HousingDb; flat: Flat; onOpenBe
   return (
     <div className="hm-rooms">
       {rooms.map((r) => (
-        <div key={r} className="hm-room"><h4>{tr(r)} <small>{tr("shared")} · {beds.filter((u) => (um(u).roomLabel || "Bedroom 1") === r).length} {tr("beds")}</small></h4>
+        <div key={r} className="hm-room"><h4>{getLang() === "ar" && roomAr(r) ? roomAr(r) : r} <small>{tr("shared")} · {beds.filter((u) => (um(u).roomLabel || "Bedroom 1") === r).length} {tr("beds")}</small></h4>
           {beds.filter((u) => (um(u).roomLabel || "Bedroom 1") === r).map((u) => { const s = bedStatus(u); return (
-            <button key={u.id} className={`hm-bed ${s}`} onClick={() => onOpenBed?.(u.id)} disabled={!onOpenBed}><strong>{tr(um(u).bedLabel || "Bed")}</strong><span>{tr(s)}</span><small>{residentName(db, u.residentId) || "—"}</small></button>
+            <button key={u.id} className={`hm-bed ${s}`} onClick={() => onOpenBed?.(u.id)} disabled={!onOpenBed}><strong>{getLang() === "ar" ? (um(u).bedLabel || "Bed").replace(/^Bed/, "سرير") : um(u).bedLabel || "Bed"}</strong><span>{tr(s)}</span><small>{residentName(db, u.residentId) || "—"}</small></button>
           ) })}
         </div>
       ))}
@@ -482,7 +478,7 @@ function FlatDetail({ db, flat, actor, run, onClose, onOpenBed }: { db: HousingD
   const [reason, setReason] = useState("")
   const [err, setErr] = useState("")
   return (
-    <PanelShell title={`${flat.label} · ${flat.code}`} eyebrow={tr("Bed-space room")} onClose={onClose}>
+    <PanelShell title={<><NameText x={flat} /> · {flat.code}</>} eyebrow={tr("Bed-space room")} label={`${flat.label} · ${flat.code}`} onClose={onClose}>
       <dl className="hs-dl"><dt>{tr("Status")}</dt><dd><b className="m-pill">{tr(st.replace(/ \(.*\)/, ""))}{st.includes("(") ? ` ${st.match(/\((.*)\)/)![1]}` : ""}</b></dd><dt>{tr("Bedrooms · bathrooms · area")}</dt><dd>{flat.bedrooms} · {flat.bathrooms} · {flat.area} m²</dd><dt>{tr("Furnished")}</dt><dd>{flat.furnished ? tr("Yes") : tr("No")}</dd></dl>
       <h3>{tr("Rooms & beds")}</h3>
       <p className="ops-muted">{tr("Allocation takes one bed, not the whole flat. The flat is Occupied only when every bed is taken.")}</p>

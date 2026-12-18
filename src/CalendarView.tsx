@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react"
 import Icon from "./Icon"
-import Tabs, { useHashParam } from "./ui/Tabs"
+import Tabs, { useHashParam, useTabParam } from "./ui/Tabs"
 import { rememberOpen } from "./departments"
 import { loadHousing, unitName } from "./housing-data"
 import { loadCatering } from "./catering-data"
@@ -18,9 +18,15 @@ import { load as loadOps } from "./operations-data"
 import { audit, deptLabel, ensureTask, isOverdue, openRecord, setTaskStatus, taskDone, updateEngine, useEngine, type EngineDept, type ServiceRequest, type Task } from "./engine"
 import type { Ctx } from "./SharedViews"
 import { getLang, t as tr } from "./i18n"
+import {
+  RAMADAN_DAY, canApproveSwaps, decideSwap, deleteSeries, hijriYear, isRamadan, loadRamadan, loadReminders, loadSeries, loadSwaps, newSeriesId, occurrences,
+  readRoster, saveRamadan, saveSeries, seriesIcs, seriesVisible, setReminder, shiftOf, spansOn, takeDueReminders, toMin, loadCoverageReq,
+  type DueReminder, type ReminderLead, type Series, type ShiftSpan, type Swap,
+} from "./calendar-extras"
+import { CoverageRow, EventDialog, RamadanBanner, ReminderSelect, SeriesChoice, SwapDialog, persistCoverage, type EventMode } from "./CalendarExtras"
 
 /* ───────────── Model ───────────── */
-export type CalKind = "checklist" | "task" | "ppm" | "catering" | "housing" | "discharge" | "monthend" | "holiday"
+export type CalKind = "checklist" | "task" | "ppm" | "catering" | "housing" | "discharge" | "monthend" | "holiday" | "event" | "shift"
 type CalStatus = "overdue" | "soon" | "progress" | "done" | "returned" | "open"
 export type CalEv = {
   id: string; kind: CalKind; start: Date; end: Date; allDay: boolean
@@ -28,11 +34,17 @@ export type CalEv = {
   title: string; full: string; status: CalStatus
   where?: string; who?: string; ref?: string; dept: EngineDept
   scope: "mine" | "team" | "all"; open?: () => void; taskId?: string; movable: boolean; repeatKey?: string; count?: number
+  /** Round 4: shift swap request / recurring event occurrence (series id + base date). */
+  swapId?: string; seriesId?: string; base?: string
 }
 const KINDS: { key: CalKind; label: string }[] = [
   { key: "checklist", label: "Checklists" }, { key: "task", label: "Tasks" }, { key: "ppm", label: "PPM" }, { key: "catering", label: "Catering" },
   { key: "housing", label: "Housing" }, { key: "discharge", label: "Discharges" }, { key: "monthend", label: "Month end" }, { key: "holiday", label: "Holidays" },
+  { key: "event", label: "Events" }, { key: "shift", label: "Shift swaps" },
 ]
+/** Kinds added after people saved their type filter: shown unless switched off later. */
+const NEW_KINDS: CalKind[] = ["event", "shift"]
+const isLead = (role: string) => /Supervisor|Head|Manager|Chef|Leader|Coordinator|Inspector|Officer/i.test(role)
 type View = "day" | "week" | "month" | "agenda"
 type Scope = "mine" | "team" | "all"
 type StatusFilter = "all" | "overdue" | "open" | "done"
@@ -76,21 +88,24 @@ function collect(ctx: Ctx, tasks: Task[], from: Date, to: Date, now: number, req
   const out: CalEv[] = []
   const days: Date[] = []
   for (let d = new Date(from); d < to; d = addDays(d, 1)) days.push(d)
+  // Overdue items from earlier days carry forward to today (all day), like overdue requests, so "My day" and the day list agree.
+  const today0 = new Date(now); today0.setHours(0, 0, 0, 0)
   // Engine tasks: form tasks are checklists, the rest are tasks. Scope: my role → team (my department) → all.
   tasks.filter((t) => t.due && t.status !== "Cancelled").forEach((t) => {
-    const start = new Date(t.due)
+    const status = taskStatus(t, now)
+    const carry = status === "overdue" && new Date(t.due) < today0
+    const start = carry ? today0 : new Date(t.due)
     const tpl = t.formId ? templateById(t.formId) : undefined
     const title = tpl ? checklistTitle(tpl.code, tpl.title, t.formHeader, t.location) : t.title
     const mine = t.role === ctx.role && (!t.assignee || t.assignee === ctx.person)
     out.push({
-      id: `task:${t.id}`, kind: t.formId ? "checklist" : "task", start, end: new Date(start.getTime() + 30 * 60000), allDay: false,
-      title, full: t.title, status: taskStatus(t, now), where: t.location, who: t.assignee || t.role, ref: t.ref, dept: t.dept,
+      id: `task:${t.id}`, kind: t.formId ? "checklist" : "task", start, end: carry ? start : new Date(start.getTime() + 30 * 60000), allDay: carry,
+      title, full: t.title, status, where: t.location, who: t.assignee || t.role, ref: t.ref, dept: t.dept,
       scope: mine ? "mine" : t.dept === ctx.dept ? "team" : "all", open: () => openRecord({ type: "task", id: t.id }), taskId: t.id,
       movable: mine && !taskDone(t.status), repeatKey: `${t.formId || t.title}|${shortArea(t.location)}`,
     })
   })
   // Open work orders and service requests, at their response deadline. Overdue ones carry forward to today (all day).
-  const today0 = new Date(now); today0.setHours(0, 0, 0, 0)
   requests.filter((r) => r.slaDue && ["New", "Assigned", "In Progress", "Reopened"].includes(r.status)).forEach((r) => {
     const due = new Date(r.slaDue), late = due.getTime() < now
     const start = late ? today0 : due
@@ -108,13 +123,17 @@ function collect(ctx: Ctx, tasks: Task[], from: Date, to: Date, now: number, req
     const ops = loadOps()
     ;([["Tasks", "task"], ["Checklist Assignment", "checklist"]] as const).forEach(([mod, kind]) => (ops.records[mod] || []).forEach((r) => {
       if (!r.due || r.unpublished) return
-      const s = new Date(r.due); if (isNaN(s.getTime()) || s < from || s >= to) return
+      const due = new Date(r.due); if (isNaN(due.getTime())) return
       const closed = /closed|completed|approved/i.test(r.status)
+      const late = !closed && !r.reviewFlags?.length && isOverdue(due.toISOString(), false, now)
+      const carry = late && due < today0
+      const s = carry ? today0 : due
+      if (s < from || s >= to) return
       const mine = r.assignee === ctx.person || (r.assignedStaff || []).includes(ctx.person)
       out.push({
-        id: `hk:${r.id}`, kind, start: s, end: new Date(s.getTime() + (r.duration || 30) * 60000), allDay: false,
+        id: `hk:${r.id}`, kind, start: s, end: carry ? s : new Date(s.getTime() + (r.duration || 30) * 60000), allDay: carry,
         title: kind === "checklist" ? [r.code, shortArea(r.location)].filter(Boolean).join(" · ") || r.title : r.title, full: r.title,
-        status: closed ? "done" : r.reviewFlags?.length ? "returned" : isOverdue(s.toISOString(), false, now) ? "overdue" : /progress|pending/i.test(r.status) ? "progress" : s.getTime() - now < 2 * 3600000 ? "soon" : "open",
+        status: closed ? "done" : r.reviewFlags?.length ? "returned" : late ? "overdue" : /progress|pending/i.test(r.status) ? "progress" : s.getTime() - now < 2 * 3600000 ? "soon" : "open",
         where: r.location, who: r.assignee || tr("Not assigned"), dept: "housekeeping", scope: mine ? "mine" : "team",
         open: () => ctx.onNavigate(mod === "Tasks" ? (/Supervisor|Manager|Head|Leader/i.test(ctx.role) ? "Tasks" : "My Tasks") : "Checklist Assignment"), movable: false, repeatKey: kind === "checklist" || r.recurrence ? `${r.code || r.title}|${r.location}` : undefined,
       })
@@ -164,6 +183,32 @@ function collapse(list: CalEv[]): CalEv[] {
     const status = rank.find((r) => g.some((e) => e.status === r)) || "open"
     return { ...first, id: `${first.id}+${g.length}`, count: g.length, status, movable: false }
   })
+}
+
+/** Round 4 items: shift swap requests (at the shift's time) and recurring personal / team events. */
+function extras(ctx: Ctx, swaps: Swap[], series: Series[], from: Date, to: Date, ramadan: boolean, roster: ReturnType<typeof readRoster>): CalEv[] {
+  const out: CalEv[] = []
+  const approver = canApproveSwaps(ctx.role)
+  swaps.forEach((s) => {
+    if (s.status === "Cancelled") return
+    const involved = s.from === ctx.person || s.to === ctx.person
+    if (!involved && !(approver && s.dept === ctx.dept)) return
+    const d = new Date(`${s.date}T00:00:00`)
+    if (d < from || d >= to) return
+    const span = shiftOf({ ...roster, roster: { [s.from]: { [s.date]: s.fromShift } } }, [], s.from, s.date, ramadan)
+    const start = span?.start || d, end = span?.end || d
+    out.push({
+      id: `swap:${s.id}`, kind: "shift", start, end: end.getTime() - start.getTime() > 3 * 3600000 ? new Date(start.getTime() + 3 * 3600000) : end, allDay: !span,
+      title: `${tr("Swap")} · ${tr(s.fromShift)} · ${s.from === ctx.person ? s.to : s.from}`, full: `${tr("Shift swap")} · ${tr(s.fromShift)} · ${s.from} ⇄ ${s.to}`,
+      status: s.status === "Approved" ? "done" : s.status === "Rejected" ? "returned" : "progress", who: `${s.from} ⇄ ${s.to}`, ref: s.ref, dept: ctx.dept,
+      scope: involved ? "mine" : "team", movable: false, swapId: s.id,
+    })
+  })
+  series.filter((s) => seriesVisible(s, ctx.person, ctx.dept)).forEach((s) => occurrences(s, from, to).forEach((o) => out.push({
+    id: `rec:${s.id}:${o.base}`, kind: "event", start: o.start, end: o.end, allDay: false, title: o.title, full: o.title, status: "open",
+    where: o.where || undefined, who: s.owner, dept: s.dept as EngineDept, scope: s.owner === ctx.person ? "mine" : "team", movable: false, seriesId: s.id, base: o.base,
+  })))
+  return out
 }
 
 /* ───────────── Small parts ───────────── */
@@ -226,40 +271,48 @@ function layout(list: CalEv[]) {
   if (cluster.length) flush()
   return placed
 }
-function TimeGrid({ days, events, now, hijriOn, onOpen, onSlot, onDrop, onMore }: {
-  days: Date[]; events: CalEv[]; now: Date; hijriOn: boolean; onOpen: (e: CalEv, el: HTMLElement) => void
+/** A shaded span on a grid column: the viewer's shift (overlay) or a person's shift in person lanes. */
+type Band = { key: string; start: Date; end: Date; label: string; color: string; pending?: boolean; onClick?: () => void }
+/** A grid column: a day (Day / Week) or a resource on one day (person / area lanes). */
+type Col = { key: string; day: Date; head: ReactNode; match: (e: CalEv) => boolean; cls?: string; bands?: Band[] }
+const dayCol = (d: Date, now: Date, hijriOn: boolean, bands?: Band[]): Col => ({
+  key: iso(d), day: d, match: (e) => sameDay(e.start, d), cls: `${isWeekend(d) ? "wk" : ""} ${sameDay(d, now) ? "today" : ""}`, bands,
+  head: <><small>{fmt(d, { weekday: "short" })}</small><strong>{d.getDate()}</strong>{hijriOn && <em>{hijri(d)}</em>}</>,
+})
+function TimeGrid({ cols, events, now, onOpen, onSlot, onDrop, onMore, work, lanes }: {
+  cols: Col[]; events: CalEv[]; now: Date; onOpen: (e: CalEv, el: HTMLElement) => void
   onSlot: (at: Date) => void; onDrop: (id: string, at: Date) => void; onMore: (d: Date) => void
+  /** Ramadan mode: working hours (minutes from midnight); the rest of the day is dimmed. */
+  work?: { start: number; end: number }; lanes?: boolean
 }) {
   const scroller = useRef<HTMLDivElement>(null)
+  const days = cols.map((c) => c.day)
   // Open on the first open item of the visible days, or an hour before now on today, whichever is earlier (07:00 when empty).
   // Land on an hour line with a little room so the top hour label is never cut in half.
   useEffect(() => {
     const el = scroller.current; if (!el) return
     const timed = events.filter((e) => !e.allDay && e.status !== "done" && days.some((d) => sameDay(d, e.start))).map((e) => e.start.getHours())
     const candidates = [...timed, ...(days.some((d) => sameDay(d, now)) ? [now.getHours() - 1] : [])]
-    const hour = Math.max(H0, Math.min(...(candidates.length ? candidates : [7])))
+    const hour = Math.max(H0, Math.min(...(candidates.length ? candidates : [work ? Math.floor(work.start / 60) : 7])))
     el.scrollTop = Math.max(0, (hour - H0) * HOUR - 12)
-  }, [days.length, iso(days[0])])
+  }, [cols.length, cols[0]?.key, iso(days[0] || now)])
   const at = (d: Date, y: number) => { const m = Math.round((y / HOUR) * 4) * 15; const x = new Date(d); x.setHours(H0, 0, 0, 0); x.setMinutes(x.getMinutes() + m); return x }
-  const allDay = (d: Date) => events.filter((e) => e.allDay && sameDay(e.start, d))
-  const maxAll = Math.max(0, ...days.map((d) => allDay(d).length))
+  const allDay = (c: Col) => events.filter((e) => e.allDay && c.match(e))
+  const maxAll = Math.max(0, ...cols.map((c) => allDay(c).length))
+  const y = (d0: Date, t: Date) => Math.min(24, Math.max(0, (t.getTime() - d0.getTime()) / 3600000)) * HOUR
   return (
-    <div className={`cal-grid ${days.length === 1 ? "one" : ""}`} style={{ "--cols": days.length } as React.CSSProperties}>
+    <div className={`cal-grid ${cols.length === 1 ? "one" : ""} ${lanes ? "lanes" : ""}`} style={{ "--cols": cols.length } as React.CSSProperties}>
       <div className="cal-grid-head">
         <span className="cal-gutter" />
-        {days.map((d) => (
-          <div key={iso(d)} className={`cal-colhead ${sameDay(d, now) ? "today" : ""} ${isWeekend(d) ? "wk" : ""}`}>
-            <small>{fmt(d, { weekday: "short" })}</small><strong>{d.getDate()}</strong>{hijriOn && <em>{hijri(d)}</em>}
-          </div>
-        ))}
+        {cols.map((c) => <div key={c.key} className={`cal-colhead ${c.cls || ""}`}>{c.head}</div>)}
       </div>
       {maxAll > 0 && (
         <div className="cal-allday">
           <span className="cal-gutter"><small>{tr("All day")}</small></span>
-          {days.map((d) => { const l = allDay(d); return (
-            <div key={iso(d)} className={isWeekend(d) ? "wk" : ""}>
+          {cols.map((c) => { const l = allDay(c); return (
+            <div key={c.key} className={isWeekend(c.day) ? "wk" : ""}>
               {l.slice(0, 2).map((e) => <Card key={e.id} e={e} compact onOpen={onOpen} />)}
-              {l.length > 2 && <button type="button" className="cal-more" onClick={() => onMore(d)}>+{l.length - 2} {tr("more")}</button>}
+              {l.length > 2 && <button type="button" className="cal-more" onClick={() => onMore(c.day)}>+{l.length - 2} {tr("more")}</button>}
             </div>
           ) })}
         </div>
@@ -267,18 +320,31 @@ function TimeGrid({ days, events, now, hijriOn, onOpen, onSlot, onDrop, onMore }
       <div className="cal-scroll" ref={scroller}>
         <div className="cal-body" style={{ height: (H1 - H0) * HOUR }}>
           <div className="cal-gutter cal-hours">{Array.from({ length: H1 - H0 }, (_, i) => <small key={i} style={{ top: i * HOUR }}>{String(H0 + i).padStart(2, "0")}:00</small>)}</div>
-          {days.map((d) => {
-            const placed = layout(events.filter((e) => !e.allDay && sameDay(e.start, d)))
+          {cols.map((col) => {
+            const d = col.day
+            const d0 = new Date(d); d0.setHours(0, 0, 0, 0)
+            const placed = layout(events.filter((e) => !e.allDay && col.match(e)))
             // Side by side up to `cap` lanes (Week 2, Day 3); beyond that the last slot becomes a "+N" pill.
-            const cap = days.length === 1 ? 3 : 2
+            const cap = cols.length === 1 ? 3 : 2
             const over = (p: { lanes: number }) => p.lanes > cap
             const hidden = placed.filter((p) => over(p) && p.lane >= cap - 1)
             const yOf = (e: CalEv) => Math.max(0, (e.start.getHours() + e.start.getMinutes() / 60 - H0) * HOUR)
             return (
-              <div key={iso(d)} className={`cal-col ${isWeekend(d) ? "wk" : ""} ${sameDay(d, now) ? "today" : ""}`}
+              <div key={col.key} className={`cal-col ${isWeekend(d) ? "wk" : ""} ${sameDay(d, now) ? "today" : ""}`}
                 onClick={(ev) => { if (ev.target === ev.currentTarget) onSlot(at(d, ev.nativeEvent.offsetY)) }}
                 onDragOver={(ev) => { if (ev.dataTransfer.types.includes("text/cal")) { ev.preventDefault(); ev.dataTransfer.dropEffect = "move" } }}
                 onDrop={(ev) => { ev.preventDefault(); const r = ev.currentTarget.getBoundingClientRect(); onDrop(ev.dataTransfer.getData("text/cal"), at(d, ev.clientY - r.top)) }}>
+                {work && <>
+                  <i className="cal-ram-off" style={{ top: 0, height: (work.start / 60) * HOUR }} aria-hidden />
+                  <i className="cal-ram-off" style={{ top: (work.end / 60) * HOUR, height: Math.max(0, 24 - work.end / 60) * HOUR }} aria-hidden />
+                </>}
+                {col.bands?.map((b) => { const top = y(d0, b.start), h = y(d0, b.end) - top; return h > 0 ? (
+                  <div key={b.key} className={`cal-shift ${b.onClick ? "mine" : ""}`} style={{ top, height: h, "--shift": b.color } as React.CSSProperties}>
+                    {b.onClick
+                      ? <button type="button" className="cal-shift-tag" title={b.label} onClick={(ev) => { ev.stopPropagation(); b.onClick!() }}>{b.label}</button>
+                      : <span className="cal-shift-tag">{b.label}</span>}
+                  </div>
+                ) : null })}
                 {placed.filter((p) => !(over(p) && p.lane >= cap - 1)).map(({ e, lane, lanes }) => {
                   const h = Math.max(28, ((e.end.getTime() - e.start.getTime()) / 3600000) * HOUR - 2)
                   const style = lanes > cap
@@ -352,22 +418,25 @@ function Agenda({ date, events, onOpen, onSwipe }: { date: Date; events: CalEv[]
 
 /* ───────────── .ics ───────────── */
 const icsDate = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "")
-function ics(list: CalEv[]) {
+/** Recurring events go out once, as their series (RRULE + EXDATE + edited dates), not as single dates. */
+function ics(list: CalEv[], series: Series[] = []) {
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//KFMC Facility Operations//Calendar//EN"]
-  list.forEach((e) => lines.push("BEGIN:VEVENT", `UID:${e.id}@kfmc-demo`, `DTSTAMP:${icsDate(new Date())}`,
+  const ids = new Set(list.map((e) => e.seriesId).filter(Boolean))
+  series.filter((s) => ids.has(s.id)).forEach((s) => lines.push(...seriesIcs(s)))
+  list.filter((e) => !e.seriesId).forEach((e) => lines.push("BEGIN:VEVENT", `UID:${e.id}@kfmc-demo`, `DTSTAMP:${icsDate(new Date())}`,
     e.allDay ? `DTSTART;VALUE=DATE:${iso(e.start).replace(/-/g, "")}` : `DTSTART:${icsDate(e.start)}`, ...(e.allDay ? [] : [`DTEND:${icsDate(e.end)}`]),
     `SUMMARY:${e.full.replace(/[,;]/g, " ")}`, ...(e.where ? [`LOCATION:${e.where.replace(/[,;]/g, " ")}`] : []), "END:VEVENT"))
   lines.push("END:VCALENDAR")
   const a = document.createElement("a")
   a.href = URL.createObjectURL(new Blob([lines.join("\r\n")], { type: "text/calendar" }))
-  a.download = list.length === 1 ? `${list[0].ref || "event"}.ics` : "kfmc-calendar.ics"
+  a.download = list.length === 1 ? `${list[0].seriesId ? "kfmc-event" : list[0].ref || "event"}.ics` : "kfmc-calendar.ics"
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
 /* ───────────── Defaults per department and role ───────────── */
 function defaults(ctx: Ctx): { view: View; scope: Scope } {
-  const lead = /Supervisor|Head|Manager|Chef|Leader|Coordinator|Inspector|Officer/i.test(ctx.role)
+  const lead = isLead(ctx.role)
   if (ctx.mobile) return { view: "agenda", scope: lead ? "team" : "mine" }
   const exec = /Director|Accountant|Chairperson|Executive/i.test(ctx.role) || ctx.dept === "support"
   if (exec) return { view: "week", scope: "all" }
@@ -387,7 +456,7 @@ export default function CalendarView(ctx: Ctx) {
   const prefKey = `kfmc-cal-${ctx.role}`
   const saved = useMemo(() => { try { return JSON.parse(localStorage.getItem(prefKey) || "{}") } catch { return {} } }, [prefKey])
   const [scope, setScope] = useState<Scope>(saved.scope || def.scope)
-  const [kinds, setKinds] = useState<CalKind[]>(saved.kinds || KINDS.map((k) => k.key))
+  const [kinds, setKinds] = useState<CalKind[]>(() => saved.kinds ? (saved.v === 2 ? saved.kinds : [...new Set([...saved.kinds, ...NEW_KINDS])]) : KINDS.map((k) => k.key))
   const [status, setStatus] = useState<StatusFilter>("all")
   const [deptF, setDeptF] = useState<EngineDept | "all">("all")
   const [repeats, setRepeats] = useState<boolean>(saved.repeats ?? true)
@@ -403,14 +472,36 @@ export default function CalendarView(ctx: Ctx) {
   const [online, setOnline] = useState(navigator.onLine)
   const [tick, setTick] = useState(0)
   const search = useRef<HTMLInputElement>(null)
+  // Round 4 extras: shift overlay, coverage, Ramadan hours, lanes, swaps, recurring events, reminders.
+  const [overlay, setOverlay] = useState<boolean>(saved.overlay ?? false)
+  const [coverOn, setCoverOn] = useState<boolean>(saved.coverage ?? false)
+  const [ram, setRam] = useState(loadRamadan)
+  const [laneQ, setLane] = useTabParam(["time", "people", "areas"] as const, "time", "lane")
+  const [swapFor, setSwapFor] = useState<ShiftSpan | null>(null)
+  const [evEdit, setEvEdit] = useState<{ value: Series; mode: EventMode; base?: string } | null>(null)
+  const [choice, setChoice] = useState<{ action: "edit" | "delete"; e: CalEv } | null>(null)
+  const [notices, setNotices] = useState<DueReminder[]>([])
+  const [custom, setCustom] = useState(loadCoverageReq)
+  const lead = isLead(ctx.role)
 
-  useEffect(() => { localStorage.setItem(prefKey, JSON.stringify({ scope, kinds, repeats, hijri: hijriOn, heat })) }, [prefKey, scope, kinds, repeats, hijriOn, heat])
+  useEffect(() => { localStorage.setItem(prefKey, JSON.stringify({ v: 2, scope, kinds, repeats, hijri: hijriOn, heat, overlay, coverage: coverOn })) }, [prefKey, scope, kinds, repeats, hijriOn, heat, overlay, coverOn])
   useEffect(() => {
-    const i = setInterval(() => setNow(new Date()), 60000)
+    const i = setInterval(() => setNow(new Date()), 30000)
     const st = () => setTick((n) => n + 1), on = () => setOnline(navigator.onLine)
-    window.addEventListener("storage", st); window.addEventListener("online", on); window.addEventListener("offline", on)
-    return () => { clearInterval(i); window.removeEventListener("storage", st); window.removeEventListener("online", on); window.removeEventListener("offline", on) }
+    window.addEventListener("storage", st); window.addEventListener("kfmc-cal", st); window.addEventListener("online", on); window.addEventListener("offline", on)
+    return () => { clearInterval(i); window.removeEventListener("storage", st); window.removeEventListener("kfmc-cal", st); window.removeEventListener("online", on); window.removeEventListener("offline", on) }
   }, [])
+  const swaps = useMemo(loadSwaps, [tick])
+  const series = useMemo(loadSeries, [tick])
+  const roster = useMemo(readRoster, [tick])
+  const reminders = useMemo(() => loadReminders().set, [tick])
+  // Reminders: when the demo clock passes a reminder time while the app is open, show a notice (once).
+  useEffect(() => {
+    const due = takeDueReminders(now.getTime(), series, ctx.person, ctx.dept)
+    if (!due.length) return
+    setNotices((n) => [...due, ...n].slice(0, 4))
+    ctx.onToast(`${tr("Reminder")} · ${due[0].title} · ${hm(due[0].at)}`)
+  }, [now.getTime(), series, ctx.person])
 
   // Visible range (Month and Agenda need more days than Week).
   const [from, to] = useMemo(() => {
@@ -419,7 +510,17 @@ export default function CalendarView(ctx: Ctx) {
     if (view === "month") { const s = startOfWeek(new Date(date.getFullYear(), date.getMonth(), 1)); return [s, addDays(s, 42)] }
     return [date, addDays(date, 30)]
   }, [view, dateQ])
-  const all = useMemo(() => collect(ctx, engine.tasks, addDays(from, -1), addDays(to, 1), now.getTime(), engine.requests), [engine, ctx.role, ctx.dept, ctx.person, from.getTime(), to.getTime(), now.getTime(), tick])
+  const all = useMemo(() => [...collect(ctx, engine.tasks, addDays(from, -1), addDays(to, 1), now.getTime(), engine.requests), ...extras(ctx, swaps, series, addDays(from, -1), addDays(to, 1), ram.on, roster)],
+    [engine, ctx.role, ctx.dept, ctx.person, from.getTime(), to.getTime(), now.getTime(), tick, ram.on])
+  const ramadanSuggest = useMemo(() => !ram.on && !ram.dismissed.includes(hijriYear(date)) && Array.from({ length: Math.round((to.getTime() - from.getTime()) / 86400000) }, (_, i) => addDays(from, i)).some(isRamadan), [ram, from.getTime(), to.getTime()])
+  const setRamadan = (on: boolean, dismiss = false) => { const next = { ...ram, on, dismissed: dismiss ? [...new Set([...ram.dismissed, hijriYear(date)])] : ram.dismissed }; setRam(next); saveRamadan(next) }
+  const hasRoster = !!roster.roster[ctx.person]
+  // The viewer's own shift(s), shaded on the Day / Week grid. Future ones open the swap request.
+  const myBands = (d: Date): Band[] => !overlay ? [] : spansOn(roster, swaps, ctx.person, d, ram.on).map((s) => ({
+    key: `${s.day}-${s.title}`, start: s.start, end: s.end, color: s.color, pending: s.pending,
+    label: `${tr("My shift")} · ${tr(s.title)} ${hm(s.start)}–${hm(s.end)}${s.swapped ? ` · ${tr("Swapped")}` : ""}`,
+    onClick: () => (s.start.getTime() > now.getTime() ? setSwapFor(s) : ctx.onToast(tr("Only upcoming shifts can be swapped."))),
+  }))
   const inScope = all.filter((e) => (scope === "mine" ? e.scope === "mine" : scope === "team" ? e.scope !== "all" : true) && (deptF === "all" || e.dept === deptF))
   const qq = q.trim().toLowerCase()
   const shown = inScope.filter((e) => kinds.includes(e.kind) && (status === "all" || (status === "overdue" ? e.status === "overdue" : status === "done" ? e.status === "done" : e.status !== "done"))
@@ -427,7 +528,8 @@ export default function CalendarView(ctx: Ctx) {
   const list = repeats ? collapse(shown) : shown
   const today = new Date()
   const todays = inScope.filter((e) => sameDay(e.start, today) && e.kind !== "holiday")
-  const brief = { overdue: inScope.filter((e) => e.status === "overdue").length, soon: todays.filter((e) => e.status === "soon").length, done: todays.filter((e) => e.status === "done").length, total: todays.length,
+  const overdueNow = todays.filter((e) => e.status === "overdue")
+  const brief = { overdue: overdueNow.length, soon: todays.filter((e) => e.status === "soon").length, done: todays.filter((e) => e.status === "done").length, total: todays.length,
     next: todays.filter((e) => !e.allDay && e.status !== "done" && e.start >= now).sort((a, b) => a.start.getTime() - b.start.getTime())[0] }
 
   const step = (n: number) => setDate(view === "day" ? addDays(date, n) : view === "week" ? addDays(date, 7 * n) : view === "month" ? new Date(date.getFullYear(), date.getMonth() + n, 1) : addDays(date, 7 * n))
@@ -439,7 +541,7 @@ export default function CalendarView(ctx: Ctx) {
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       const t = ev.target as HTMLElement
-      if (ev.key === "Escape") { setPop(null); setMenu(false); setMove(null); setDraft(null); return }
+      if (ev.key === "Escape") { setPop(null); setMenu(false); setMove(null); setDraft(null); setSwapFor(null); setEvEdit(null); setChoice(null); return }
       if (ev.metaKey || ev.ctrlKey || ev.altKey || /INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable) return
       if (t.closest?.('[role="tablist"]') && /Arrow/.test(ev.key)) return
       const rtl = getLang() === "ar"
@@ -484,13 +586,80 @@ export default function CalendarView(ctx: Ctx) {
   const days = view === "day" ? [date] : Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(date), i))
   const depts = [...new Set(all.map((e) => e.dept))]
 
+  /* Round 4 actions */
+  const swapOf = (e: CalEv) => swaps.find((s) => s.id === e.swapId)
+  const decide = (e: CalEv, status: "Approved" | "Rejected" | "Cancelled") => {
+    const s = swapOf(e); if (!s) return
+    decideSwap(s.id, status, actor)
+    ctx.onToast(tr({ Approved: "Swap approved", Rejected: "Swap rejected", Cancelled: "Swap request cancelled" }[status])); setPop(null)
+  }
+  const newSeries = (at: Date, title = "", where = ""): Series => ({
+    id: newSeriesId(), title, where, visibility: "personal", owner: ctx.person, ownerRole: ctx.role, dept: ctx.dept,
+    startDate: iso(at), time: hm(at), mins: 60, freq: "none", weekdays: [], ends: "never", reminder: "none", exceptions: {}, createdAt: new Date().toISOString(),
+  })
+  const seriesOf = (e: CalEv) => series.find((s) => s.id === e.seriesId)
+  const saveEvent = () => {
+    if (!evEdit) return
+    const v = { ...evEdit.value, title: evEdit.value.title.trim(), where: evEdit.value.where.trim() }
+    if (evEdit.mode === "occurrence" && evEdit.base) {
+      const cur = seriesOf({ seriesId: v.id } as CalEv); if (!cur) return
+      const o = { ...(cur.exceptions[evEdit.base] || {}) }
+      if (v.title !== cur.title) o.title = v.title; else delete o.title
+      if (v.where !== cur.where) o.where = v.where; else delete o.where
+      if (v.startDate !== evEdit.base) o.date = v.startDate; else delete o.date
+      if (v.time !== cur.time) o.time = v.time; else delete o.time
+      if (v.mins !== cur.mins) o.mins = v.mins; else delete o.mins
+      saveSeries({ ...cur, exceptions: { ...cur.exceptions, [evEdit.base]: o } })
+    } else saveSeries(v)
+    ctx.onToast(tr(evEdit.mode === "new" ? "Event added" : "Event updated")); setEvEdit(null); setPop(null)
+  }
+  const pickSeries = (which: "one" | "all") => {
+    if (!choice) return
+    const s = seriesOf(choice.e); const base = choice.e.base
+    if (!s || !base) { setChoice(null); return }
+    if (choice.action === "delete") {
+      if (which === "all") deleteSeries(s.id)
+      else saveSeries({ ...s, exceptions: { ...s.exceptions, [base]: { ...(s.exceptions[base] || {}), deleted: true } } })
+      ctx.onToast(tr(which === "all" ? "Series deleted" : "Event deleted"))
+    } else if (which === "all") setEvEdit({ value: s, mode: "series" })
+    else setEvEdit({ value: { ...s, title: choice.e.title, where: choice.e.where || "", startDate: iso(choice.e.start), time: hm(choice.e.start), mins: Math.round((choice.e.end.getTime() - choice.e.start.getTime()) / 60000) }, mode: "occurrence", base })
+    setChoice(null); setPop(null)
+  }
+  const editEvent = (e: CalEv) => { const s = seriesOf(e); if (!s) return; if (s.freq === "none") { setEvEdit({ value: s, mode: "series" }); setPop(null) } else setChoice({ action: "edit", e }) }
+  const removeEvent = (e: CalEv) => { const s = seriesOf(e); if (!s) return; if (s.freq === "none") { deleteSeries(s.id); ctx.onToast(tr("Event deleted")); setPop(null) } else setChoice({ action: "delete", e }) }
+  const leadOf = (e: CalEv): ReminderLead => reminders[e.id]?.lead ?? (e.seriesId ? seriesOf(e)?.reminder || "none" : "none")
+  const remindable = (e: CalEv) => !e.allDay && !e.count && e.status !== "done" && e.kind !== "holiday"
+  const pendingSwaps = swaps.filter((s) => s.status === "Pending" && s.dept === ctx.dept && s.from !== ctx.person && s.to !== ctx.person)
+  const openSwap = (s: Swap) => {
+    const e = all.find((x) => x.swapId === s.id)
+    if (e) { setMenu(false); setPop({ e, x: 300, y: 120 }) } else { setDate(new Date(`${s.date}T00:00:00`)); setView("day") }
+  }
+  const dayCols = days.map((d) => dayCol(d, now, hijriOn, myBands(d)))
+  // Day view grouped by person or area (lanes). The busiest 11 get a column; the rest share "Other".
+  const laneCols = (): Col[] => {
+    const todays = list.filter((e) => sameDay(e.start, date))
+    const keyOf = (e: CalEv) => (laneQ === "people" ? e.who || "Not assigned" : shortArea(e.where) || "No area")
+    const groups = new Map<string, number>()
+    todays.forEach((e) => groups.set(keyOf(e), (groups.get(keyOf(e)) || 0) + 1))
+    const keys = [...groups.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k)
+    const top = keys.length > 12 ? keys.slice(0, 11) : keys
+    const other = keys.length > 12 ? new Set(keys.slice(11)) : null
+    const cols: Col[] = top.map((k) => ({
+      key: k, day: date, match: (e) => sameDay(e.start, date) && keyOf(e) === k, cls: laneQ === "people" && k === ctx.person ? "today" : "",
+      head: <span className="cal-lane-head" title={tr(k)}>{laneQ === "people" ? <Icon name="user" size={13} /> : <Icon name="building" size={13} />}<b>{tr(k)}</b><small>{groups.get(k)}</small></span>,
+      bands: laneQ === "people" && roster.roster[k] ? spansOn(roster, swaps, k, date, ram.on).map((s) => ({ key: s.title + s.day, start: s.start, end: s.end, color: s.color, label: `${tr(s.title)} ${hm(s.start)}–${hm(s.end)}` })) : undefined,
+    }))
+    if (other) cols.push({ key: "__other", day: date, match: (e) => sameDay(e.start, date) && other.has(keyOf(e)), head: <span className="cal-lane-head"><b>{tr("Other")}</b><small>{other.size}</small></span> })
+    return cols
+  }
+
   const railEl: ReactNode = (
     <aside className="cal-rail" aria-label={tr("Calendar filters")}>
       <section className="cal-brief" aria-label={tr("My day")}>
         <h3>{tr("My day")}</h3>
         <p>{brief.total ? `${brief.total} ${tr("today")} · ${brief.done} ${tr("done")}` : tr("Nothing due today.")}</p>
         <div className="cal-brief-row">
-          <button type="button" className={`bad ${status === "overdue" ? "on" : ""}`} onClick={() => setStatus(status === "overdue" ? "all" : "overdue")}><b>{brief.overdue}</b>{tr("Overdue")}</button>
+          <button type="button" className={`bad ${status === "overdue" ? "on" : ""}`} onClick={() => { setStatus(status === "overdue" ? "all" : "overdue"); setDate(new Date()); setView("day") }}><b>{brief.overdue}</b>{tr("Overdue")}</button>
           <button type="button" className="warn" onClick={() => { setDate(new Date()); setView("day") }}><b>{brief.soon}</b>{tr("Due soon")}</button>
         </div>
         {brief.next && <button type="button" className="cal-next" onClick={(ev) => openPop(brief.next!, ev.currentTarget)}><small>{tr("Next")} · {hm(brief.next.start)}</small><span>{brief.next.title}</span></button>}
@@ -515,6 +684,16 @@ export default function CalendarView(ctx: Ctx) {
         <h3>{tr("Status")}</h3>
         <div className="forms-filter cal-chips">{(["all", "overdue", "open", "done"] as const).map((s) => <button key={s} type="button" className={status === s ? "active" : ""} onClick={() => setStatus(s)}>{tr({ all: "All", overdue: "Overdue", open: "Open", done: "Done" }[s])}</button>)}</div>
       </section>
+      {canApproveSwaps(ctx.role) && (
+        <section className="cal-filter cal-swaps" aria-label={tr("Shift swaps")}>
+          <h3>{tr("Shift swaps")} {pendingSwaps.length > 0 && <b className="ui-tab-count">{pendingSwaps.length}</b>}</h3>
+          {pendingSwaps.length ? pendingSwaps.slice(0, 4).map((s) => (
+            <button key={s.id} type="button" className="cal-next" onClick={() => openSwap(s)}>
+              <small>{fmt(new Date(`${s.date}T00:00:00`), { weekday: "short", day: "numeric", month: "short" })} · {tr(s.fromShift)}</small><span>{s.from} ⇄ {s.to}</span>
+            </button>
+          )) : <p className="cal-xmeta">{tr("No swap requests waiting.")}</p>}
+        </section>
+      )}
       <section className="cal-filter cal-switches">
         <label><input type="checkbox" checked={repeats} onChange={(e) => setRepeats(e.target.checked)} /> {tr("Collapse repeats")}</label>
         <label><input type="checkbox" checked={hijriOn} onChange={(e) => setHijri(e.target.checked)} /> {tr("Show Hijri dates")}</label>
@@ -537,7 +716,7 @@ export default function CalendarView(ctx: Ctx) {
         <div className="cal-tools">
           <span className="forms-search cal-search"><Icon name="search" size={15} /><input ref={search} value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("Search calendar")} aria-label={tr("Search calendar")} /><kbd>/</kbd></span>
           <Tabs variant="segmented" label="Calendar view" value={view} onChange={(v) => setView(v)} items={ctx.mobile ? [["day", "Day"], ["agenda", "Agenda"], ["month", "Month"]] : [["day", "Day"], ["week", "Week"], ["month", "Month"], ["agenda", "Agenda"]]} />
-          {!ctx.mobile && <button type="button" className="ui-icon-btn" aria-label={tr("Download .ics")} title={tr("Download .ics")} onClick={() => ics(list.filter((e) => e.start >= from && e.start < to))}><Icon name="calendar" size={16} /></button>}
+          {!ctx.mobile && <button type="button" className="ui-icon-btn" aria-label={tr("Download .ics")} title={tr("Download .ics")} onClick={() => ics(list.filter((e) => e.start >= from && e.start < to), series)}><Icon name="calendar" size={16} /></button>}
           {!ctx.mobile && <button type="button" className="ui-icon-btn" aria-label={tr("Print / PDF")} title={tr("Print / PDF")} onClick={() => window.print()}><Icon name="report" size={16} /></button>}
         </div>
       </header>
@@ -551,17 +730,46 @@ export default function CalendarView(ctx: Ctx) {
           ))}
         </div>
       )}
+      {notices.length > 0 && (
+        <div className="cal-notices" role="status" aria-live="polite">
+          {notices.map((n) => (
+            <p key={n.key} className="cal-xnote cal-notice">
+              <Icon name="bell" size={14} />
+              <span><b>{tr("Reminder")}</b> · {n.title} · {fmt(n.at, { weekday: "short", day: "numeric", month: "short" })} {hm(n.at)}</span>
+              <button type="button" className="ui-icon-btn" aria-label={tr("Dismiss")} onClick={() => setNotices(notices.filter((x) => x.key !== n.key))}><Icon name="close" size={14} /></button>
+            </p>
+          ))}
+        </div>
+      )}
+      <RamadanBanner on={ram.on} suggest={ramadanSuggest} onTurnOn={() => setRamadan(true)} onTurnOff={() => setRamadan(false)} onDismiss={() => setRamadan(false, true)} />
       <div className="cal-layout">
         {rail && !ctx.mobile && railEl}
         <div className="cal-main">
           {(view === "week" || view === "day") && (
+            <div className="cal-xbar">
+              {view === "day" && <Tabs variant="segmented" label="Day layout" value={laneQ} onChange={setLane} items={[["time", "Time"], ["people", "By person"], ["areas", "By area"]]} />}
+              <div className="forms-filter cal-chips" role="group" aria-label={tr("Calendar layers")}>
+                <button type="button" aria-pressed={overlay} className={overlay ? "active" : ""} onClick={() => setOverlay(!overlay)}><Icon name="clock" size={14} /> {tr("My shift")}</button>
+                <button type="button" aria-pressed={ram.on} className={ram.on ? "active" : ""} onClick={() => setRamadan(!ram.on)}><Icon name="sparkles" size={14} /> {tr("Ramadan hours")}</button>
+                {lead && view === "day" && <button type="button" aria-pressed={coverOn} className={coverOn ? "active" : ""} onClick={() => setCoverOn(!coverOn)}><Icon name="people" size={14} /> {tr("Coverage")}</button>}
+              </div>
+            </div>
+          )}
+          {(view === "week" || view === "day") && overlay && (!hasRoster ? <p className="cal-xnote">{tr("You have no shifts on the roster.")}</p> : !dayCols.some((c) => c.bands?.length) && <p className="cal-xnote">{tr(view === "day" ? "You are off on this day." : "You are off on these days.")}</p>)}
+          {view === "day" && lead && coverOn && <CoverageRow data={roster} swaps={swaps} day={date} ramadan={ram.on} custom={custom} onCustom={(v) => { setCustom(v); persistCoverage(v) }} />}
+          {(view === "week" || view === "day") && (
             <div className={view === "day" ? "cal-dayview" : ""}>
-              <TimeGrid days={days} events={list} now={now} hijriOn={hijriOn} onOpen={openPop} onSlot={onSlot} onDrop={onDrop} onMore={(d) => { setDate(d); setView(view === "day" ? "agenda" : "day") }} />
+              {view === "day" && laneQ !== "time"
+                ? (() => { const cols = laneCols(); return cols.length
+                    ? <div className="cal-lanes"><TimeGrid lanes cols={cols} events={list} now={now} work={ram.on ? { start: toMin(RAMADAN_DAY.start), end: toMin(RAMADAN_DAY.end) } : undefined} onOpen={openPop} onSlot={onSlot} onDrop={onDrop} onMore={() => setView("agenda")} /></div>
+                    : <p className="cal-empty cal-grid">{tr("Nothing on this day.")}</p> })()
+                : <TimeGrid cols={dayCols} events={list} now={now} work={ram.on ? { start: toMin(RAMADAN_DAY.start), end: toMin(RAMADAN_DAY.end) } : undefined} onOpen={openPop} onSlot={onSlot} onDrop={onDrop} onMore={(d) => { setDate(d); setView(view === "day" ? "agenda" : "day") }} />}
               {view === "day" && (
                 <aside className="cal-daylist" aria-label={tr("Day list")}>
                   {([["Overdue", (e: CalEv) => e.status === "overdue"], ["Now", (e: CalEv) => e.status !== "done" && e.status !== "overdue" && Math.abs(e.start.getTime() - now.getTime()) < 3600000],
                     ["Later", (e: CalEv) => e.status !== "done" && e.status !== "overdue" && e.start.getTime() - now.getTime() >= 3600000], ["Done", (e: CalEv) => e.status === "done"]] as [string, (e: CalEv) => boolean][]).map(([h, f]) => {
-                    const l = list.filter((e) => sameDay(e.start, date) && f(e)).sort((a, b) => a.start.getTime() - b.start.getTime())
+                    // Today's Overdue section is exactly the "My day" Overdue count (repeats not collapsed, same scope).
+                    const l = (h === "Overdue" && sameDay(date, today) ? overdueNow : list.filter((e) => sameDay(e.start, date) && f(e))).sort((a, b) => a.start.getTime() - b.start.getTime())
                     return l.length ? <section key={h}><h3>{tr(h)} <small>{l.length}</small></h3>{l.map((e) => <Card key={e.id} e={e} onOpen={openPop} />)}</section> : null
                   })}
                   {!list.some((e) => sameDay(e.start, date)) && <p className="cal-empty">{tr("Nothing on this day.")}</p>}
@@ -588,7 +796,7 @@ export default function CalendarView(ctx: Ctx) {
               {menu && (
                 <div className="cal-menu" role="menu">
                   <button type="button" role="menuitem" onClick={() => copyLink(pop.e)}>{tr("Copy link")}</button>
-                  <button type="button" role="menuitem" onClick={() => { ics([pop.e]); setMenu(false) }}>{tr("Download .ics")}</button>
+                  <button type="button" role="menuitem" onClick={() => { ics([pop.e], series); setMenu(false) }}>{tr("Download .ics")}</button>
                 </div>
               )}
             </header>
@@ -597,14 +805,33 @@ export default function CalendarView(ctx: Ctx) {
               <dt>{tr("When")}</dt><dd>{fmt(pop.e.start, { weekday: "short", day: "numeric", month: "short" })}{pop.e.allDay ? ` · ${tr("All day")}` : ` · ${hm(pop.e.start)}`}</dd>
               {pop.e.where && <><dt>{tr("Where")}</dt><dd>{pop.e.where}</dd></>}
               {pop.e.who && <><dt>{tr("Who")}</dt><dd>{tr(pop.e.who)}</dd></>}
-              <dt>{tr("Status")}</dt><dd className={`cal-st s-${pop.e.status}`}><StatusIcon s={pop.e.status} /> {statusText(pop.e.status)}</dd>
+              {pop.e.swapId
+                ? (() => { const s = swapOf(pop.e); return s ? <>
+                    <dt>{tr("Status")}</dt><dd className={`cal-st s-${pop.e.status}`}><StatusIcon s={pop.e.status} /> {tr(s.status)}</dd>
+                    <dt>{tr("Swap")}</dt><dd>{tr(s.fromShift)} ⇄ {tr(s.toShift)}</dd>
+                    {s.note && <><dt>{tr("Note")}</dt><dd>{s.note}</dd></>}
+                    <dt>{tr("History")}</dt><dd><ul className="cal-audit">{s.audit.map((a, i) => <li key={i}><b>{tr(a.action)}</b> · {a.by} · {fmt(new Date(a.at), { day: "numeric", month: "short" })} {hm(new Date(a.at))}{a.note ? ` · ${a.note}` : ""}</li>)}</ul></dd>
+                  </> : null })()
+                : !pop.e.seriesId && <><dt>{tr("Status")}</dt><dd className={`cal-st s-${pop.e.status}`}><StatusIcon s={pop.e.status} /> {statusText(pop.e.status)}</dd></>}
+              {pop.e.seriesId && (() => { const s = seriesOf(pop.e); return s ? <>
+                <dt>{tr("Repeat")}</dt><dd>{tr({ none: "Does not repeat", daily: "Daily", weekly: "Weekly", monthly: "Monthly" }[s.freq])}{s.visibility === "team" ? ` · ${tr("My team")}` : ""}</dd>
+              </> : null })()}
+              {remindable(pop.e) && <><dt><label htmlFor="cal-rem">{tr("Reminder")}</label></dt><dd><ReminderSelect id="cal-rem" value={leadOf(pop.e)} onChange={(r) => { setReminder(pop.e.id, r, pop.e.start, pop.e.title); ctx.onToast(tr(r === "none" ? "Reminder off" : "Reminder set")) }} /></dd></>}
             </dl>
             <footer>
               {pop.e.open && <button type="button" className="ops-primary" onClick={() => { const o = pop.e.open!; setPop(null); o() }}>{tr("Open")}</button>}
               {pop.e.movable && pop.e.status !== "progress" && <button type="button" onClick={() => start(pop.e)}>{tr("Start")}</button>}
               {pop.e.movable && <button type="button" onClick={() => markDone(pop.e)}>{tr("Mark done")}</button>}
               {pop.e.movable && <button type="button" onClick={() => setMove({ e: pop.e, to: pop.e.start, reason: "" })}>{tr("Reschedule")}</button>}
+              {(() => { const s = pop.e.swapId ? swapOf(pop.e) : undefined; if (!s || s.status !== "Pending") return null
+                const mine = s.from === ctx.person || s.to === ctx.person
+                return <>
+                  {canApproveSwaps(ctx.role) && !mine && s.dept === ctx.dept && <><button type="button" className="ops-primary" onClick={() => decide(pop.e, "Approved")}>{tr("Approve")}</button><button type="button" onClick={() => decide(pop.e, "Rejected")}>{tr("Reject")}</button></>}
+                  {s.from === ctx.person && <button type="button" onClick={() => decide(pop.e, "Cancelled")}>{tr("Cancel request")}</button>}
+                </> })()}
+              {pop.e.seriesId && seriesOf(pop.e)?.owner === ctx.person && <><button type="button" className="ops-primary" onClick={() => editEvent(pop.e)}>{tr("Edit")}</button><button type="button" onClick={() => removeEvent(pop.e)}>{tr("Delete")}</button></>}
             </footer>
+            {pop.e.swapId && swapOf(pop.e)?.status === "Pending" && !canApproveSwaps(ctx.role) && <p className="ops-muted cal-lock"><Icon name="shield" size={13} /> {tr("A supervisor approves or rejects swap requests.")}</p>}
             {!pop.e.movable && pop.e.taskId && !pop.e.count && pop.e.status !== "done" && <p className="ops-muted cal-lock"><Icon name="shield" size={13} /> {tr("Only the task owner can reschedule it.")}</p>}
           </section>
         </div>
@@ -626,6 +853,7 @@ export default function CalendarView(ctx: Ctx) {
         <div className="ops-modal-backdrop" onClick={() => setDraft(null)}>
           <section role="dialog" aria-label={tr("New task")} className="ops-modal cal-dialog" onClick={(ev) => ev.stopPropagation()}>
             <h3>{tr("New task")}</h3>
+            <Tabs variant="segmented" label="Item type" value="task" onChange={(k) => { if (k === "event") { setEvEdit({ value: newSeries(draft.at, draft.title, draft.where), mode: "new" }); setDraft(null) } }} items={[["task", "Task"], ["event", "Event"]]} />
             <label>{tr("Title")}<input autoFocus value={draft.title} onChange={(ev) => setDraft({ ...draft, title: ev.target.value })} placeholder={tr("For example: Clean spill in corridor B")} /></label>
             <label>{tr("Where")}<input value={draft.where} onChange={(ev) => setDraft({ ...draft, where: ev.target.value })} /></label>
             <label>{tr("Due")}<input type="datetime-local" value={`${iso(draft.at)}T${hm(draft.at)}`} onChange={(ev) => ev.target.value && setDraft({ ...draft, at: new Date(ev.target.value) })} /></label>
@@ -633,6 +861,12 @@ export default function CalendarView(ctx: Ctx) {
           </section>
         </div>
       )}
+
+      {swapFor && <SwapDialog shift={swapFor} data={roster} swaps={swaps} actor={{ person: ctx.person, role: ctx.role, dept: ctx.dept }} onClose={() => setSwapFor(null)}
+        onDone={(s) => { setSwapFor(null); ctx.onToast(`${tr("Swap request sent")} · ${s.ref}`) }} />}
+      {evEdit && <EventDialog value={evEdit.value} mode={evEdit.mode} canTeam={lead} onChange={(value) => setEvEdit({ ...evEdit, value })} onSave={saveEvent} onClose={() => setEvEdit(null)}
+        onAsTask={() => { setDraft({ at: new Date(`${evEdit.value.startDate}T${evEdit.value.time}`), title: evEdit.value.title, where: evEdit.value.where }); setEvEdit(null) }} />}
+      {choice && <SeriesChoice action={choice.action} onPick={pickSeries} onClose={() => setChoice(null)} />}
     </div>
   )
 }

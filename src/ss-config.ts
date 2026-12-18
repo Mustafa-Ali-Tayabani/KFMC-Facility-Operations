@@ -20,15 +20,52 @@ export type SSConfig = {
 }
 const KEY = "kfmc-ss-config"
 export const defaultSSConfig: SSConfig = { demoMode: true, qualityOfficer: true, contractAdmin: true, vatBase: "fines-before-vat", ncDays: 3, maintenanceThreshold: 20000, lowRiskAmount: 2000, execWaiverThreshold: 10000 }
-export function ssConfig(): SSConfig {
+/** The stored switches and the values in force before any effective-dated version (the baseline). */
+export function ssBaseConfig(): SSConfig {
   try {
     return { ...defaultSSConfig, ...JSON.parse(localStorage.getItem(KEY) || "{}") }
   } catch {
     return defaultSSConfig
   }
 }
+/** Settings in force today: the switches, plus each effective-dated value as of today. */
+export function ssConfig(): SSConfig {
+  const base = ssBaseConfig()
+  const day = new Date().toISOString().slice(0, 10)
+  const out = { ...base } as Record<string, unknown>
+  SETTING_KEYS.forEach((k) => (out[k] = settingOn(k, day, base).value))
+  return out as SSConfig
+}
+
+/* ───────────── Effective-dated settings ───────────── */
+/** Settings that change with an effective date. Every change is a new version (written by ss-r4-settings, audited). */
+export type SettingKey = "vatBase" | "ncDays" | "maintenanceThreshold" | "lowRiskAmount" | "execWaiverThreshold"
+export const SETTING_KEYS: SettingKey[] = ["vatBase", "ncDays", "maintenanceThreshold", "lowRiskAmount", "execWaiverThreshold"]
+/** Settings that change an amount paid: a version Pending KFMC confirmation is shown but never applied. */
+export const MONEY_SETTINGS: SettingKey[] = ["vatBase"]
+export type SettingVersion = { id: string; key: SettingKey; value: string | number; effectiveFrom: string; status: "Confirmed" | "Pending"; by: string; role: string; at: string; reason: string; confirmed?: { by: string; role: string; at: string } }
+export const SETTINGS_KEY = "kfmc-ss-settings-v1"
+export function settingVersions(): SettingVersion[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "[]")
+    return Array.isArray(v) ? v : []
+  } catch {
+    return []
+  }
+}
+/**
+ * The value in force on a date: the latest version with effectiveFrom on or before it (for money
+ * settings, the latest Confirmed one). Without a version, the baseline value applies.
+ */
+export function settingOn<K extends SettingKey>(key: K, date: string, base: SSConfig = ssBaseConfig()): { value: SSConfig[K]; version?: SettingVersion; pendingLater?: SettingVersion } {
+  const all = settingVersions().filter((v) => v.key === key && v.effectiveFrom <= date).sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom) || a.at.localeCompare(b.at))
+  const usable = MONEY_SETTINGS.includes(key) ? all.filter((v) => v.status === "Confirmed") : all
+  const version = usable[usable.length - 1]
+  const latest = all[all.length - 1]
+  return { value: (version ? version.value : base[key]) as SSConfig[K], version, pendingLater: latest && latest !== version ? latest : undefined }
+}
 export function setSSConfig(patch: Partial<SSConfig>, reload = true) {
-  localStorage.setItem(KEY, JSON.stringify({ ...ssConfig(), ...patch }))
+  localStorage.setItem(KEY, JSON.stringify({ ...ssBaseConfig(), ...patch }))
   if (reload) window.location.reload()
 }
 export const demoMode = () => ssConfig().demoMode

@@ -22,6 +22,9 @@ import { KpiCard, StatusBadge, fmtDate, PendingBadge } from "./ui"
 const regLabel = (code: string) => ({ COMP: "Completed", CAN: "Cancelled" } as Record<string, string>)[code] || code
 import ChartCard from "./ui/Charts"
 import { isAr, t as tr } from "./i18n"
+import { M, gm, isActive, um, unitNamed } from "./housing-master"
+import { NameText, CodeName, nm, groupNamed, hierarchy, buildingOfUnit, floorOfUnit } from "./housing-r4-names"
+import { HierarchyOccupancy, BuildingSummary } from "./housing-r4-daily"
 import {
   AnswerQuery, AuditTable, CheckoutFields, DocsSection, ErrorLine, InspectionGrid, InspectionReport, MakeReadyFields, MetersKeys, PanelShell, PhotoInput, PrintButton, blankItems, day, daysSince, hrTone, printDocs, stamp, useApply,
 } from "./HousingExtras"
@@ -75,15 +78,17 @@ export function HousingDashboard({ db, role, onNavigate, onOpenRequest }: { db: 
   const outs = db.movements.filter((v) => v.date.startsWith(m0) && (v.type === "Live-Out" || v.type === "Exit")).length
   const occPrev = Math.max(0, b.occupied - ins + outs)
   const openPrev = db.requests.filter((r) => r.createdAt.slice(0, 7) < m0 && (r.status === "In progress" || (r.log[r.log.length - 1]?.at || "").slice(0, 7) >= m0)).length
-  const groupRows = db.groups.map((g) => {
-    const units = db.units.filter((u) => u.group === g.id && isLive(u))
+  // Active groups and active units only, labelled with the hierarchy code (G38) and name.
+  const liveGroups = db.groups.filter((g) => isActive(gm(g)))
+  const groupRows = liveGroups.map((g) => {
+    const units = db.units.filter((u) => u.group === g.id && isLive(u) && isActive(um(u)))
     const vacant = units.filter((u) => u.status === "Vacant")
     const old = vacant.filter((u) => u.since && Date.now() - new Date(u.since).getTime() > 30 * 86400e3).length
     return { g, occupied: units.filter((u) => u.status === "Occupied").length, vacant: vacant.length, old }
   })
   const sorted = [...groupRows].sort((a, z) => z.occupied - a.occupied)
-  const byGroup = [...sorted.slice(0, 4).map((r) => ({ x: r.g.code, Units: r.occupied })), ...(sorted.length > 4 ? [{ x: "Other groups", Units: sorted.slice(4).reduce((n, r) => n + r.occupied, 0) }] : [])]
-  const ageing = [...groupRows].filter((r) => r.vacant).sort((a, z) => z.vacant - a.vacant).slice(0, 6).map((r) => ({ x: `${r.g.code} · ${r.vacant} ${tr("vacant")}`, "Over 30 days": Math.round((r.old / r.vacant) * 100) }))
+  const byGroup = [...sorted.slice(0, 4).map((r) => ({ x: `${r.g.id} · ${nm(groupNamed(r.g))}`, Units: r.occupied })), ...(sorted.length > 4 ? [{ x: "Other groups", Units: sorted.slice(4).reduce((n, r) => n + r.occupied, 0) }] : [])]
+  const ageing = [...groupRows].filter((r) => r.vacant).sort((a, z) => z.vacant - a.vacant).slice(0, 6).map((r) => ({ x: `${r.g.id} · ${r.vacant} ${tr("vacant")}`, "Over 30 days": Math.round((r.old / r.vacant) * 100) }))
   return (
     <div className="hs-dash">
       <div className="ui-kpis">
@@ -122,7 +127,7 @@ export function HousingDashboard({ db, role, onNavigate, onOpenRequest }: { db: 
       </section>
       <section className="ui-panel">
         <header className="ui-panel-head"><h2>{tr("Housing groups")}</h2><button type="button" className="ui-link" onClick={() => onNavigate("Units")}>{tr("View all")}</button></header>
-        <div className="ui-cats">{db.groups.map((g) => <button key={g.id} type="button" className="ui-cat" onClick={() => onNavigate("Units")}><span className="ui-tile green"><Icon name="building" size={18} /></span>{g.code}<small>{db.units.filter((u) => u.group === g.id && isLive(u) && u.status === "Occupied").length} / {db.units.filter((u) => u.group === g.id && isLive(u)).length}</small></button>)}</div>
+        <div className="ui-cats">{liveGroups.map((g) => { const us = db.units.filter((u) => u.group === g.id && isLive(u) && isActive(um(u))); return <button key={g.id} type="button" className="ui-cat" onClick={() => onNavigate("Units")}><span className="ui-tile green"><Icon name="building" size={18} /></span><CodeName code={g.id} x={groupNamed(g)} /><small>{us.filter((u) => u.status === "Occupied").length} / {us.length}</small></button> })}</div>
       </section>
       <article className="ops-panel">
         <span className="eyebrow">Unit lifecycle · staff units</span>
@@ -162,24 +167,8 @@ export function HousingDashboard({ db, role, onNavigate, onOpenRequest }: { db: 
       <div className="hs-grid-2">
         <article className="ops-panel">
           <span className="eyebrow">Daily report · all hospitals</span>
-          <h2>Occupancy by housing group</h2>
-          <div className="forms-table-wrap"><table className="hs-table compact hx-occ">
-            <thead><tr><th>Group</th><th>Hospital</th><th>Staff</th><th>Occupied</th><th>Vacant</th><th>Reserved</th><th>Maint.</th><th>Other use</th><th>Occupancy</th></tr></thead>
-            <tbody>
-              {db.groups.map((g) => {
-                const x = unitBuckets(db.units.filter((u) => u.group === g.id))
-                return (
-                  <tr key={g.id}>
-                    <td><strong>{g.code}</strong></td>
-                    <td>{isAr() ? g.hospitalAr || g.hospital : g.hospital}</td>
-                    <td>{x.staff}</td><td>{x.occupied}</td><td>{x.vacant}</td><td>{x.reserved}</td><td>{x.maintenance}</td><td>{x.other}</td>
-                    <td><span className="hs-bar"><i style={{ width: `${pct(x.occupied, x.staff)}%` }} /></span>{pct(x.occupied, x.staff)}%</td>
-                  </tr>
-                )
-              })}
-              <tr className="hx-total"><td colSpan={2}><strong>Total</strong></td><td>{b.staff}</td><td>{b.occupied}</td><td>{b.vacant}</td><td>{b.reserved}</td><td>{b.maintenance}</td><td>{b.other}</td><td>{pct(b.occupied, b.staff)}%</td></tr>
-            </tbody>
-          </table></div>
+          <h2>Occupancy by site, group and building</h2>
+          <HierarchyOccupancy db={db} />
         </article>
         <article className="ops-panel">
           <span className="eyebrow">Workflow</span>
@@ -767,7 +756,7 @@ export function RequestsView({ db, actor, mobile, onSave, initialCreate, initial
   )
 }
 
-function NewRequest({ db, kind, actor, me, onClose, onSave, onOpen }: { db: HousingDb; kind: RequestKind; actor: Actor; me?: Resident; mobile: boolean; onClose: () => void; onSave: Save; onOpen: (id: string) => void }) {
+export function NewRequest({ db, kind, actor, me, onClose, onSave, onOpen }: { db: HousingDb; kind: RequestKind; actor: Actor; me?: Resident; mobile: boolean; onClose: () => void; onSave: Save; onOpen: (id: string) => void }) {
   const { role } = actor
   const [residentId, setResidentId] = useState(me?.id || "")
   const [fresh, setFresh] = useState<ResidentDraft>(blankResident)
@@ -1313,7 +1302,8 @@ export function WaitingListView({ db, actor, onSave, onOpenRequest }: { db: Hous
 /* ───────────── Daily report (Masterlist + Movement, as the hospitals send it) ───────────── */
 export function DailyReportView({ db, actor, onSave }: { db: HousingDb; actor?: Actor; onSave?: Save }) {
   const [importResult, setImportResult] = useState<string[] | null>(null)
-  const [group, setGroup] = useState(db.groups[0].id)
+  const tree = hierarchy(db)
+  const [group, setGroup] = useState(() => tree[0]?.groups[0]?.group.id || db.groups[0].id)
   const [show, setShow] = useState(60)
   const canExport = !actor || can(actor.role, "report.export")
   const canImport = !!actor && !!onSave && can(actor.role, "report.import")
@@ -1360,8 +1350,11 @@ export function DailyReportView({ db, actor, onSave }: { db: HousingDb; actor?: 
     onSave?.(next, `${added} movement${added === 1 ? "" : "s"} imported from ${file.name}`)
     setImportResult([`Imported ${added} movement${added === 1 ? "" : "s"} from "${sheetName}"${dupes ? ` · ${dupes} already in the log` : ""}.`, ...[...unmapped].map(([k, n]) => `Skipped ${n} row${n === 1 ? "" : "s"} with unrecognised type "${k}" — add a mapping or correct the sheet.`)])
   }
-  const g = db.groups.find((x) => x.id === group)!
-  const units = db.units.filter((u) => u.group === group)
+  const g = db.groups.find((x) => x.id === group) || db.groups[0]
+  const site = M(db).sites.find((x) => x.id === gm(g).siteId)
+  // Active units only, in hierarchy order: building code → floor → unit code.
+  const bOrder = (u: Unit) => buildingOfUnit(db, u)?.code || u.building
+  const units = db.units.filter((u) => u.group === g.id && isActive(um(u))).sort((a, z) => bOrder(a).localeCompare(bOrder(z), "en", { numeric: true }) || (floorOfUnit(db, a)?.number ?? 0) - (floorOfUnit(db, z)?.number ?? 0) || (um(a).code || a.unit).localeCompare(um(z).code || z.unit, "en", { numeric: true }))
   const ids = new Set(units.map((u) => u.id))
   const names = new Set(units.map((u) => unitName(db, u.id)))
   const moves = db.movements.filter((m) => ids.has(m.fromUnitId || "") || ids.has(m.toUnitId || "") || names.has(m.from) || names.has(m.to))
@@ -1370,10 +1363,12 @@ export function DailyReportView({ db, actor, onSave }: { db: HousingDb; actor?: 
     const XLSX = await import("xlsx")
     // Same columns as the hospitals' Masterlist; the lifecycle status is added as the last column.
     const master = [
-      ["Group", "Blding No.", "Unit No.", "Unit capacity", "اسم المستشفى", "الدور · Floor", "عدد الغرف · Rooms", "Unit status", "Types of Unit", "Resident Name", "Employee No.", "Position", "Nationality", "Arrival Date", "Email Address", "Mobile No.", "Department", "Lifecycle status"],
+      // Group and building are the hierarchy codes; site, building name and unit code follow at the end.
+      ["Group", "Blding No.", "Unit No.", "Unit capacity", "اسم المستشفى", "الدور · Floor", "عدد الغرف · Rooms", "Unit status", "Types of Unit", "Resident Name", "Employee No.", "Position", "Nationality", "Arrival Date", "Email Address", "Mobile No.", "Department", "Lifecycle status", "Site code", "Building name", "Unit code"],
       ...units.map((u) => {
         const r = residentOf(db, u.residentId)
-        return [g.code, u.building, u.unit, u.capacity, g.hospitalAr, u.floor, u.rooms, u.status === "Occupied" ? "OCCUPIED" : "VACANT", u.use, r?.name || "", r?.kfmcId || "", r?.position || "", r?.nationality || "", r?.arrival || "", r?.email || "", r?.mobile || "", r?.department || "", u.status]
+        const bl = buildingOfUnit(db, u)
+        return [g.id, bl?.code || u.building, u.unit, u.capacity, site?.name_ar || g.hospitalAr, u.floor, u.rooms, u.status === "Occupied" ? "OCCUPIED" : "VACANT", u.use, r?.name || "", r?.kfmcId || "", r?.position || "", r?.nationality || "", r?.arrival || "", r?.email || "", r?.mobile || "", r?.department || "", u.status, site?.code || "", bl?.name_en || "", um(u).code || ""]
       }),
     ]
     const movement = [
@@ -1393,8 +1388,8 @@ export function DailyReportView({ db, actor, onSave }: { db: HousingDb; actor?: 
   return (
     <div className="ops-panel">
       <div className="forms-toolbar">
-        <Select value={group} onChange={(e) => { setGroup(e.target.value); setShow(60) }} aria-label="Housing group">
-          {db.groups.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.hospital}</option>)}
+        <Select value={g.id} onChange={(e) => { setGroup(e.target.value); setShow(60) }} aria-label="Housing group">
+          {tree.map(({ site: s, groups }) => <optgroup key={s.id} label={`${s.code} · ${nm(s)}`}>{groups.map(({ group: x }) => <option key={x.id} value={x.id}>{x.id} · {nm(groupNamed(x))}</option>)}</optgroup>)}
         </Select>
         {canExport && <button className="ops-primary" onClick={exportXlsx}><Icon name="report" size={15} /> Export daily report (.xlsx)</button>}
         {canImport && (
@@ -1405,15 +1400,17 @@ export function DailyReportView({ db, actor, onSave }: { db: HousingDb; actor?: 
         )}
         {!canExport && <span className="ops-muted">View only — the Housing Coordinator and the Planning Unit Head export and import.</span>}
       </div>
-      <h2>Daily report · {g.code} · {isAr() ? g.hospitalAr || g.hospital : g.hospital}</h2>
+      <h2 className="hr4-dr-title">{tr("Daily report")} · {site ? <CodeName code={site.code} x={site} /> : null} › <CodeName code={g.id} x={groupNamed(g)} /></h2>
       {importResult && <div className="hs-import-result">{importResult.map((x) => <p key={x}>{x}</p>)}</div>}
       <p className="ops-muted">{tr("Same layout as the hospitals' files: a Masterlist sheet (every unit with its status and resident) and a Movement sheet. Counts come from the same records as the Dashboard.")} {`${b.total} units = ${b.occupied} occupied + ${b.vacant} vacant + ${b.reserved} reserved + ${b.maintenance} maintenance + ${b.other} other use`}</p>
       <div className="hs-chips">{unitStatuses.map((s) => [s, units.filter((u) => u.status === s).length] as const).filter(([, n]) => n).map(([s, n]) => <span key={s} className={`m-pill ${statusTone(s)}`}>{s} · {n}</span>)}</div>
+      <h3>{tr("By building")}</h3>
+      <BuildingSummary db={db} groupId={g.id} />
       <h3>Masterlist ({units.length})</h3>
       <div className="forms-table-wrap">
         <table className="hs-table compact">
           <thead><tr><th>Building</th><th>Unit</th><th>Floor</th><th>Rooms</th><th>Unit status</th><th>Lifecycle</th><th>Type of unit</th><th>Resident</th><th>Employee no.</th></tr></thead>
-          <tbody>{units.slice(0, show).map((u) => { const r = residentOf(db, u.residentId); return <tr key={u.id}><td>{u.building}</td><td>{u.unit}</td><td>{u.floor}</td><td>{u.rooms}</td><td>{u.status === "Occupied" ? "OCCUPIED" : "VACANT"}</td><td><b className={`m-pill ${statusTone(u.status)}`}>{u.status}</b></td><td>{u.use}</td><td>{r?.name || ""}</td><td>{r?.kfmcId || ""}</td></tr> })}</tbody>
+          <tbody>{units.slice(0, show).map((u) => { const r = residentOf(db, u.residentId); const bl = buildingOfUnit(db, u); const fl = floorOfUnit(db, u); return <tr key={u.id}><td>{bl ? <CodeName code={bl.code} x={bl} /> : u.building}</td><td><strong>{um(u).code || u.unit}</strong><small><NameText x={unitNamed(u)} /></small></td><td>{fl ? <NameText x={fl} /> : u.floor}</td><td>{u.rooms}</td><td>{u.status === "Occupied" ? "OCCUPIED" : "VACANT"}</td><td><b className={`m-pill ${statusTone(u.status)}`}>{u.status}</b></td><td>{u.use}</td><td>{r?.name || ""}</td><td>{r?.kfmcId || ""}</td></tr> })}</tbody>
         </table>
       </div>
       {units.length > show && <div className="hs-more"><button onClick={() => setShow(units.length)}>Show all {units.length}</button></div>}

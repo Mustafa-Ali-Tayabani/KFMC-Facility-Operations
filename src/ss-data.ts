@@ -5,8 +5,9 @@
  * No duplicated stores: everything is read from the departments' own records.
  */
 import { docBlockerFor } from "./ss-master"
+import { adjustmentTotal } from "./ss-r4-adjust"
 import { appliedTotal, ratingKpi, setLineStatus, unassignedPastSla } from "./ss-ops"
-import { audit, loadEngine, ncrOpen, notify, openRecord, updateEngine, type Actor, type EngineDb, type Ncr } from "./engine"
+import { audit, loadEngine, ncrOpen, notify, openRecord, responseDueOf, updateEngine, type Actor, type EngineDb, type Ncr } from "./engine"
 import { allTemplates, defOf, issuesOf, loadForms, signDue, signOverdue, templateOf } from "./forms-data"
 import { loadHousing, saveHousing, stagesFor, unitName, type HousingDb } from "./housing-data"
 import { addAudit, addNotice } from "./housing-service"
@@ -15,7 +16,7 @@ import { loadCatering } from "./catering-data"
 import { monthKpis } from "./certification"
 import { logEvent } from "./events"
 import { foodConfig } from "./food-config"
-import { DEPT_HEAD, EXEC_DIRECTOR, SS_ACCOUNTANT, SS_DIRECTOR, ZAHRAN_ACCOUNTANT, CONTRACT_ADMIN, ssConfig } from "./ss-config"
+import { DEPT_HEAD, EXEC_DIRECTOR, SS_ACCOUNTANT, SS_DIRECTOR, ZAHRAN_ACCOUNTANT, CONTRACT_ADMIN, settingOn, ssConfig } from "./ss-config"
 
 const now = () => new Date().toISOString()
 const today = () => now().slice(0, 10)
@@ -41,11 +42,15 @@ export const lastDayOf = (month: string) => {
 /** An extract can be submitted only once its month has ended (from the last day of the month). */
 export const periodBlocker = (month: string) => (today() < lastDayOf(month) ? `The ${month} period is still open — the extract can be submitted from ${lastDayOf(month)}` : "")
 /** VAT base (finance check): fines deducted before VAT (VAT on the net) or after VAT (VAT on the gross). */
-export function vatOf(cost: number, fines: number) {
-  const base = ssConfig().vatBase === "fines-after-vat" ? cost : cost - fines
+/** With a month, the VAT base in force on its first day (a Pending change is never applied to money). */
+export function vatOf(cost: number, fines: number, month?: string) {
+  const rule = month ? settingOn("vatBase", `${month}-01`).value : ssConfig().vatBase
+  const base = rule === "fines-after-vat" ? cost : cost - fines
   const vat = base * 0.15
-  return { vat, net: ssConfig().vatBase === "fines-after-vat" ? cost + vat - fines : cost - fines + vat, base }
+  return { vat, net: rule === "fines-after-vat" ? cost + vat - fines : cost - fines + vat, base }
 }
+/** The VAT base used for a month's extract. */
+export const vatBaseFor = (month: string) => settingOn("vatBase", `${month}-01`).value
 
 /* ───────────── Contracts master ───────────── */
 export type ContractDoc = { type: string; number: string; expiry: string }
@@ -210,8 +215,10 @@ export function hkTotals(e: HkExtract) {
   // Extract penalties plus confirmed penalty lines (from rules, findings or by hand) for the month.
   const penalties = e.penalties.reduce((n, p) => n + p.amount, 0) + appliedTotal("housekeeping", e.month)
   const fines = performance + penalties + (e.other || 0)
-  const { vat, net } = vatOf(manpower, fines)
-  return { manpower, shortage, score, performance, penalties, fines, due: manpower - fines, vat, net }
+  // Adjustment lines (Accountant / Director, with a reason) change the amount before VAT.
+  const adjustments = adjustmentTotal("housekeeping", e.month)
+  const { vat, net } = vatOf(manpower + adjustments, fines, e.month)
+  return { manpower, shortage, score, performance, penalties, fines, adjustments, due: manpower + adjustments - fines, vat, net }
 }
 /** The month every finance and contractor screen opens on: the last closed month (same as the HK extract). */
 export const closedMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7) }
@@ -320,7 +327,7 @@ export function redList(): RedItem[] {
     out.push({ key: `so:${r.id}:${r.step}`, kind: "Overdue sign-off", dept: t.dept, text: `${r.ref} · ${t.code} · ${t.title}`, sub: `Waiting for ${t.chain[r.step]?.title} since ${signDue(t, r)!.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}`, ageDays: ageDays(signDue(t, r)!.toISOString()), critical: t.category === "CCP records", target: { type: "form", id: r.id } })
   })
   e.ncrs.filter((n) => ncrOpen(n) && ageDays(n.createdAt) >= ssConfig().ncDays).forEach((n: Ncr) => out.push({ key: `nc:${n.id}`, kind: "Open non-conformity", dept: n.dept, text: `${n.ref} · ${n.description}`, sub: `${n.status} · owner ${n.ownerRole} · open ${ageDays(n.createdAt)} days`, ageDays: ageDays(n.createdAt), critical: n.severity === "Critical", target: { type: "ncr", id: n.id } }))
-  unassignedPastSla().forEach((r) => out.push({ key: `sr:${r.id}`, kind: "Unassigned past response target", dept: r.toDept, text: `${r.ref} · ${r.title}`, sub: `${r.location} · raised ${new Date(r.createdAt).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })} · nobody assigned`, ageDays: ageDays(r.slaDue), critical: r.priority === "Urgent", target: { type: "request", id: r.id } }))
+  unassignedPastSla().forEach((r) => out.push({ key: `sr:${r.id}`, kind: "Unassigned past response target", dept: r.toDept, text: `${r.ref} · ${r.title}`, sub: `${r.location} · raised ${new Date(r.createdAt).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })} · nobody assigned`, ageDays: ageDays(responseDueOf(r)), critical: r.priority === "Urgent", target: { type: "request", id: r.id } }))
   const h = loadHousing()
   h.requests.filter((q) => q.kind === "Evacuation" && q.status === "In progress" && q.lastWorkingDay && ageDays(q.lastWorkingDay) > 14).forEach((q) => out.push({ key: `ev:${q.id}`, kind: "Evacuation past 14 days", dept: "housing", text: `${q.ref} · ${h.residents.find((r) => r.id === q.residentId)?.name}`, sub: `Last working day ${q.lastWorkingDay} · ${ageDays(q.lastWorkingDay!)} days · stage ${stagesFor(q.kind)[q.stage].label}`, ageDays: ageDays(q.lastWorkingDay!) - 14, critical: ageDays(q.lastWorkingDay!) > 30, target: { type: "housing", id: q.id } }))
   h.units.filter((u) => u.status === "Make-ready" && u.makeReady && ageDays(u.makeReady.started) > (h.settings.sla.makeready || 3) + 1).forEach((u) => out.push({ key: `mr:${u.id}`, kind: "Make-ready overdue", dept: "housing", text: `${unitName(h, u.id)} · ${u.makeReady!.ref}`, sub: `${ageDays(u.makeReady!.started)} days in make-ready`, ageDays: ageDays(u.makeReady!.started), critical: false }))

@@ -19,6 +19,10 @@ import {
   MAKE_READY_ITEMS, answerQuery, assignMaint, checkoutUnit, completeMakeReady, confirmMaint, createMaint, fixMaint, hrReply, saveSettings, uploadDoc,
   type Actor, type CheckoutForm, type Out,
 } from "./housing-service"
+import { canMaster, gm, isActive, um } from "./housing-master"
+import { t as tr } from "./i18n"
+import { nm, groupNamed, hierarchy, siteOfGroup } from "./housing-r4-names"
+import { closeNoResidentMaint } from "./housing-r4-unit"
 
 const dayOrBlank = (iso?: string) => (iso ? day(iso) : undefined)
 export const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—")
@@ -268,7 +272,7 @@ export function UnitWorkView({ db, actor, onSave, onOpenRequest }: { db: Housing
   )
 }
 
-export function PanelShell({ title, eyebrow, onClose, children, wide }: { title: string; eyebrow?: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function PanelShell({ title, eyebrow, onClose, children, wide, label }: { title: ReactNode; eyebrow?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; label?: string }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && onClose()
     document.addEventListener("keydown", key)
@@ -276,7 +280,7 @@ export function PanelShell({ title, eyebrow, onClose, children, wide }: { title:
   }, [onClose])
   return (
     <div className="ops-modal-backdrop" onClick={onClose}>
-      <section className={`ops-modal hs-panel ${wide ? "hx-wide" : ""}`} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+      <section className={`ops-modal hs-panel ${wide ? "hx-wide" : ""}`} role="dialog" aria-modal="true" aria-label={label || (typeof title === "string" ? title : undefined)} onClick={(e) => e.stopPropagation()}>
         <header>
           <div>{eyebrow && <span className="eyebrow">{eyebrow}</span>}<h2>{title}</h2></div>
           <button onClick={onClose} aria-label="Close">×</button>
@@ -313,7 +317,7 @@ export function MaintenanceView({ db, actor, onSave }: { db: HousingDb; actor: A
           return (
             <button key={m.id} className={`forms-row ${mine ? "highlight" : ""}`} onClick={() => setOpenId(m.id)}>
               <span className="forms-row-icon"><Icon name="wrench" size={17} /></span>
-              <div><strong>{m.ref} · {m.category}{resident ? "" : ` · ${r?.name}`}</strong><small>{m.description}</small><small>{unitName(db, m.unitId)} · {stamp(m.createdAt)}{m.technician ? ` · ${m.technician}` : ""}</small></div>
+              <div><strong>{m.ref} · {m.category}{resident ? "" : ` · ${r?.name || tr("No resident")}`}</strong><small>{m.description}</small><small>{unitName(db, m.unitId)} · {stamp(m.createdAt)}{m.technician ? ` · ${m.technician}` : ""}</small></div>
               <MaintSteps status={m.status} />
               <Icon name="chevron" size={15} />
             </button>
@@ -349,7 +353,7 @@ function MaintPanel({ db, m, actor, onSave, onClose }: { db: HousingDb; m: Housi
   const { error, apply } = useApply(onSave)
   const r = db.residents.find((x) => x.id === m.residentId)
   return (
-    <PanelShell title={`${m.ref} · ${m.category}`} eyebrow={`${unitName(db, m.unitId)} · ${r?.name}`} onClose={onClose}>
+    <PanelShell title={`${m.ref} · ${m.category}`} eyebrow={`${unitName(db, m.unitId)} · ${r?.name || tr("No resident")}`} onClose={onClose}>
       <MaintSteps status={m.status} />
       <p>{m.description}</p>
       <small className="ops-muted">Preferred time: {m.slot}{m.technician ? ` · technician ${m.technician}` : ""}</small>
@@ -364,6 +368,13 @@ function MaintPanel({ db, m, actor, onSave, onClose }: { db: HousingDb; m: Housi
             <button onClick={() => apply(assignMaint(db, actor, m.id, tech))} disabled={!tech || tech === m.technician}>{m.technician ? "Reassign" : "Assign"}</button>
             {m.status === "Assigned" && <button className="ops-primary" onClick={() => apply(fixMaint(db, actor, m.id, note), onClose)}>Mark fixed</button>}
           </footer>
+        </div>
+      )}
+      {!m.residentId && m.status === "Fixed" && (actor.role === R_MAINT || canMaster(actor.role, "edit", "unit")) && (
+        <div className="hs-action">
+          <h3>{tr("No resident to confirm — check the fix and close")}</h3>
+          <input className="hs-note" placeholder={tr("How was the fix checked? (required)")} value={note} onChange={(e) => setNote(e.target.value)} />
+          <footer className="hs-foot"><button className="ops-primary" onClick={() => apply(closeNoResidentMaint(db, actor, m.id, note), onClose)}>{tr("Close request")}</button></footer>
         </div>
       )}
       {actor.role === R_RESIDENT && m.status === "Fixed" && (
@@ -574,25 +585,27 @@ export function ReportsView({ db }: { db: HousingDb }) {
     const groupOfUnit = (id?: string) => db.units.find((u) => u.id === id)?.group
     // Occupancy trend: today's occupied staff units, rolled back through the movements of each week.
     const weeks = Array.from({ length: 8 }, (_, i) => new Date(Date.now() - (7 - i) * 7 * 86400000))
-    const trend = db.groups.map((g) => {
-      const staff = db.units.filter((u) => u.group === g.id && isLive(u))
+    // Rows follow the hierarchy codes (site → group → building); deactivated records drop out.
+    const liveGroups = db.groups.filter((g) => isActive(gm(g)))
+    const gLabel = (g: HousingDb["groups"][number]) => `${siteOfGroup(db, g)?.code || ""} › ${g.id} · ${nm(groupNamed(g))}`
+    const trend = liveGroups.map((g) => {
+      const staff = db.units.filter((u) => u.group === g.id && isLive(u) && isActive(um(u)))
       const occ = staff.filter((u) => u.status === "Occupied").length
       const cols = weeks.map((w) => {
         const after = db.movements.filter((m) => new Date(m.date) > w)
         const n = occ - after.filter((m) => groupOfUnit(m.toUnitId) === g.id).length + after.filter((m) => groupOfUnit(m.fromUnitId) === g.id).length
         return staff.length ? `${Math.round((n / staff.length) * 100)}%` : "—"
       })
-      return [`${g.code} · ${g.hospital}`, staff.length, ...cols]
+      return [gLabel(g), staff.length, ...cols]
     })
-    const buildings = db.groups.flatMap((g) => [...new Set(db.units.filter((u) => u.group === g.id).map((u) => u.building))].map((b) => {
-      const us = db.units.filter((u) => u.group === g.id && u.building === b)
-      const b2 = unitBuckets(us)
-      return [g.code, b, b2.staff, b2.occupied, b2.vacant, b2.reserved, b2.maintenance, b2.other, b2.staff ? `${Math.round((b2.occupied / b2.staff) * 100)}%` : "—"]
-    }))
-    const vacantUnits = db.units.filter((u) => isLive(u) && u.status !== "Occupied" && u.status !== "Reserved")
-    const aging = db.groups.map((g) => {
+    const buildings = hierarchy(db).flatMap(({ site, groups }) => groups.flatMap(({ group: g, buildings: bs }) => bs.map((b) => {
+      const b2 = unitBuckets(db.units.filter((u) => um(u).buildingId === b.id))
+      return [site.code, g.id, b.code, nm(b), b2.staff, b2.occupied, b2.vacant, b2.reserved, b2.maintenance, b2.other, b2.staff ? `${Math.round((b2.occupied / b2.staff) * 100)}%` : "—"]
+    })))
+    const vacantUnits = db.units.filter((u) => isLive(u) && isActive(um(u)) && u.status !== "Occupied" && u.status !== "Reserved")
+    const aging = liveGroups.map((g) => {
       const us = vacantUnits.filter((u) => u.group === g.id).map((u) => daysSince(u.since))
-      return [`${g.code} · ${g.hospital}`, us.filter((d) => d <= 7).length, us.filter((d) => d > 7 && d <= 30).length, us.filter((d) => d > 30 && d <= 90).length, us.filter((d) => d > 90).length, avg(us)]
+      return [gLabel(g), us.filter((d) => d <= 7).length, us.filter((d) => d > 7 && d <= 30).length, us.filter((d) => d > 30 && d <= 90).length, us.filter((d) => d > 90).length, avg(us)]
     })
     const turn = (["Move-in", "Turnover"] as const).map((reason) => {
       const xs = db.turnarounds.filter((t) => t.reason === reason).map((t) => (new Date(t.done).getTime() - new Date(t.started).getTime()) / 86400000)
@@ -626,7 +639,7 @@ export function ReportsView({ db }: { db: HousingDb }) {
   return (
     <div className="hs-dash">
       <ReportTable eyebrow="Occupancy" title="Occupancy by group · last 8 weeks" head={["Group", "Staff units", ...r.weeks.map((w) => w.toLocaleDateString("en-GB", { day: "2-digit", month: "short" }))]} rows={r.trend} note="Rebuilt from the Movement Log: each week's figure is today's occupancy with later moves reversed." />
-      <ReportTable eyebrow="Occupancy" title="Occupancy by building" head={["Group", "Building", "Staff units", "Occupied", "Vacant", "Reserved", "Maintenance", "Other use", "Occupancy"]} rows={r.buildings} />
+      <ReportTable eyebrow="Occupancy" title="Occupancy by building" head={["Site", "Group", "Building code", "Building", "Staff units", "Occupied", "Vacant", "Reserved", "Maintenance", "Other use", "Occupancy"]} rows={r.buildings} />
       <ReportTable eyebrow="Vacancy" title="Vacancy aging (days vacant)" head={["Group", "0–7", "8–30", "31–90", "90+", "Average days"]} rows={r.aging} />
       <ReportTable eyebrow="Make-ready" title="Make-ready turnaround" head={["Reason", "Completed", "Average days", "Longest", "In progress"]} rows={r.turn} />
       <ReportTable eyebrow="Requests" title="Request cycle time per stage" head={["Stage", "Steps signed", "Average days"]} rows={r.stages} />

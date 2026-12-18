@@ -7,6 +7,7 @@
  * be shown together on one record page.
  */
 import { useEffect, useState } from "react"
+import { slaPlanFor } from "./ss-master"
 
 export type EngineDept = "housekeeping" | "housing" | "food" | "support"
 export const deptLabel: Record<EngineDept, string> = { housekeeping: "Housekeeping", housing: "Housing", food: "Catering", support: "Support Services" }
@@ -102,7 +103,12 @@ export type ServiceRequest = {
   assignee?: string
   /** Assigned to an outside company; Support only coordinates. */
   external?: string
+  /** Resolution target (the SLA). */
   slaDue: string
+  /** Response target: someone must be assigned by then (red list). Absent on older records: slaDue applies. */
+  responseDue?: string
+  /** The SLA targets row the targets came from (service catalogue + SLA targets); absent: the fixed default hours. */
+  slaId?: string
   status: SrStatus
   completion?: { by: string; at: string; note: string; photo?: string }
   evidence: string[]
@@ -123,8 +129,17 @@ export const SYSTEM: Actor = { role: "System", person: "System" }
 /* ───────────── Rules (sample values — Pending KFMC confirmation) ───────────── */
 /** Hours to correct, by severity. The severity scale and times are samples until KFMC confirms them. */
 export const ncrHours: Record<Severity, number> = { Critical: 2, Major: 8, Minor: 24 }
-/** Service-level targets in hours, by priority (samples, Pending KFMC). */
+/** Service-level targets in hours, by priority (samples, Pending KFMC). Used only when the service
+ * catalogue + SLA targets master data has no row for the request's category and priority. */
 export const slaHours: Record<ServiceRequest["priority"], number> = { Urgent: 2, High: 8, Normal: 48 }
+/** The response target of a request (older records have only the SLA). */
+export const responseDueOf = (r: ServiceRequest) => r.responseDue || r.slaDue
+/** Targets for a new request: from the service catalogue + SLA targets, else the fixed hours above. */
+export function slaTargets(category: string, priority: ServiceRequest["priority"]): { responseH: number; resolutionH: number; basis: string; slaId?: string } {
+  const plan = slaPlanFor(category, priority)
+  if (plan) return { responseH: plan.responseH, resolutionH: plan.resolutionH, basis: `SLA ${plan.requestType} ${priority}: ${plan.responseH} h / ${plan.resolutionH} h`, slaId: plan.slaId }
+  return { responseH: slaHours[priority], resolutionH: slaHours[priority], basis: `SLA default ${slaHours[priority]} h`, slaId: undefined }
+}
 export const PENDING = "Pending KFMC confirmation"
 /** Roles that receive work for each department's service desk. */
 export const deskOwner: Record<EngineDept, string> = { support: "Support Coordinator", housekeeping: "Supervisor", food: "Food Safety Specialist", housing: "Housing Coordinator" }
@@ -273,9 +288,10 @@ export function ensureRequest(db: EngineDb, spec: SrSpec, actor: Actor = SYSTEM)
   const found = db.requests.find((r) => r.key === spec.key)
   if (found) return [found, db, false]
   const [ref, withSeq] = nextRef(db, spec.kind === "Work order" ? "WO" : "SR")
-  const sr: ServiceRequest = { evidence: [], correlation: spec.source?.id || spec.key, ...spec, id: uid(), ref, ownerRole: deskOwner[spec.toDept], slaDue: hoursFromNow(slaHours[spec.priority]), status: "New", createdAt: now() }
+  const sla = slaTargets(spec.category, spec.priority)
+  const sr: ServiceRequest = { evidence: [], correlation: spec.source?.id || spec.key, ...spec, id: uid(), ref, ownerRole: deskOwner[spec.toDept], slaDue: hoursFromNow(sla.resolutionH), ...(sla.slaId ? { responseDue: hoursFromNow(sla.responseH), slaId: sla.slaId } : {}), status: "New", createdAt: now() }
   let next = { ...withSeq, requests: [sr, ...withSeq.requests] }
-  next = audit(next, actor, "request", sr.id, ref, "Raised", { to: "New", comment: `${deptLabel[sr.fromDept]} → ${deptLabel[sr.toDept]} · ${sr.title}` })
+  next = audit(next, actor, "request", sr.id, ref, "Raised", { to: "New", comment: `${deptLabel[sr.fromDept]} → ${deptLabel[sr.toDept]} · ${sr.title}${sla.slaId ? ` · ${sla.basis}` : ""}` })
   next = notify(next, sr.ownerRole, "request", `${sr.kind} ${ref} from ${deptLabel[sr.fromDept]}: ${sr.title}`, { type: "request", id: sr.id })
   return [sr, next, true]
 }

@@ -29,7 +29,7 @@ import {
   type Actor, type Out,
 } from "../housing-service"
 import { availability, consistencyProblems, defaultProcess, docStatus, eligibility, unitBuckets, unitChoices } from "../housing-rules"
-import { M, addBuilding, addGroup, addUnit, isActive, setUnitState, um, type GroupMaster } from "../housing-master"
+import { M, addBuilding, addGroup, addUnit, isActive, roomNamed, setUnitState, um, unitNamed, type GroupMaster } from "../housing-master"
 import { loadEntitlements } from "../events"
 import { patchRequest, setTaskStatus, updateEngine, type ServiceRequest } from "../engine"
 import { loadApprovals } from "../ss-data"
@@ -618,6 +618,7 @@ export function checkHousingDemo(): Check[] {
     datesCheck("Audit trail", db.audit, () => true, (x) => x.at, now),
     // Master data is bilingual
     { name: "Housing master: sites, groups and buildings have English and Arabic names", ok: [...m.sites, ...db.groups.map((g) => g as typeof g & GroupMaster), ...m.buildings].every((x) => !!x.name_en && !!x.name_ar) },
+    { name: "Housing master: floors, flats, units and rooms have English and Arabic names", ok: [...m.floors, ...m.flats, ...db.units.map((u) => unitNamed(u)), ...db.units.flatMap((u) => (um(u).roomList || []).map(roomNamed))].every((x) => !!x.name_en && !!x.name_ar) },
     // Dashboard figures = straight filters of the lists
     equalCheck("Occupancy (occupied staff units)", b.occupied, db.units.filter((u) => u.use === "Staff" && isActive(um(u)) && u.status === "Occupied").length),
     equalCheck("Occupied staff units vs housed residents", b.occupied, housed.length),

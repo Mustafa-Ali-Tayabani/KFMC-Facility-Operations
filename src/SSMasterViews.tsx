@@ -76,6 +76,7 @@ export function MasterTable({ ctx, entity, fixed, compact }: { ctx: Ctx; entity:
           {def.confirm && <span className="ops-muted">{tr("Only Confirmed lines are applied to money. Pending lines show a badge.")}</span>}
         </div>
       )}
+      {(entity === "slas" || entity === "catalogue") && !compact && <p className="ops-muted ss-r4-note">{tr("The Service Desk takes each new request's response and resolution targets from here: the active catalogue category of the request, then the SLA target row for that category and the request's priority. Without a matching row, the fixed hours apply (Urgent 2 h, High 8 h, Normal 48 h). Requests already raised keep their targets.")}</p>}
       {kpiTotals.some(([, t]) => t !== 100) && <p className="form-error">{kpiTotals.filter(([, t]) => t !== 100).map(([c, t]) => `${db.contracts.find((x) => x.id === c)?.title_en || c}: ${t}%`).join(" · ")} — {tr("weights must total 100%")}</p>}
       <div className="forms-table-wrap"><table className="hs-table compact">
         <thead><tr>{cols.map((f) => <th key={f.key}>{tr(f.label)}</th>)}{def.confirm && <th>{tr("Confirmation")}</th>}{entity === "docs" && <th>{tr("Expiry alert")}</th>}<th aria-label={tr("Actions")} /></tr></thead>

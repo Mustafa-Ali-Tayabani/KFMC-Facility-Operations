@@ -27,6 +27,7 @@ import { onFormEvent, onFormSigned, onFormSubmitted } from "../form-links"
 import { todaySlots } from "../FormsModule"
 import { defaultShifts, item, load as loadOps, storageKey as opsKey, type Database, type RecordItem } from "../operations-data"
 import { loadCatering, updateCatering } from "../catering-data"
+import { hkOnShiftNow } from "../hk-onshift"
 
 /* ───────────── Fixed people (the demo accounts) ───────────── */
 const P = {
@@ -1118,6 +1119,9 @@ export function checkHousekeepingDemo(): Check[] {
     equalCheck("HK overview · Checklists completed today", todayTasks.filter((x) => x.status === "Completed").length, tasks.filter((x) => x.status === "Completed" && x.due.slice(0, 10) === dayIso()).length),
     equalCheck("HK overview · Open NCRs (all Housekeeping NCRs, incl. Support's quality findings)", hkNcrsAll.filter(ncrOpen).length, eng.ncrs.filter((n) => n.dept === "housekeeping" && n.status !== "Closed").length),
     equalCheck("Corrective Actions · open checklist findings", ncrs.filter(ncrOpen).length, ncrs.filter((n) => ["Open", "Assigned", "Under Correction", "Pending Verification", "Reopened"].includes(n.status)).length),
+    equalCheck("HK overview · Open NCRs split (checklist + inspection = total)", hkNcrsAll.filter((n) => ncrOpen(n) && n.source.kind === "form").length + hkNcrsAll.filter((n) => ncrOpen(n) && n.source.kind !== "form").length, hkNcrsAll.filter(ncrOpen).length),
+    equalCheck("HK overview · Staff on shift now = Housekeeping staff on duty or on break", hkOnShiftNow(ops).length, staff.filter((p) => p.department === "Housekeeping" && ["On duty", "On break"].includes(p.status)).length),
+    { name: "HK overview · Staff on shift is today's running shift, not the People Master", ok: hkOnShiftNow(ops).length > 0 && hkOnShiftNow(ops).length < staff.length / 4, detail: `${hkOnShiftNow(ops).length} on shift of ${staff.length} people` },
     equalCheck("HK overview · Shift coverage (zones covered)", zones.filter((z) => z.assignedStaff.length >= z.requiredCount).length, zones.filter((z) => z.status === "Covered").length),
     equalCheck("HK overview · Rooms awaiting readiness (discharge tasks open)", hkTasks.filter((x) => x.key.startsWith("discharge:") && !taskDone(x.status)).length, turnEvents.reduce((s, e) => s + eng.tasks.filter((t) => t.correlation === e.id && t.dept === "housekeeping" && t.key.startsWith("discharge:") && !["Completed", "Verified", "Cancelled"].includes(t.status)).length, 0)),
     equalCheck("Room Readiness · Occupied = admitted patients on the beds", rooms.rooms.filter((x) => status(x) === "Occupied").length, admitted.filter((p) => BEDS.some((b) => b.room === p.room)).length),

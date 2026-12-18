@@ -219,4 +219,31 @@ export const contractorOf = (contractId: string) => { const m = loadMaster(); co
 export const kpisFor = (contractId: string) => loadMaster().kpis.filter((k) => k.contractId === contractId)
 export const slaFor = (category: string, priority: string) => loadMaster().slas.find((s) => s.requestType === category && s.priority === priority)
 export const catalogueFor = (category: string) => loadMaster().catalogue.find((c) => c.category === category && c.active)
+/** The master data without writing it (the service desk reads it while other modules are seeding). */
+function peekMaster(): SSMaster {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) || "null") as SSMaster | null
+    if (v?.contractors && v.contracts) return { ...seed(), ...v }
+  } catch {
+    /* fall back to the seed */
+  }
+  return seed()
+}
+/**
+ * The service desk's targets for a request: the active service-catalogue entry for its category (same
+ * name, or the catalogue name followed by more words — "Pest control" → "Pest"), then the SLA target
+ * row for that request type and the request's priority. Null when either is missing (fixed hours apply).
+ * SLA rows are not money, so Pending rows apply (shown with the Pending badge).
+ */
+export function slaPlanFor(category: string, priority: SlaTarget["priority"]): { requestType: string; responseH: number; resolutionH: number; pending: boolean; slaId: string } | null {
+  const m = peekMaster()
+  const c = category.trim().toLowerCase()
+  if (!c) return null
+  const active = m.catalogue.filter((x) => x.active)
+  const cat = active.find((x) => x.category.toLowerCase() === c) || active.find((x) => c.startsWith(`${x.category.toLowerCase()} `))
+  if (!cat) return null
+  const sla = m.slas.find((s) => s.requestType.toLowerCase() === cat.category.toLowerCase() && s.priority === priority)
+  if (!sla || !(Number(sla.resolutionH) > 0) || !(Number(sla.responseH) > 0)) return null
+  return { requestType: sla.requestType, responseH: Number(sla.responseH), resolutionH: Number(sla.resolutionH), pending: sla.status !== "Confirmed", slaId: sla.id }
+}
 export const maskIban = (s: string) => (s.length > 8 ? `${s.slice(0, 4)} •••• •••• ${s.replace(/\s/g, "").slice(-4)}` : s)

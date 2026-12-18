@@ -13,7 +13,7 @@ import { EmptyState, KpiCard, NeedsYouNow, PendingBadge, RowMenu, SectionTitle, 
 import ChartCard from "./ui/Charts"
 import { t as tr } from "./i18n"
 import { Drill, type Row } from "./GlobalViews"
-import { ensureNcr, loadEngine, ncrOpen, openRecord, updateEngine, useEngine, type Ncr } from "./engine"
+import { ensureNcr, loadEngine, ncrOpen, openRecord, responseDueOf, updateEngine, useEngine, type Ncr } from "./engine"
 import { allTemplates, issuesOf, loadForms, templateOf, type FormRecord } from "./forms-data"
 import { loadHousing, isLive, stagesFor } from "./housing-data"
 import { overdueRequests, slaOf, unitBuckets } from "./housing-rules"
@@ -24,14 +24,17 @@ import { extractChain, extractTotals, loadExtract, certificateDoc } from "./Mont
 import { PrintButton, type PrintDoc } from "./HousingExtras"
 import { foodConfig, setFoodConfig } from "./food-config"
 import { loadEvents } from "./events"
-import { CONTRACT_ADMIN, DEPT_HEAD, EXEC_DIRECTOR, QUALITY_OFFICER, SS_ACCOUNTANT, SS_DIRECTOR, ZAHRAN_ACCOUNTANT, setSSConfig, ssConfig } from "./ss-config"
+import { CONTRACT_ADMIN, DEPT_HEAD, EXEC_DIRECTOR, QUALITY_OFFICER, SS_ACCOUNTANT, SS_DIRECTOR, ZAHRAN_ACCOUNTANT, ssConfig } from "./ss-config"
 import {
-  HK_CHAIN, closedMonth, contractorScore, hkFigures, currentRoles, decideApproval, docAlerts, docState, execAction, execNotes, hkChecklistCompletion, hkTotals, lastDayOf, loadApprovals, loadContracts, loadHk, openRed, periodBlocker, redList, returnHk, saveContract, saveHk, signHk,
+  HK_CHAIN, closedMonth, contractorScore, hkFigures, currentRoles, vatBaseFor, decideApproval, docAlerts, docState, execAction, execNotes, hkChecklistCompletion, hkTotals, lastDayOf, loadApprovals, loadContracts, loadHk, openRed, periodBlocker, redList, returnHk, saveContract, saveHk, signHk,
   type Contract, type HkExtract, type RedItem, type SSApproval,
 } from "./ss-data"
 import { RecordPanel, type Ctx } from "./SharedViews"
 import { docBlockerFor, expiringDocs, loadMaster } from "./ss-master"
-import { loadPenaltyLines } from "./ss-ops"
+import { loadPenaltyLines, newestDraftMonth } from "./ss-ops"
+import { adjustmentsFor } from "./ss-r4-adjust"
+import { EffectiveSettings, ExtractLinesPanel } from "./ss-r4-views"
+import { setSwitch } from "./ss-r4-settings"
 
 const sar = (n: number) => `SAR ${Math.round(n).toLocaleString("en")}`
 const month0 = () => new Date().toISOString().slice(0, 7)
@@ -501,7 +504,8 @@ export function PaymentCertificates() {
 }
 export function PenaltiesView({ ctx }: { ctx: Ctx }) {
   useTick()
-  const [m, setM] = useState(closedMonth())
+  // Opens on the newest month with draft penalty lines (so a line just drafted is in view), else the last closed month.
+  const [m, setM] = useState(() => newestDraftMonth() || closedMonth())
   const c = extractTotals(loadExtract(m))
   const h = hkFigures(m)
   const waivers = loadApprovals().filter((a) => a.kind === "Penalty waiver")
@@ -511,6 +515,7 @@ export function PenaltiesView({ ctx }: { ctx: Ctx }) {
       <div className="ops-metrics">
         <div className="ops-panel"><small>{tr("Catering fines shown")}</small><strong>{sar(c.pendingFines)}</strong><b>{c.applied ? tr("applied") : tr("not deducted until KFMC confirms the formulas")}</b></div>
         <div className="ops-panel"><small>{tr("Housekeeping performance deduction")}</small><strong>{sar(h.performance)}</strong><b>{tr("Scorecard")} {h.score}/100</b></div>
+        <div className="ops-panel"><small>{tr("Catering penalty lines deducted")}</small><strong>{sar(c.penaltyLines)}</strong><b>{tr("Confirmed lines on the catering extract")}</b></div>
         <div className="ops-panel"><small>{tr("Housekeeping penalties")}</small><strong>{sar(h.penalties)}</strong><b>{tr("Recorded on the extract")}</b></div>
       </div>
       <article className="ops-panel">
@@ -541,6 +546,8 @@ export function hkCertificate(e: HkExtract): PrintDoc {
       ["Performance deduction (scorecard)", "حسم الأداء (بطاقة الأداء)", `${sar(t.performance)} · score ${t.score}/100`],
       ["Penalties", "الغرامات", sar(t.penalties)],
       ["(b) Total deductions", "(ب) إجمالي الحسومات", sar(t.fines)],
+      ...adjustmentsFor("housekeeping", e.month).map((a): [string, string, string] => [`Adjustment ${a.ref} · ${a.reason}`, "بند تسوية", `${a.amount > 0 ? "+" : "−"}${sar(Math.abs(a.amount))}`]),
+      ...(t.adjustments ? [["Due after deductions and adjustments", "المستحق بعد الحسومات والتسويات", sar(t.due)] as [string, string, string]] : []),
       ["VAT 15%", "ضريبة القيمة المضافة", sar(t.vat)],
       ["Net payable", "صافي المستحق", sar(t.net)],
     ],
@@ -571,7 +578,7 @@ export function HkExtractView({ ctx }: { ctx: Ctx }) {
         <PrintButton doc={hkCertificate(e)} label={e.status === "Approved" ? tr("Print / PDF payment certificate") : tr("Print draft certificate")} />
       </div>
       <div className="ops-metrics">
-        {[["Manpower (a)", sar(t.manpower), `${e.manpower.reduce((n, x) => n + x.actual, 0)} staff`], ["Deductions (b)", sar(t.fines), `${tr("score")} ${t.score}/100 · ${tr("performance")} ${sar(t.performance)}${t.penalties ? ` · ${tr("penalties")} ${sar(t.penalties)}` : ""}`], ["VAT 15%", sar(t.vat), ssConfig().vatBase === "fines-before-vat" ? tr("on a − b") : tr("on a")], ["Net payable", sar(t.net), `${tr("previous month")} ${sar(hkTotals(prev).net)}`]].map(([l, v, n]) => <div key={l} className="ops-panel fn-metric"><small>{tr(l)}</small><strong>{v}</strong><b>{n}</b></div>)}
+        {[["Manpower (a)", sar(t.manpower), `${e.manpower.reduce((n, x) => n + x.actual, 0)} staff`], ["Deductions (b)", sar(t.fines), `${tr("score")} ${t.score}/100 · ${tr("performance")} ${sar(t.performance)}${t.penalties ? ` · ${tr("penalties")} ${sar(t.penalties)}` : ""}`], ["VAT 15%", sar(t.vat), `${vatBaseFor(month) === "fines-before-vat" ? tr("on a − b") : tr("on a")}${t.adjustments ? ` · ${tr("adjustments")} ${t.adjustments > 0 ? "+" : "−"}${sar(Math.abs(t.adjustments))}` : ""}`], ["Net payable", sar(t.net), `${tr("previous month")} ${sar(hkTotals(prev).net)}`]].map(([l, v, n]) => <div key={l} className="ops-panel fn-metric"><small>{tr(l)}</small><strong>{v}</strong><b>{n}</b></div>)}
       </div>
       <article className="ops-panel">
         <h2>{tr("Manpower statement")}</h2>
@@ -583,6 +590,7 @@ export function HkExtractView({ ctx }: { ctx: Ctx }) {
         {e.penalties.map((p) => <div key={p.id} className="hs-rp-line"><span>{p.text}</span><span>{sar(p.amount)}</span></div>)}
         {["Housekeeping Section Head", SS_ACCOUNTANT].includes(ctx.role) && e.status !== "Approved" && <button className="hs-link" onClick={() => { const text = window.prompt(tr("Penalty (violation and form reference)")) || ""; const amount = Number(window.prompt(tr("Amount (SAR)")) || 0); if (text && amount) save({ ...e, penalties: [...e.penalties, { id: crypto.randomUUID(), text, amount }] }, tr("Penalty added")) }}>+ {tr("Add penalty")}</button>}
       </article>
+      <ExtractLinesPanel contractId="housekeeping" month={month} role={ctx.role} person={ctx.person} approved={e.status === "Approved"} onToast={ctx.onToast} />
       <article className="ops-panel">
         <h2>{tr("Certification by the Housekeeping Section Head")}</h2>
         <p>{tr("Checklist completion")}: <b>{cc.pct}%</b> · {cc.filed} / {cc.expected} {tr("due checklists filed")} · {tr("contractor score")} {t.score}/100</p>
@@ -622,7 +630,7 @@ export function MyWorkView({ ctx }: { ctx: Ctx }) {
       <article className="ops-panel">
         <h2>{tr("Service desk")} · {desk.length}</h2>
         <div className="forms-table-wrap"><table className="hs-table compact"><thead><tr><th>{tr("Request")}</th><th>{tr("Location")}</th><th>{tr("Status")}</th><th>SLA</th></tr></thead>
-          <tbody>{desk.map((r) => <tr key={r.id}><td><button className="hs-link" onClick={() => setOpen({ type: "request", id: r.id })}>{r.ref}</button><small>{r.title}</small></td><td>{r.location}</td><td>{tr(r.status)}</td><td className="hs-nowrap">{stamp(r.slaDue)}</td></tr>)}
+          <tbody>{desk.map((r) => <tr key={r.id}><td><button className="hs-link" onClick={() => setOpen({ type: "request", id: r.id })}>{r.ref}</button><small>{r.title}</small></td><td>{r.location}</td><td>{tr(r.status)}</td><td className="hs-nowrap">{stamp(["New", "Reopened"].includes(r.status) ? responseDueOf(r) : r.slaDue)}<small>{r.slaId ? tr("SLA targets") : tr("Default hours")}</small></td></tr>)}
             {!desk.length && <tr><td colSpan={4} className="ops-muted">{tr("Nothing waiting.")}</td></tr>}</tbody></table></div>
       </article>
       <article className="ops-panel">
@@ -887,24 +895,21 @@ export function FinanceDashboard({ ctx }: { ctx: Ctx }) {
 
 /* ───────────── Settings ───────────── */
 export function SSSettings({ ctx }: { ctx: Ctx }) {
+  useTick()
   const c = ssConfig()
   const f = foodConfig()
   const edit = ctx.role === SS_DIRECTOR
+  const actor = { role: ctx.role, person: ctx.person }
   return (
     <div className="ops-panel">
       <h2>{tr("Support Services settings")}</h2>
-      <label className="hs-check"><input type="checkbox" disabled={!edit} checked={c.demoMode} onChange={(e) => setSSConfig({ demoMode: e.target.checked })} /> {tr("DEMO_MODE — role switcher and “Switch to … & sign” shortcuts (must be off in production)")}</label>
-      <label className="hs-check"><input type="checkbox" disabled={!edit} checked={c.qualityOfficer} onChange={(e) => setSSConfig({ qualityOfficer: e.target.checked })} /> {tr("Optional role: Quality / Infection Control Officer")}</label>
-      <label className="hs-check"><input type="checkbox" disabled={!edit} checked={c.contractAdmin} onChange={(e) => setSSConfig({ contractAdmin: e.target.checked })} /> {tr("Optional role: Contract Administrator")}</label>
-      <label className="hs-field">{tr("VAT base")} · <PendingBadge />
-        <Select value={c.vatBase} disabled={!edit} onChange={(e) => setSSConfig({ vatBase: e.target.value as "fines-before-vat" }, false)}><option value="fines-before-vat">{tr("Fines deducted before VAT (VAT on a − b)")}</option><option value="fines-after-vat">{tr("Fines deducted after VAT (VAT on a)")}</option></Select>
-      </label>
+      <label className="hs-check"><input type="checkbox" disabled={!edit} checked={c.demoMode} onChange={(e) => setSwitch("demoMode", e.target.checked, actor)} /> {tr("DEMO_MODE — role switcher and “Switch to … & sign” shortcuts (must be off in production)")}</label>
+      <label className="hs-check"><input type="checkbox" disabled={!edit} checked={c.qualityOfficer} onChange={(e) => setSwitch("qualityOfficer", e.target.checked, actor)} /> {tr("Optional role: Quality / Infection Control Officer")}</label>
+      <label className="hs-check"><input type="checkbox" disabled={!edit} checked={c.contractAdmin} onChange={(e) => setSwitch("contractAdmin", e.target.checked, actor)} /> {tr("Optional role: Contract Administrator")}</label>
       <div className="hs-form-grid">
-        <label className="hs-field">{tr("Red list: open non-conformities older than (days)")}<input type="number" disabled={!edit} defaultValue={c.ncDays} onBlur={(e) => setSSConfig({ ncDays: Number(e.target.value) || 3 }, false)} /></label>
         <label className="hs-field">{tr("Executive Director approval above (SAR)")}<input type="number" disabled={!edit} defaultValue={f.execThreshold} onBlur={(e) => Number(e.target.value) !== f.execThreshold && setFoodConfig({ execThreshold: Number(e.target.value) || 0 })} /></label>
-        <label className="hs-field">{tr("Maintenance cost needing the Director (SAR)")}<input type="number" disabled={!edit} defaultValue={c.maintenanceThreshold} onBlur={(e) => setSSConfig({ maintenanceThreshold: Number(e.target.value) || 0 }, false)} /></label>
-        <label className="hs-field">{tr("Low-risk penalty waiver up to (SAR)")}<input type="number" disabled={!edit} defaultValue={c.lowRiskAmount} onBlur={(e) => setSSConfig({ lowRiskAmount: Number(e.target.value) || 0 }, false)} /></label>
       </div>
+      <EffectiveSettings role={ctx.role} person={ctx.person} onToast={ctx.onToast} />
       {!edit && <p className="ops-muted">{tr("Read only — the Support Services Director changes these settings.")}</p>}
       {void EXEC_DIRECTOR}
     </div>

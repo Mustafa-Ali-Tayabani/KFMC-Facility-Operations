@@ -15,6 +15,9 @@
   --dept-housekeeping: #0F766E; --dept-housing: #4338CA; --dept-catering: #C2410C; --dept-support: #166534;
   /* Type */
   --font: "IBM Plex Sans", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fs-12: 12px; --fs-13: 13px; --fs-14: 14px;
+  /* Calendar shift layer */
+  --shift-600: #7C3AED;
   /* Radius, elevation, motion */
   --r-input: 8px; --r-card: 12px; --r-drawer: 16px; --r-pill: 999px;
   --shadow-pop: 0 8px 24px rgba(15, 23, 42, .12);

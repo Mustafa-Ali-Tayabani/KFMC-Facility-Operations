@@ -20,7 +20,7 @@ import { freezeAt } from "./clock"
 import type { SeedCtx } from "./context"
 import { accountFor } from "../departments"
 import {
-  ensureNcr, ensureRequest, loadEngine, notify, patchNcr, patchRequest, updateEngine,
+  ensureNcr, ensureRequest, loadEngine, notify, patchNcr, patchRequest, responseDueOf, updateEngine,
   type Actor, type EngineDb, type EngineDept, type Ncr, type ServiceRequest, type Severity, type SourceRef, type SrStatus, type NcrStatus,
 } from "../engine"
 import { ensurePpmOrders } from "../ppm"
@@ -475,6 +475,7 @@ export function checkSupportDemo(): Check[] {
     countCheck("Departments raising work orders", new Set(mineWo.map((r) => r.fromDept)).size, 4, 4),
     countCheck("Findings (Quality / Support)", mineNcr.length, 12, 12),
     countCheck("Critical findings", mineNcr.filter((n) => n.severity === "Critical").length, 1, 1),
+    countCheck("Work orders timed from the SLA targets (service catalogue)", mineWo.filter((r) => r.slaId).length, 1),
     countCheck("Penalty lines", lines.length, 5, 5),
     countCheck("Penalty waivers", waivers.length, 3, 3),
     countCheck("Expired contractor documents", docs.filter((s) => s === "Expired").length, 1, 1),
@@ -506,6 +507,7 @@ export function checkSupportDemo(): Check[] {
     // Foreign keys
     fkCheck("Work order → source record", mineWo, (r) => (r.source && r.source.kind !== "manual" && r.source.kind !== "schedule" ? r.source.id : undefined), (k) => sourceIds.has(k)),
     fkCheck("Work order → finding", e.requests, (r) => r.ncrId, (k) => e.ncrs.some((n) => n.id === k)),
+    fkCheck("Work order → SLA target", e.requests, (r) => r.slaId, (k) => m.slas.some((x) => x.id === k)),
     fkCheck("Contract → contractor", m.contracts, (c) => c.contractorId, (k) => m.contractors.some((c) => c.id === k)),
     fkCheck("Penalty line → contract", lines, (l) => l.contractId, (k) => m.contracts.some((c) => c.id === k)),
     fkCheck("Penalty line → rule", lines, (l) => (l.ruleCode ? `${l.contractId}|${l.ruleCode}` : undefined), (k) => m.penalties.some((p) => `${p.contractId}|${p.code}` === k)),
@@ -519,8 +521,8 @@ export function checkSupportDemo(): Check[] {
     datesCheck("Work orders raised", e.requests, () => true, (r) => r.createdAt, now),
     // Dashboard figures against straight filters
     equalCheck("Open work orders (Director dashboard)", e.requests.filter((r) => r.status !== "Closed").length, openByStatus),
-    equalCheck("Unassigned past target (red list)", redList().filter((x) => x.kind === "Unassigned past response target").length, e.requests.filter((r) => (r.status === "New" || r.status === "Reopened") && new Date(r.slaDue).getTime() < now).length),
-    equalCheck("Unassigned past target (domain helper)", unassignedPastSla().length, e.requests.filter((r) => (r.status === "New" || r.status === "Reopened") && new Date(r.slaDue).getTime() < now).length),
+    equalCheck("Unassigned past target (red list)", redList().filter((x) => x.kind === "Unassigned past response target").length, e.requests.filter((r) => (r.status === "New" || r.status === "Reopened") && new Date(responseDueOf(r)).getTime() < now).length),
+    equalCheck("Unassigned past target (domain helper)", unassignedPastSla().length, e.requests.filter((r) => (r.status === "New" || r.status === "Reopened") && new Date(responseDueOf(r)).getTime() < now).length),
     equalCheck("Contractor documents expiring (Director dashboard)", docAlerts().length, expiringByHand),
     equalCheck("Documents & Expiry list", expiringDocs().length, expiringByHand),
     equalCheck("Extracts waiting (Director dashboard)", months.slice(-3).filter((x) => { const c = loadExtract(x); return c.status !== "Approved" && c.signatures.length > 0 }).length + months.slice(-3).filter((x) => { const h = loadHk(x); return h.status !== "Approved" && h.signatures.length > 0 }).length, [...food, ...hk].filter((x) => x.status === "In review").length),

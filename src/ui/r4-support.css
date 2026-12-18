@@ -1,0 +1,23 @@
+/* Round 4 (support) styles. */
+
+/* Extract penalty and adjustment lines */
+.ss-r4-lines h3 { margin: 14px 0 6px; font-size: var(--fs-14); }
+.ss-r4-addrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 10px; }
+.ss-r4-addrow .hs-field { min-width: 180px; flex: 1 1 180px; }
+.ss-r4-addrow small { flex-basis: 100%; }
+.ss-r4-neg { color: var(--danger); white-space: nowrap; }
+.ss-r4-pos { color: var(--success); white-space: nowrap; }
+.ss-r4-removed td { text-decoration: line-through; opacity: 0.6; }
+.ss-r4-removed td small { text-decoration: none; }
+.ex-cert tr.ss-r4-zero td { opacity: 0.65; }
+
+/* Effective-dated settings */
+.ss-r4-settings { margin-top: 18px; display: grid; gap: 12px; }
+.ss-r4-settings > h3 { margin: 0; }
+.ss-r4-setting { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 8px; }
+.ss-r4-setting-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.ss-r4-setting-head > div { display: grid; gap: 4px; }
+.ss-r4-setting-head span { font-size: var(--fs-13); }
+.ss-r4-inforce td:first-child { font-weight: 600; }
+.ss-r4-inforce td small { color: var(--success); }
+.ss-r4-note { margin: 6px 0 10px; }

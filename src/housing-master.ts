@@ -18,11 +18,11 @@ export const masterUnitTypes: MasterUnitType[] = ["Villa", "Family flat", "Studi
 
 export type Site = { id: string; code: string; name_en: string; name_ar: string; city: string; region: string; contact: string; active: boolean }
 export type Building = { id: string; code: string; name_en: string; name_ar: string; groupId: string; designation: Designation; floors: number; yearBuilt?: number; lift: boolean; active: boolean }
-export type Floor = { id: string; code: string; buildingId: string; number: number; label: string; accessible: boolean; active: boolean }
+export type Floor = { id: string; code: string; buildingId: string; number: number; label: string; name_en: string; name_ar: string; accessible: boolean; active: boolean }
 /** A bed-space apartment: its beds are the allocatable units. */
-export type Flat = { id: string; code: string; label: string; buildingId: string; floorId: string; bedrooms: number; bathrooms: number; area: number; furnished: boolean; notes?: string; active: boolean }
+export type Flat = { id: string; code: string; label: string; name_en: string; name_ar: string; buildingId: string; floorId: string; bedrooms: number; bathrooms: number; area: number; furnished: boolean; notes?: string; active: boolean }
 export type RoomType = "Bedroom" | "Living" | "Maid's room"
-export type Room = { id: string; label: string; type: RoomType; shared: boolean; beds: number; active: boolean }
+export type Room = { id: string; label: string; name_en?: string; name_ar?: string; type: RoomType; shared: boolean; beds: number; active: boolean }
 export type InventoryItem = { id: string; unitId: string; item: string; qty: number; condition: "Good" | "Fair" | "Damaged" | "Missing"; tag: string }
 export type MasterKind = "site" | "group" | "building" | "floor" | "unit" | "flat" | "room" | "bed"
 
@@ -30,7 +30,7 @@ export type MasterKind = "site" | "group" | "building" | "floor" | "unit" | "fla
 export type UnitMaster = {
   code?: string; buildingId?: string; floorId?: string; flatId?: string; roomLabel?: string; bedLabel?: string
   bathrooms?: number; area?: number; maxOcc?: number; meters?: { electricity?: string; water?: string; gas?: string }; notes?: string
-  roomList?: Room[]; active?: boolean
+  roomList?: Room[]; active?: boolean; name_en?: string; name_ar?: string
 }
 export type GroupMaster = { siteId?: string; name_en?: string; name_ar?: string; address?: string; gps?: string; housingSupervisor?: string; maintSupervisor?: string; active?: boolean }
 
@@ -50,8 +50,15 @@ const desigOf = (k: HousingGroup["kind"] | string, unitType: string): Designatio
 
 /** Bring any stored housing data up to the hierarchy. Idempotent: runs on every load. */
 export function normalizeMaster(db: HousingDb): HousingDb {
+  const d = db as HousingDb & { sites?: Site[]; buildings?: Building[]; floors?: Floor[]; flats?: Flat[]; masterVersion?: number }
+  if (!((d.masterVersion || 0) >= 2 && d.sites && d.buildings && d.floors && d.flats)) buildHierarchy(db)
+  // Version 3: floors, flats, units and rooms carry name_en / name_ar like the rest of the hierarchy.
+  fillNames(db)
+  d.masterVersion = 3
+  return db
+}
+function buildHierarchy(db: HousingDb): void {
   const d = db as HousingDb & { sites?: Site[]; buildings?: Building[]; floors?: Floor[]; flats?: Flat[]; inventory?: InventoryItem[]; masterVersion?: number }
-  if (d.masterVersion === 2 && d.sites && d.buildings && d.floors && d.flats) return db
   const groupKind: Record<string, string> = {}
   d.groups.forEach((g) => (groupKind[g.id] = g.kind))
   // 1 · Merge the two "Group 38" records into one group with designated buildings.
@@ -112,7 +119,8 @@ export function normalizeMaster(db: HousingDb): HousingDb {
     const fn = u.type === "Villa" ? 0 : floorNo(u.floor)
     let f = floors.find((x) => x.buildingId === b!.id && x.number === fn)
     if (!f) {
-      f = { id: `F-${b.code}-${fn}`, code: `${b.code}-${fn}`, buildingId: b.id, number: fn, label: u.type === "Villa" ? "Ground + 1st" : ord(fn), accessible: fn === 0, active: true }
+      const label = u.type === "Villa" ? "Ground + 1st" : ord(fn)
+      f = { id: `F-${b.code}-${fn}`, code: `${b.code}-${fn}`, buildingId: b.id, number: fn, label, ...floorNames(fn, label), accessible: fn === 0, active: true }
       floors.push(f)
       b.floors = Math.max(b.floors, floors.filter((x) => x.buildingId === b!.id).length)
       b.lift = b.floors > 2
@@ -125,7 +133,7 @@ export function normalizeMaster(db: HousingDb): HousingDb {
       const fid = `FL-${b.code}-${apt}`
       let fl = flats.find((x) => x.id === fid)
       if (!fl) {
-        fl = { id: fid, code: `${f.code}-${apt}`, label: `Flat ${apt}`, buildingId: b.id, floorId: f.id, bedrooms: Math.max(1, Math.ceil(u.capacity / 2)), bathrooms: Math.max(1, Math.ceil(u.capacity / 3)), area: 40 + u.capacity * 14, furnished: u.furnished, active: true }
+        fl = { id: fid, code: `${f.code}-${apt}`, label: `Flat ${apt}`, ...flatNames(`Flat ${apt}`), buildingId: b.id, floorId: f.id, bedrooms: Math.max(1, Math.ceil(u.capacity / 2)), bathrooms: Math.max(1, Math.ceil(u.capacity / 3)), area: 40 + u.capacity * 14, furnished: u.furnished, active: true }
         flats.push(fl)
       }
       const idx = "ABCDEF".indexOf(bed || "A")
@@ -155,8 +163,61 @@ export function normalizeMaster(db: HousingDb): HousingDb {
   d.flats = flats
   d.inventory = d.inventory || []
   d.masterVersion = 2
-  return db
 }
+
+/* ───────────── English / Arabic names for floors, flats, units and rooms (version 3) ───────────── */
+const AR_ORD = ["الأرضي", "الأول", "الثاني", "الثالث", "الرابع", "الخامس", "السادس", "السابع", "الثامن", "التاسع", "العاشر"]
+const arFloor = (n: number) => AR_ORD[n] || String(n)
+/** "1st floor" / "الدور الأول"; villas span "Ground + 1st". */
+export function floorNames(n: number, label: string): { name_en: string; name_ar: string } {
+  if (label === "Ground + 1st") return { name_en: "Ground + 1st floor", name_ar: "الدور الأرضي + الأول" }
+  return { name_en: n === 0 ? "Ground floor" : `${label} floor`, name_ar: `الدور ${arFloor(n)}` }
+}
+export const flatNames = (label: string) => ({ name_en: label, name_ar: `شقة ${label.replace(/^Flat\s*/, "")}` })
+const UNIT_WORD: Record<string, [string, string]> = { Villa: ["Villa", "فيلا"], Flat: ["Flat", "شقة"], Room: ["Room", "غرفة"], Studio: ["Studio", "استوديو"], Office: ["Office", "مكتب"] }
+/** "Flat 101", "Room 004", "Bed B · Flat 101" in English and Arabic. */
+export function unitNames(u: Pick<Unit, "unit" | "type">): { name_en: string; name_ar: string } {
+  if (u.type === "Bed space") {
+    const parts = u.unit.split("-")
+    const bed = parts.length > 1 ? parts.pop()! : "A"
+    const apt = parts.join("-")
+    return { name_en: `Bed ${bed} · Flat ${apt}`, name_ar: `سرير ${bed} · شقة ${apt}` }
+  }
+  const [en, ar] = UNIT_WORD[u.type] || ["Unit", "وحدة"]
+  const no = u.type === "Villa" ? u.unit.replace(/^V-/, "") : u.unit
+  return { name_en: `${en} ${no}`, name_ar: `${ar} ${no}` }
+}
+const ROOM_AR: [RegExp, string][] = [[/^Bedroom (\d+)$/, "غرفة نوم $1"], [/^Living room$/, "غرفة المعيشة"], [/^Living$/, "غرفة المعيشة"], [/^Maid's room$/, "غرفة العاملة المنزلية"], [/^Majlis$/, "المجلس"], [/^Kitchen$/, "المطبخ"], [/^Room$/, "الغرفة"]]
+/** Arabic for a standard room name; "" when there is no standard translation (shown as missing). */
+export function roomAr(en: string): string {
+  for (const [re, ar] of ROOM_AR) if (re.test(en.trim())) return en.trim().replace(re, ar)
+  return ""
+}
+/** Fills missing name_en / name_ar from the labels. Idempotent: never overwrites a recorded name. */
+export function fillNames(db: HousingDb): void {
+  const m = db as Partial<MasterDb>
+  ;(m.floors || []).forEach((f) => {
+    const n = floorNames(f.number, f.label)
+    if (f.name_en === undefined) f.name_en = n.name_en
+    if (f.name_ar === undefined) f.name_ar = n.name_ar
+  })
+  ;(m.flats || []).forEach((f) => {
+    const n = flatNames(f.label)
+    if (f.name_en === undefined) f.name_en = n.name_en
+    if (f.name_ar === undefined) f.name_ar = n.name_ar
+  })
+  // Units and rooms are many: their standard names are derived on read (unitNamed / roomNamed), so only
+  // a name someone records is stored. That keeps the saved data small.
+}
+/** A unit's English / Arabic name: the recorded one, else derived from its number and type. */
+export function unitNamed(u: Unit): { name_en: string; name_ar: string } {
+  const x = u as Unit & UnitMaster
+  if (x.name_en !== undefined && x.name_ar !== undefined) return { name_en: x.name_en, name_ar: x.name_ar }
+  const n = unitNames(u)
+  return { name_en: x.name_en ?? n.name_en, name_ar: x.name_ar ?? n.name_ar }
+}
+/** A room's English / Arabic name: the recorded one, else the label and its standard Arabic. */
+export const roomNamed = (r: Room) => ({ name_en: r.name_en ?? r.label, name_ar: r.name_ar ?? roomAr(r.label) })
 
 /* ───────────── Read helpers ───────────── */
 export type MasterDb = HousingDb & { sites: Site[]; buildings: Building[]; floors: Floor[]; flats: Flat[]; inventory: InventoryItem[] }
@@ -307,7 +368,7 @@ export function addBuilding(db: HousingDb, actor: MasterActor, groupId: string, 
   if (codeTaken(db, code)) return `Code ${code} is already used`
   const id = `B-${code}`
   M(db).buildings.push({ id, code, name_en: b.name_en, name_ar: b.name_ar, groupId, designation: b.designation, floors: b.floors, yearBuilt: b.yearBuilt, lift: b.lift, active: true })
-  for (let i = 0; i < Math.max(1, b.floors); i++) M(db).floors.push({ id: `F-${code}-${i}`, code: `${code}-${i}`, buildingId: id, number: i, label: ord(i), accessible: i === 0, active: true })
+  for (let i = 0; i < Math.max(1, b.floors); i++) M(db).floors.push({ id: `F-${code}-${i}`, code: `${code}-${i}`, buildingId: id, number: i, label: ord(i), ...floorNames(i, ord(i)), accessible: i === 0, active: true })
   log(db, actor, "building", id, code, "created", undefined, `${b.name_en} · ${b.designation} · ${b.floors} floor(s)`)
   return ""
 }
@@ -317,7 +378,7 @@ export function addFloor(db: HousingDb, actor: MasterActor, buildingId: string, 
   if (!b) return "Building not found"
   const code = `${b.code}-${number}`
   if (codeTaken(db, code)) return `Floor ${ord(number)} already exists in ${b.code}`
-  M(db).floors.push({ id: `F-${code}`, code, buildingId, number, label: ord(number), accessible, active: true })
+  M(db).floors.push({ id: `F-${code}`, code, buildingId, number, label: ord(number), ...floorNames(number, ord(number)), accessible, active: true })
   b.floors = M(db).floors.filter((f) => f.buildingId === b.id).length
   log(db, actor, "floor", `F-${code}`, code, "created", undefined, ord(number))
   return ""
@@ -339,7 +400,7 @@ export function addUnit(db: HousingDb, actor: MasterActor, floorId: string, n: N
   if (n.type === "Bed-space room") {
     const beds = Math.max(1, Math.min(8, n.beds || 2))
     const flatId = `FL-${b.code}-${label}`
-    m.flats.push({ id: flatId, code, label: `Flat ${label}`, buildingId: b.id, floorId: f.id, bedrooms: n.bedrooms, bathrooms: n.bathrooms, area: n.area, furnished: n.furnished, notes: n.notes, active: true })
+    m.flats.push({ id: flatId, code, label: `Flat ${label}`, ...flatNames(`Flat ${label}`), buildingId: b.id, floorId: f.id, bedrooms: n.bedrooms, bathrooms: n.bathrooms, area: n.area, furnished: n.furnished, notes: n.notes, active: true })
     for (let i = 0; i < beds; i++) {
       const L = "ABCDEFGH"[i]
       db.units.push({ ...base, id: `${b.groupId}-${b.code}-${label}-${L}`, unit: `${label}-${L}`, rooms: n.bedrooms, capacity: beds, type: "Bed space", code: `${code}-${L}`, flatId, bedLabel: `Bed ${L}`, roomLabel: `Bedroom ${Math.floor(i / Math.max(1, Math.ceil(beds / Math.max(1, n.bedrooms)))) + 1}`, maxOcc: 1 } as Unit & UnitMaster)
@@ -351,6 +412,7 @@ export function addUnit(db: HousingDb, actor: MasterActor, floorId: string, n: N
       roomList: Array.from({ length: Math.max(1, n.bedrooms) }, (_, i) => ({ id: `${id}-R${i + 1}`, label: `Bedroom ${i + 1}`, type: "Bedroom" as RoomType, shared: false, beds: 1, active: true })) } as Unit & UnitMaster)
     log(db, actor, "unit", id, code, "created", undefined, `${n.type} · ${n.bedrooms} bedroom(s)`)
   }
+  fillNames(db)
   return ""
 }
 /** Under maintenance / Blocked / use changes are the only manual status edits — reason required, logged. */
@@ -404,6 +466,59 @@ export function editInventory(db: HousingDb, actor: MasterActor, id: string, pat
   log(db, actor, "unit", it.unitId, it.tag || it.item, "inventory edited", from, to, reason)
   return ""
 }
+/* ───────────── Rooms & beds inside a unit (audited, reason required) ───────────── */
+export type RoomInput = { name_en: string; name_ar: string; type: RoomType; shared: boolean; beds: number }
+const bedroomsOf = (u: Unit & UnitMaster) => (u.roomList || []).filter((r) => r.active && r.type === "Bedroom").length
+/** Adds a room (roomId empty) or edits one. Keeps the unit's bedroom count in step with its active bedrooms. */
+export function saveRoom(db: HousingDb, actor: MasterActor, unitId: string, roomId: string, f: RoomInput, reason: string): string {
+  if (!canMaster(actor.role, roomId ? "edit" : "create", "room")) return `${actor.role} can't change rooms`
+  if (!reason.trim()) return "A reason is required for every change to master data"
+  const u = db.units.find((x) => x.id === unitId) as (Unit & UnitMaster) | undefined
+  if (!u) return "Unit not found"
+  if (u.type === "Bed space") return "Bed-space rooms are changed through their flat"
+  if (!f.name_en.trim()) return "The English room name is required"
+  if (!(f.beds >= 0 && f.beds <= 8)) return "Beds must be between 0 and 8"
+  const list = (u.roomList = u.roomList || [])
+  const before = bedroomsOf(u)
+  const clean = { name_en: f.name_en.trim(), name_ar: f.name_ar.trim(), type: f.type, shared: f.shared, beds: Math.round(f.beds) }
+  const code = u.code || u.unit
+  if (roomId) {
+    const r = list.find((x) => x.id === roomId)
+    if (!r) return "Room not found"
+    const [from, to] = diff(r as unknown as Patch, clean as Patch)
+    if (!to) return "Nothing changed"
+    Object.assign(r, clean, { label: clean.name_en })
+    log(db, actor, "room", unitId, `${code} · ${clean.name_en}`, "edited", from, to, reason)
+  } else {
+    let i = list.length + 1
+    while (list.some((x) => x.id === `${unitId}-R${i}`)) i++
+    list.push({ id: `${unitId}-R${i}`, label: clean.name_en, ...clean, active: true })
+    log(db, actor, "room", unitId, `${code} · ${clean.name_en}`, "created", undefined, `${clean.name_en} · ${clean.type} · ${clean.beds} bed(s)`, reason)
+  }
+  syncBedrooms(db, actor, u, before, reason)
+  return ""
+}
+export function setRoomActive(db: HousingDb, actor: MasterActor, unitId: string, roomId: string, active: boolean, reason: string): string {
+  if (!canMaster(actor.role, "deactivate", "room")) return `${actor.role} can't deactivate rooms`
+  if (!reason.trim()) return "A reason is required"
+  const u = db.units.find((x) => x.id === unitId) as (Unit & UnitMaster) | undefined
+  const r = u?.roomList?.find((x) => x.id === roomId)
+  if (!u || !r) return "Room not found"
+  if (r.active === active) return "Nothing changed"
+  const before = bedroomsOf(u)
+  if (!active && r.type === "Bedroom" && before <= 1 && u.status === "Occupied") return "This is the last bedroom of an occupied unit — move the resident first"
+  r.active = active
+  log(db, actor, "room", unitId, `${u.code || u.unit} · ${r.name_en || r.label}`, active ? "reactivated" : "deactivated", active ? "inactive" : "active", active ? "active" : "inactive", reason)
+  syncBedrooms(db, actor, u, before, reason)
+  return ""
+}
+function syncBedrooms(db: HousingDb, actor: MasterActor, u: Unit & UnitMaster, before: number, reason: string) {
+  const after = bedroomsOf(u)
+  if (after === before || !after || after === u.rooms) return
+  log(db, actor, "unit", u.id, u.code || u.unit, "bedrooms", String(u.rooms), String(after), reason)
+  u.rooms = after
+}
+
 /** Inventory for a unit: stored items, or the standard list for its type until someone records the real one. */
 export function inventoryOf(db: HousingDb, u: Unit): InventoryItem[] {
   const saved = M(db).inventory.filter((x) => x.unitId === u.id)

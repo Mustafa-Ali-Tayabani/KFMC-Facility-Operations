@@ -7,8 +7,10 @@ import UITabs, { useTabParam } from "./ui/Tabs"
  */
 import { foodConfig } from "./food-config"
 import { docBlockerFor } from "./ss-master"
-import { cateringScoresFromLive, periodBlocker, requestApproval, vatOf, lastDayOf } from "./ss-data"
-import { ssConfig } from "./ss-config"
+import { cateringScoresFromLive, periodBlocker, requestApproval, vatOf, vatBaseFor, lastDayOf } from "./ss-data"
+import { appliedTotal } from "./ss-ops"
+import { adjustmentTotal, adjustmentsFor } from "./ss-r4-adjust"
+import { ExtractLinesPanel, useSupportTick } from "./ss-r4-views"
 import { PrintButton, type PrintDoc } from "./HousingExtras"
 import { loadForms } from "./forms-data"
 import { emit } from "./events"
@@ -241,10 +243,14 @@ export const extractTotals = (e: Extract) => {
   // Fine formulas are not confirmed by KFMC: they are shown, but deducted only once confirmed.
   const pendingFines = performance + equipment + operational
   const applied = e.finesConfirmed ? pendingFines : 0
-  const fines = utilities + applied + staff + other
-  const due = cost - fines
-  // Finance check: VAT base is configurable (fines before or after VAT) — Pending KFMC Finance.
-  const vat = vatOf(cost, fines).vat
+  // Confirmed penalty lines (Penalties & Waivers) are deducted like on the housekeeping extract.
+  const penaltyLines = appliedTotal("catering", e.month)
+  // Adjustment lines (Accountant / Director, with a reason) change the amount before VAT.
+  const adjustments = adjustmentTotal("catering", e.month)
+  const fines = utilities + applied + staff + other + penaltyLines
+  const due = cost + adjustments - fines
+  // Finance check: VAT base is configurable (fines before or after VAT) — Pending KFMC Finance; the version in force for the month.
+  const vat = vatOf(cost + adjustments, fines, e.month).vat
   // Meals backed by verified daily records (pulled days, patient categories, Main Hospital).
   let verifiedMeals = 0
   let verifiedCost = 0
@@ -253,7 +259,7 @@ export const extractTotals = (e: Extract) => {
     verifiedMeals += n
     verifiedCost += n * (e.prices[c]?.[m] || 0)
   })))
-  return { meals, cost, utilities, performance, equipment, operational, staff, other, fines, due, vat, net: vatOf(cost, fines).net, pendingFines, applied, verifiedMeals, verifiedCost, unverifiedMeals: meals - verifiedMeals, unverifiedCost: cost - verifiedCost }
+  return { meals, cost, utilities, performance, equipment, operational, staff, other, penaltyLines, adjustments, fines, due, vat, net: vatOf(cost + adjustments, fines, e.month).net, pendingFines, applied, verifiedMeals, verifiedCost, unverifiedMeals: meals - verifiedMeals, unverifiedCost: cost - verifiedCost }
 }
 const sar = (n: number) => `SAR ${n.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const int = (n: number) => n.toLocaleString("en")
@@ -278,6 +284,8 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
   // Opens on this month, or on the month a guide scenario prepared (kfmc-extract-month).
   const [month, setMonth] = useState(() => localStorage.getItem("kfmc-extract-month") || new Date().toISOString().slice(0, 7))
   const [e, setE] = useState<Extract>(() => loadExtract(month))
+  // Penalty and adjustment lines live outside the extract record: re-render when they change.
+  useSupportTick()
   const [tab, setTab] = useTabParam<Tab>(["certificate", "meals", "reconcile", "kpis", "prices", "utilities", "performance", "maintenance", "fines", "attachments"], "certificate")
   const [hospital, setHospital] = useState(extractHospitals[0].key)
   const [comment, setComment] = useState("")
@@ -354,7 +362,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
       {draft && lastReturn && <div className="forms-returned"><Icon name="alert" size={15} /> Returned by {lastReturn.name} ({lastReturn.label}): {lastReturn.comment || "no comment"}</div>}
       <Stepper steps={extractChain.map((s, i) => ({ label: isAr() ? s.ar : s.short, title: s.label, who: signed(i)?.name, state: signed(i) ? "done" : e.step === i && e.status !== "Approved" ? (lastReturn && draft && i === 0 ? "returned" : "current") : "waiting" }))} />
       <div className="ops-metrics">
-        {[["Meal cost (a)", sar(t.cost), `${int(t.meals)} meals · 4 hospitals`], ["Deductions (b)", sar(t.fines), "Utilities, fines and deductions"], ["Due to contractor", sar(t.due), "a − b"], ["Net payable", sar(t.net), `incl. 15% VAT ${sar(t.vat)}`]].map(([l, v, n]) => (
+        {[["Meal cost (a)", sar(t.cost), `${int(t.meals)} meals · 4 hospitals`], ["Deductions (b)", sar(t.fines), "Utilities, fines and deductions"], ["Due to contractor", sar(t.due), t.adjustments ? "a + adjustments − b" : "a − b"], ["Net payable", sar(t.net), `incl. 15% VAT ${sar(t.vat)}`]].map(([l, v, n]) => (
           <div key={l} className="ops-panel fn-metric"><small>{l}</small><strong>{v}</strong><b>{n}</b></div>
         ))}
       </div>
@@ -375,8 +383,10 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
                   ["Operational fines and deductions", t.operational, true],
                   ["Other fines or deductions", t.other],
                 ].map(([l, v, formula]) => <tr key={String(l)} className={formula && !e.finesConfirmed ? "ex-pending" : ""}><td /><td>{l}{l === "Staff fines & deductions (attendance sheet)" && <> <PendingBadge what="Scope" /></>}{formula && !e.finesConfirmed && <small>Formula <PendingBadge /> — shown, not deducted</small>}</td><td>{formula && !e.finesConfirmed ? <s>{sar(Number(v))}</s> : sar(Number(v))}</td></tr>)}
+                <tr className={t.penaltyLines ? "" : "ss-r4-zero"}><td /><td>{tr("Confirmed penalty lines (Penalties & Waivers)")}</td><td>{sar(t.penaltyLines)}</td></tr>
                 <tr className="fn-total"><td /><td>Total deductions (b)</td><td>{sar(t.fines)}</td></tr>
-                <tr><td /><td>Due to contractor after deductions (a − b)</td><td>{sar(t.due)}</td></tr>
+                {t.adjustments !== 0 && <tr><td /><td>{tr("Adjustment lines (+ / −)")}</td><td>{t.adjustments > 0 ? "+" : "−"}{sar(Math.abs(t.adjustments))}</td></tr>}
+                <tr><td /><td>{t.adjustments !== 0 ? tr("Due to contractor after deductions and adjustments (a + adjustments − b)") : "Due to contractor after deductions (a − b)"}</td><td>{sar(t.due)}</td></tr>
                 <tr><td /><td>{tr("VAT 15%")}</td><td>{sar(t.vat)}</td></tr>
                 <tr className="fn-total"><td /><td>{tr("Net payable after VAT")}</td><td>{sar(t.net)}</td></tr>
                 <tr><td /><td><strong>Reconciliation</strong> · meals backed by verified daily records</td><td>{int(t.verifiedMeals)} · {sar(t.verifiedCost)}</td></tr>
@@ -390,6 +400,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
               <label className="hs-field ex-inline">Other fines or deductions (SAR)<input type="number" value={e.otherDeductions} onChange={(ev) => update({ ...e, otherDeductions: Number(ev.target.value) || 0 })} /></label>
             )}
           </Panel>
+          <ExtractLinesPanel contractId="catering" month={month} role={role} person={person} approved={e.status === "Approved"} onToast={onToast} />
           <article className="ops-panel">
             <h2>{tr("Sign-off")}</h2>
             <p className="ops-muted">Signed on the payment certificate and the maintenance sheet. Every step after the contractor accountant reviews; any signer can return the extract to the contractor with a comment.</p>
@@ -427,7 +438,7 @@ export function MonthlyExtract({ role, person, onToast, onSwitchRole }: { role: 
               <div><span className="eyebrow">{tr("Finance")}</span><h2>{tr("Payment certificate for Finance")}</h2></div>
               <PrintButton doc={certificateDoc(e)} label={e.status === "Approved" ? tr("Print / PDF payment certificate") : tr("Print draft certificate")} />
             </div>
-            <p className="ops-muted">{tr("VAT base")}: {ssConfig().vatBase === "fines-before-vat" ? tr("fines deducted before VAT (VAT on a − b)") : tr("fines deducted after VAT (VAT on a)")} · <PendingBadge /> · {tr("Period")} {month}-01 → {lastDayOf(month)}</p>
+            <p className="ops-muted">{tr("VAT base")}: {vatBaseFor(month) === "fines-before-vat" ? tr("fines deducted before VAT (VAT on a − b)") : tr("fines deducted after VAT (VAT on a)")} · <PendingBadge /> · {tr("Period")} {month}-01 → {lastDayOf(month)}</p>
             <MonthCompare e={e} />
           </article>
         </>
@@ -799,9 +810,11 @@ export function certificateDoc(e: Extract): PrintDoc {
       ["Meals", "عدد الوجبات", `${int(t.meals)} · ${int(t.verifiedMeals)} backed by verified records`],
       ["Water & electricity", "المياه والكهرباء", sar(t.utilities)],
       ["Fines and deductions (applied)", "الغرامات والحسومات المطبقة", sar(t.applied + t.other)],
+      ["Confirmed penalty lines", "بنود الغرامات المؤكدة", sar(t.penaltyLines)],
       ["(b) Total deductions", "(ب) إجمالي الحسومات", sar(t.fines)],
-      ["Due after deductions (a − b)", "المستحق بعد الحسومات", sar(t.due)],
-      [`VAT 15% (${ssConfig().vatBase === "fines-before-vat" ? "on a − b" : "on a"})`, "ضريبة القيمة المضافة 15%", sar(t.vat)],
+      ...adjustmentsFor("catering", e.month).map((a): [string, string, string] => [`Adjustment ${a.ref} · ${a.reason}`, "بند تسوية", `${a.amount > 0 ? "+" : "−"}${sar(Math.abs(a.amount))}`]),
+      [t.adjustments ? "Due after deductions and adjustments" : "Due after deductions (a − b)", t.adjustments ? "المستحق بعد الحسومات والتسويات" : "المستحق بعد الحسومات", sar(t.due)],
+      [`VAT 15% (${vatBaseFor(e.month) === "fines-before-vat" ? "on a − b" : "on a"})`, "ضريبة القيمة المضافة 15%", sar(t.vat)],
       ["Net payable", "صافي المستحق", sar(t.net)],
       ["Status", "الحالة", e.status],
     ],

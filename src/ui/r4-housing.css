@@ -1,0 +1,23 @@
+/* Round 4 (housing) styles. */
+
+/* Hierarchy code + name ("G38 · Group 38") */
+.hr4-codename { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.hr4-code { font-variant-numeric: tabular-nums; color: var(--brand-700); font-weight: 600; }
+.ui-cat .hr4-codename { justify-content: center; }
+.hr4-dr-title .hr4-codename { font-weight: inherit; }
+
+/* Dashboard: Site → Group → Building occupancy */
+.hr4-tree tr.hr4-site td { background: var(--brand-050); font-weight: 600; }
+.hr4-tree tr.hr4-group td:first-child { padding-inline-start: 10px; white-space: nowrap; }
+.hr4-tree tr.hr4-building td { color: var(--ink-700); }
+.hr4-tree tr.hr4-building td:first-child { padding-inline-start: 34px; }
+.hr4-tree tr.hr4-building small { margin-inline-start: 6px; color: var(--ink-500); }
+.hr4-caret { border: 0; background: none; padding: 0 6px 0 0; cursor: pointer; color: var(--ink-500); font-size: var(--fs-12); }
+[dir="rtl"] .hr4-caret { padding: 0 0 0 6px; }
+
+/* Unit detail tabs */
+.hr4-row-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.hr4-row-actions input { min-width: 140px; }
+.hr4-form { margin-bottom: 12px; }
+.hr4-wide { grid-column: 1 / -1; }
+.hr4-wide textarea { min-height: 70px; }
